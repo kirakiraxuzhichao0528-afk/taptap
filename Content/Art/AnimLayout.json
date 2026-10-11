@@ -1,0 +1,104 @@
+{
+ "_comment": "由 Tools/prepare_anim.py 生成，请勿手改。",
+ "frameSize": [
+  170,
+  200
+ ],
+ "clips": {
+  "S1.Split": {
+   "key": "Anim.S1.Split",
+   "frames": 11,
+   "source": "1/2-to-1"
+  },
+  "S1.Idle": {
+   "key": "Anim.S1.Idle",
+   "frames": 10,
+   "source": "1/idle"
+  },
+  "S1.Jump": {
+   "key": "Anim.S1.Jump",
+   "frames": 12,
+   "source": "1/jump"
+  },
+  "S1.Move": {
+   "key": "Anim.S1.Move",
+   "frames": 9,
+   "source": "1/move"
+  },
+  "S2.Split": {
+   "key": "Anim.S2.Split",
+   "frames": 10,
+   "source": "2/3-to-2"
+  },
+  "S2.Idle": {
+   "key": "Anim.S2.Idle",
+   "frames": 12,
+   "source": "2/idle"
+  },
+  "S2.Jump": {
+   "key": "Anim.S2.Jump",
+   "frames": 12,
+   "source": "2/jump"
+  },
+  "S2.Move": {
+   "key": "Anim.S2.Move",
+   "frames": 9,
+   "source": "2/move"
+  },
+  "S3.Split": {
+   "key": "Anim.S3.Split",
+   "frames": 9,
+   "source": "3/4-to-3"
+  },
+  "S3.Idle": {
+   "key": "Anim.S3.Idle",
+   "frames": 8,
+   "source": "3/idle"
+  },
+  "S3.Jump": {
+   "key": "Anim.S3.Jump",
+   "frames": 12,
+   "source": "3/jump"
+  },
+  "S3.Move": {
+   "key": "Anim.S3.Move",
+   "frames": 10,
+   "source": "3/move"
+  },
+  "S4.Split": {
+   "key": "Anim.S4.Split",
+   "frames": 8,
+   "source": "4/5-to-4"
+  },
+  "S4.Idle": {
+   "key": "Anim.S4.Idle",
+   "frames": 9,
+   "source": "4/idle"
+  },
+  "S4.Jump": {
+   "key": "Anim.S4.Jump",
+   "frames": 11,
+   "source": "4/jump"
+  },
+  "S4.Move": {
+   "key": "Anim.S4.Move",
+   "frames": 10,
+   "source": "4/move"
+  },
+  "S5.Idle": {
+   "key": "Anim.S5.Idle",
+   "frames": 11,
+   "source": "5/idle"
+  },
+  "S5.Jump": {
+   "key": "Anim.S5.Jump",
+   "frames": 12,
+   "source": "5/jump"
+  },
+  "S5.Move": {
+   "key": "Anim.S5.Move",
+   "frames": 8,
+   "source": "5/move"
+  }
+ }
+}

@@ -24,6 +24,8 @@ public:
 	void SetOpacity(float Opacity);
 	void SetFlipX(bool bFlip);
 	void SetLayer(int32 SortPriority, float DepthOffset = 0.f);
+	/** 只显示图片的一部分（UV 0~1，左上为原点），用于播放图集里的某一帧 */
+	void SetUVRect(const FVector2D& InMin, const FVector2D& InMax);
 
 	FVector2D GetSize() const { return Size; }
 	const FLinearColor& GetTint() const { return Tint; }
@@ -37,6 +39,8 @@ private:
 	FVector2D Size = FVector2D(100.0, 100.0);
 	FVector2D Pivot = FVector2D(0.5, 0.5);
 	FLinearColor Tint = FLinearColor::White;
+	FVector2D UVMin = FVector2D(0.0, 0.0);
+	FVector2D UVMax = FVector2D(1.0, 1.0);
 	bool bFlipX = false;
 	bool bHasMesh = false;
 };

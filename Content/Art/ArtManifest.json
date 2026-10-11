@@ -1,7 +1,262 @@
 {
 	"_comment": "美术资源清单：源 PNG → UE 贴图资源。key 是代码里取图用的名字；asset 是导入后的 UE 资源路径（英文名）；pivot 是图片锚点（0~1，左下为 0,0），默认 [0.5, 0.5]；size 可选，默认取图片原尺寸（1 像素 = 1 关卡单位）。改完运行 Tools/import_art.py 重新导入。",
 	"textures": [
-		{ "key": "Common.Frame", "source": "art/第一关png导出 1011/游戏机边框.png", "asset": "/Game/Art/Common/T_Frame" },
-		{ "key": "L1.Background", "source": "art/第一关png导出 1011/背景图.png", "asset": "/Game/Art/Level1/T_L1_Background" }
+		{
+			"key": "Common.Frame",
+			"source": "art/第一关png导出 1011/游戏机边框.png",
+			"asset": "/Game/Art/Common/T_Frame"
+		},
+		{
+			"key": "L1.Background",
+			"source": "art/第一关png导出 1011/背景图.png",
+			"asset": "/Game/Art/Level1/T_L1_Background"
+		},
+		{
+			"key": "UI.TopBar",
+			"source": "art/UI切图/TopBar.png",
+			"asset": "/Game/Art/UI/T_UI_TopBar"
+		},
+		{
+			"key": "UI.MenuButton",
+			"source": "art/UI切图/MenuButton.png",
+			"asset": "/Game/Art/UI/T_UI_MenuButton"
+		},
+		{
+			"key": "UI.KeyHints",
+			"source": "art/UI切图/KeyHints.png",
+			"asset": "/Game/Art/UI/T_UI_KeyHints"
+		},
+		{
+			"key": "UI.BodyLabel",
+			"source": "art/UI切图/BodyLabel.png",
+			"asset": "/Game/Art/UI/T_UI_BodyLabel"
+		},
+		{
+			"key": "UI.BodyIcon",
+			"source": "art/UI切图/BodyIcon.png",
+			"asset": "/Game/Art/UI/T_UI_BodyIcon"
+		},
+		{
+			"key": "UI.CountBox",
+			"source": "art/UI切图/CountBox.png",
+			"asset": "/Game/Art/UI/T_UI_CountBox"
+		},
+		{
+			"key": "UI.CellBlue",
+			"source": "art/UI切图/CellBlue.png",
+			"asset": "/Game/Art/UI/T_UI_CellBlue"
+		},
+		{
+			"key": "UI.CellDark",
+			"source": "art/UI切图/CellDark.png",
+			"asset": "/Game/Art/UI/T_UI_CellDark"
+		},
+		{
+			"key": "UI.CellBase",
+			"source": "art/UI切图/CellBase.png",
+			"asset": "/Game/Art/UI/T_UI_CellBase"
+		},
+		{
+			"key": "UI.MissionPanel",
+			"source": "art/UI切图/MissionPanel.png",
+			"asset": "/Game/Art/UI/T_UI_MissionPanel"
+		},
+		{
+			"key": "UI.MissionIcons",
+			"source": "art/UI切图/MissionIcons.png",
+			"asset": "/Game/Art/UI/T_UI_MissionIcons"
+		},
+		{
+			"key": "UI.MissionTitle",
+			"source": "art/UI切图/MissionTitle.png",
+			"asset": "/Game/Art/UI/T_UI_MissionTitle"
+		},
+		{
+			"key": "UI.Wheel.Normal.Bar",
+			"source": "art/UI切图/WheelNormalBar.png",
+			"asset": "/Game/Art/UI/T_UI_WheelNormalBar"
+		},
+		{
+			"key": "UI.Wheel.Normal.Block",
+			"source": "art/UI切图/WheelNormalBlock.png",
+			"asset": "/Game/Art/UI/T_UI_WheelNormalBlock"
+		},
+		{
+			"key": "UI.Wheel.Normal.Triangle",
+			"source": "art/UI切图/WheelNormalTriangle.png",
+			"asset": "/Game/Art/UI/T_UI_WheelNormalTriangle"
+		},
+		{
+			"key": "UI.Wheel.Normal.Cancel",
+			"source": "art/UI切图/WheelNormalCancel.png",
+			"asset": "/Game/Art/UI/T_UI_WheelNormalCancel"
+		},
+		{
+			"key": "UI.Wheel.Selected.Bar",
+			"source": "art/UI切图/WheelSelectedBar.png",
+			"asset": "/Game/Art/UI/T_UI_WheelSelectedBar"
+		},
+		{
+			"key": "UI.Wheel.Selected.Block",
+			"source": "art/UI切图/WheelSelectedBlock.png",
+			"asset": "/Game/Art/UI/T_UI_WheelSelectedBlock"
+		},
+		{
+			"key": "UI.Wheel.Selected.Triangle",
+			"source": "art/UI切图/WheelSelectedTriangle.png",
+			"asset": "/Game/Art/UI/T_UI_WheelSelectedTriangle"
+		},
+		{
+			"key": "UI.Wheel.Selected.Cancel",
+			"source": "art/UI切图/WheelSelectedCancel.png",
+			"asset": "/Game/Art/UI/T_UI_WheelSelectedCancel"
+		},
+		{
+			"key": "UI.Preview.Yellow.Block",
+			"source": "art/UI切图/PreviewYellowBlock.png",
+			"asset": "/Game/Art/UI/T_UI_PreviewYellowBlock"
+		},
+		{
+			"key": "UI.Preview.Yellow.Triangle",
+			"source": "art/UI切图/PreviewYellowTriangle.png",
+			"asset": "/Game/Art/UI/T_UI_PreviewYellowTriangle"
+		},
+		{
+			"key": "UI.Preview.Yellow.Bar",
+			"source": "art/UI切图/PreviewYellowBar.png",
+			"asset": "/Game/Art/UI/T_UI_PreviewYellowBar"
+		},
+		{
+			"key": "UI.Preview.Green.Block",
+			"source": "art/UI切图/PreviewGreenBlock.png",
+			"asset": "/Game/Art/UI/T_UI_PreviewGreenBlock"
+		},
+		{
+			"key": "UI.Preview.Green.Triangle",
+			"source": "art/UI切图/PreviewGreenTriangle.png",
+			"asset": "/Game/Art/UI/T_UI_PreviewGreenTriangle"
+		},
+		{
+			"key": "UI.Preview.Green.Bar",
+			"source": "art/UI切图/PreviewGreenBar.png",
+			"asset": "/Game/Art/UI/T_UI_PreviewGreenBar"
+		},
+		{
+			"key": "UI.Preview.Arrow",
+			"source": "art/UI切图/PreviewArrow.png",
+			"asset": "/Game/Art/UI/T_UI_PreviewArrow"
+		},
+		{
+			"key": "UI.NoteBook",
+			"source": "art/UI切图/NoteBook.png",
+			"asset": "/Game/Art/UI/T_UI_NoteBook"
+		},
+		{
+			"key": "UI.NoteBookTitle",
+			"source": "art/UI切图/NoteBookTitle.png",
+			"asset": "/Game/Art/UI/T_UI_NoteBookTitle"
+		},
+		{
+			"key": "Anim.S1.Split",
+			"source": "art/逐帧动画/图集/S1_Split.png",
+			"asset": "/Game/Art/Anim/T_Anim_S1_Split"
+		},
+		{
+			"key": "Anim.S1.Idle",
+			"source": "art/逐帧动画/图集/S1_Idle.png",
+			"asset": "/Game/Art/Anim/T_Anim_S1_Idle"
+		},
+		{
+			"key": "Anim.S1.Jump",
+			"source": "art/逐帧动画/图集/S1_Jump.png",
+			"asset": "/Game/Art/Anim/T_Anim_S1_Jump"
+		},
+		{
+			"key": "Anim.S1.Move",
+			"source": "art/逐帧动画/图集/S1_Move.png",
+			"asset": "/Game/Art/Anim/T_Anim_S1_Move"
+		},
+		{
+			"key": "Anim.S2.Split",
+			"source": "art/逐帧动画/图集/S2_Split.png",
+			"asset": "/Game/Art/Anim/T_Anim_S2_Split"
+		},
+		{
+			"key": "Anim.S2.Idle",
+			"source": "art/逐帧动画/图集/S2_Idle.png",
+			"asset": "/Game/Art/Anim/T_Anim_S2_Idle"
+		},
+		{
+			"key": "Anim.S2.Jump",
+			"source": "art/逐帧动画/图集/S2_Jump.png",
+			"asset": "/Game/Art/Anim/T_Anim_S2_Jump"
+		},
+		{
+			"key": "Anim.S2.Move",
+			"source": "art/逐帧动画/图集/S2_Move.png",
+			"asset": "/Game/Art/Anim/T_Anim_S2_Move"
+		},
+		{
+			"key": "Anim.S3.Split",
+			"source": "art/逐帧动画/图集/S3_Split.png",
+			"asset": "/Game/Art/Anim/T_Anim_S3_Split"
+		},
+		{
+			"key": "Anim.S3.Idle",
+			"source": "art/逐帧动画/图集/S3_Idle.png",
+			"asset": "/Game/Art/Anim/T_Anim_S3_Idle"
+		},
+		{
+			"key": "Anim.S3.Jump",
+			"source": "art/逐帧动画/图集/S3_Jump.png",
+			"asset": "/Game/Art/Anim/T_Anim_S3_Jump"
+		},
+		{
+			"key": "Anim.S3.Move",
+			"source": "art/逐帧动画/图集/S3_Move.png",
+			"asset": "/Game/Art/Anim/T_Anim_S3_Move"
+		},
+		{
+			"key": "Anim.S4.Split",
+			"source": "art/逐帧动画/图集/S4_Split.png",
+			"asset": "/Game/Art/Anim/T_Anim_S4_Split"
+		},
+		{
+			"key": "Anim.S4.Idle",
+			"source": "art/逐帧动画/图集/S4_Idle.png",
+			"asset": "/Game/Art/Anim/T_Anim_S4_Idle"
+		},
+		{
+			"key": "Anim.S4.Jump",
+			"source": "art/逐帧动画/图集/S4_Jump.png",
+			"asset": "/Game/Art/Anim/T_Anim_S4_Jump"
+		},
+		{
+			"key": "Anim.S4.Move",
+			"source": "art/逐帧动画/图集/S4_Move.png",
+			"asset": "/Game/Art/Anim/T_Anim_S4_Move"
+		},
+		{
+			"key": "Anim.S5.Idle",
+			"source": "art/逐帧动画/图集/S5_Idle.png",
+			"asset": "/Game/Art/Anim/T_Anim_S5_Idle"
+		},
+		{
+			"key": "Anim.S5.Jump",
+			"source": "art/逐帧动画/图集/S5_Jump.png",
+			"asset": "/Game/Art/Anim/T_Anim_S5_Jump"
+		},
+		{
+			"key": "Anim.S5.Move",
+			"source": "art/逐帧动画/图集/S5_Move.png",
+			"asset": "/Game/Art/Anim/T_Anim_S5_Move"
+		}
+	],
+	"fonts": [
+		{
+			"key": "UI.Font",
+			"source": "art/IPix中文像素字体.ttf",
+			"asset": "/Game/Art/UI/FF_IPix"
+		}
 	]
 }

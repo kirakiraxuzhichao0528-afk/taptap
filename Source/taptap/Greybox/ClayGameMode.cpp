@@ -4,10 +4,13 @@
 #include "Greybox/ClayPlayer.h"
 #include "Greybox/ClayPlayerController.h"
 #include "Greybox/ClayTuning.h"
+#include "Greybox/ClayUILayout.h"
+#include "Greybox/ClayAnim.h"
 #include "Greybox/GreyboxActors.h"
 #include "Greybox/GreyboxArt.h"
 #include "ProceduralMeshComponent.h"
 #include "Camera/CameraActor.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
@@ -130,7 +133,34 @@ void AClayGameMode::BuildLevel()
 	{
 		Art->ReloadManifest();
 	}
+	FClayUILayout::Reload();
+	FClayAnimSet::Reload();
 	const TSharedPtr<FJsonObject> Root = LoadLayout();
+
+	// Mission 面板内容
+	Mission = FMissionInfo();
+	const TSharedPtr<FJsonObject>* MissionJson = nullptr;
+	if (Root.IsValid() && Root->TryGetObjectField(TEXT("mission"), MissionJson))
+	{
+		(*MissionJson)->TryGetStringField(TEXT("title"), Mission.Title);
+		(*MissionJson)->TryGetStringField(TEXT("footer"), Mission.Footer);
+		const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
+		if ((*MissionJson)->TryGetArrayField(TEXT("items"), Items))
+		{
+			for (const TSharedPtr<FJsonValue>& V : *Items)
+			{
+				const TSharedPtr<FJsonObject>* ItemJson = nullptr;
+				if (V->TryGetObject(ItemJson))
+				{
+					FMissionItem Item;
+					(*ItemJson)->TryGetStringField(TEXT("line1"), Item.Line1);
+					(*ItemJson)->TryGetStringField(TEXT("line2"), Item.Line2);
+					(*ItemJson)->TryGetStringField(TEXT("counter"), Item.Counter);
+					Mission.Items.Add(Item);
+				}
+			}
+		}
+	}
 	const TSharedPtr<FJsonObject>* Tuning = nullptr;
 	FClayTuning::Get().LoadFromJson(Root.IsValid() && Root->TryGetObjectField(TEXT("tuning"), Tuning) ? *Tuning : nullptr);
 	const FClayTuning& T = FClayTuning::Get();
@@ -470,6 +500,23 @@ void AClayGameMode::OnExitReached()
 	}
 }
 
+bool AClayGameMode::GetMissionProgress(const FString& Counter, int32& Done, int32& Total) const
+{
+	if (Counter == TEXT("rings"))
+	{
+		Done = RingsDone;
+		Total = RingsTotal;
+		return true;
+	}
+	if (Counter == TEXT("stars"))
+	{
+		Done = StarsGot;
+		Total = StarsTotal;
+		return true;
+	}
+	return false;
+}
+
 void AClayGameMode::GetLabeledActors(TArray<AGreyboxActor*>& Out) const
 {
 	for (const TWeakObjectPtr<AActor>& A : LevelActors)
@@ -537,10 +584,12 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 		APlayerController* PC = GetWorld()->GetFirstPlayerController();
 		if (AClayPlayer* ClayPawn = Cast<AClayPlayer>(PC ? PC->GetPawn() : nullptr))
 		{
-			const int32 Count = ClayPawn->Splits() == 0 ? 2 : 1;
-			for (int32 i = 0; i < Count; ++i)
+			// 前三块放在木棍1 附近的地面上，第四块临时放在右上角空处
+			static const FVector2D Spots[4] = { FVector2D(640.0, 30.5), FVector2D(702.0, 30.5), FVector2D(764.0, 30.5), FVector2D(1380.0, 700.0) };
+			const int32 TargetSplits = Crossed(AutoShotTime + 1.5f) ? 2 : 3;
+			for (int32 Guard = 0; Guard < 4 && ClayPawn->Splits() < TargetSplits && ClayPawn->CanSplit(); ++Guard)
 			{
-				const FVector2D Pos(650.0 + ClayPawn->Splits() * 62.0, 30.5);
+				const FVector2D Pos = Spots[FMath::Clamp(ClayPawn->GetPieceCount(), 0, 3)];
 				FActorSpawnParameters Params;
 				Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 				if (AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(Clay2D::To3D(Pos), FRotator::ZeroRotator, Params))
@@ -550,7 +599,7 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 					ClayPawn->OnPiecePlaced(Piece);
 				}
 			}
-			UE_LOG(LogClayGreybox, Display, TEXT("[Test] 角色分裂到 %d 块"), ClayPawn->Splits());
+			UE_LOG(LogClayGreybox, Display, TEXT("[Test] 本体分裂 %d 块（共放出 %d 块，临时粘土剩 %d）"), ClayPawn->Splits(), ClayPawn->GetPieceCount(), ClayPawn->GetTempLeft());
 		}
 	}
 	// 推圆环：圆环2 被水流顶出鱼刺后停在分界线，角色从左边推它
@@ -613,10 +662,63 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 		if (AClayPlayerController* ClayPC = Cast<AClayPlayerController>(FirstPC))
 		{
 			if (Crossed(AutoShotTime + 2.5f)) { ClayPC->DebugEnterSplit(2); }
+			if (Crossed(AutoShotTime + 2.6f)) { ClayPC->DebugShowPreview(FVector2D(250.0, 136.0 + 31.0), EClayShape::Block); }
 			if (Crossed(AutoShotTime + 2.8f)) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_wheel.png"), true, false); }
 			if (Crossed(AutoShotTime + 3.0f)) { ClayPC->DebugEnterSplit(-1); ClayPC->DebugSetMenu(true); }
 			if (Crossed(AutoShotTime + 3.2f)) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_menu.png"), true, false); }
 			if (Crossed(AutoShotTime + 3.4f)) { ClayPC->DebugSetMenu(false); }
+		}
+	}
+	// 主角动画截图：起跳 / 空中 / 分裂转换
+	if (bScenario)
+	{
+		APlayerController* AnimPC = GetWorld()->GetFirstPlayerController();
+		if (AClayPlayer* ClayPawn = Cast<AClayPlayer>(AnimPC ? AnimPC->GetPawn() : nullptr))
+		{
+			if (Crossed(AutoShotTime - 2.4f)) { ClayPawn->JumpInput(); }
+			if (Crossed(AutoShotTime - 2.25f)) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_jump.png"), true, false); }
+			if (Crossed(AutoShotTime + 1.6f)) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_split.png"), true, false); }
+			// 钻平台：在吸收额外粘土之前，分裂 2 块（状态 3，高 100）从右边走进低矮平台下方（空隙 106），再收回
+			// 两块粘土临时放在右上角空处，不影响任何机关
+			if (Crossed(AutoShotTime - 1.6f))
+			{
+				for (int32 i = 0; i < 2; ++i)
+				{
+					FActorSpawnParameters Params;
+					Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+					if (AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(FVector(1380.0 + i * 70.0, 0.0, 700.0), FRotator::ZeroRotator, Params))
+					{
+						Piece->Init(EClayShape::Block, 0.f, true, false);
+						RegisterPiece(Piece);
+						ClayPawn->OnPiecePlaced(Piece);
+					}
+				}
+				ClayPawn->SetActorLocation(FVector(380.0, 0.0, 60.0), false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			if (ElapsedTime > AutoShotTime - 1.6f && ElapsedTime < AutoShotTime - 0.4f)
+			{
+				ClayPawn->MoveInput(-1.f);
+				if (FMath::FloorToInt(Prev * 5.f) != FMath::FloorToInt(ElapsedTime * 5.f))
+				{
+					const UCharacterMovementComponent* CM = ClayPawn->GetCharacterMovement();
+					UE_LOG(LogClayGreybox, Display, TEXT("[Under] t=%.2f x=%.0f z=%.0f v=(%.0f,%.0f) mode=%d maxspeed=%.0f"), ElapsedTime, ClayPawn->GetActorLocation().X, ClayPawn->GetActorLocation().Z, CM->Velocity.X, CM->Velocity.Z, (int32)CM->MovementMode.GetValue(), CM->GetMaxSpeed());
+				}
+			}
+			if (Crossed(AutoShotTime - 0.4f))
+			{
+				UE_LOG(LogClayGreybox, Display, TEXT("[Test] 钻平台：状态 %d 位置=(%.0f, %.0f) 半高=%.0f（平台右缘 x=300，下沿 z=106）"), ClayPawn->GetBody(), ClayPawn->GetActorLocation().X, ClayPawn->GetActorLocation().Z, ClayPawn->GetSimpleCollisionHalfHeight());
+				FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_under.png"), true, false);
+			}
+			if (Crossed(AutoShotTime - 0.35f))
+			{
+				for (const TWeakObjectPtr<AClayPiece>& P : Pieces)
+				{
+					if (P.IsValid() && !P->IsBonus() && ClayPawn->OwnsPiece(P.Get()))
+					{
+						P->BeginRecall(ClayPawn);
+					}
+				}
+			}
 		}
 	}
 	if (Crossed(AutoShotTime))
@@ -648,7 +750,7 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 		APlayerController* PC = GetWorld()->GetFirstPlayerController();
 		if (const AClayPlayer* ClayPawn = Cast<AClayPlayer>(PC ? PC->GetPawn() : nullptr))
 		{
-			UE_LOG(LogClayGreybox, Display, TEXT("[Test] t=%.0f player splits=%d body=%d/%d z=%.0f"), ElapsedTime, ClayPawn->Splits(), ClayPawn->GetBody(), ClayPawn->GetBodyMax(), ClayPawn->GetActorLocation().Z);
+			UE_LOG(LogClayGreybox, Display, TEXT("[Test] t=%.0f player splits=%d body=%d/%d temp=%d z=%.0f"), ElapsedTime, ClayPawn->Splits(), ClayPawn->GetBody(), ClayPawn->GetBodyMax(), ClayPawn->GetTempLeft(), ClayPawn->GetActorLocation().Z);
 		}
 	}
 	if (Crossed(AutoShotTime + (bScenario ? 10.f : 1.5f)))

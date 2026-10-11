@@ -1,6 +1,7 @@
 #include "Greybox/ClayPlayerController.h"
 #include "Greybox/ClayGameMode.h"
 #include "Greybox/ClayPlayer.h"
+#include "Greybox/ClayUILayout.h"
 #include "Greybox/FlatSpriteComponent.h"
 #include "Greybox/GreyboxArt.h"
 #include "ProceduralMeshComponent.h"
@@ -43,6 +44,8 @@ void AClayPreview::SetShape(EClayShape NewShape)
 	Shape = NewShape;
 	AClayPiece::BuildConvex(Probe, Shape, 0.f);
 	Ghost->SetArt(GreyArt::ClayGhost(this, Shape));
+	Ghost->SetRelativeRotation(FRotator::ZeroRotator);
+	AppliedArtKey.Reset();
 	Ghost->SetLayer(ClayLayer::Preview);
 	Arrow->SetArt(GreyArt::ArrowDown(this));
 	Arrow->SetLayer(ClayLayer::Preview);
@@ -64,11 +67,14 @@ AClayPiece::FPlacementTest AClayPreview::Evaluate(const FVector2D& Pos, float An
 	const AClayPiece::FPlacementTest Result = AClayPiece::TestPlacement(GetWorld(), Probe, Loc, Rot, AllIgnore);
 
 	State = Result.bBlocked ? EState::Red : (Result.bTouch ? EState::Green : EState::Yellow);
-	switch (State)
+	if (!ApplyArt())
 	{
-	case EState::Green: Ghost->SetTint(FLinearColor(0.35f, 0.95f, 0.45f, 0.95f)); break;
-	case EState::Yellow: Ghost->SetTint(FLinearColor(1.f, 0.85f, 0.2f, 0.95f)); break;
-	default: Ghost->SetTint(FLinearColor(1.f, 0.3f, 0.3f, 0.85f)); break;
+		switch (State)
+		{
+		case EState::Green: Ghost->SetTint(FLinearColor(0.35f, 0.95f, 0.45f, 0.95f)); break;
+		case EState::Yellow: Ghost->SetTint(FLinearColor(1.f, 0.85f, 0.2f, 0.95f)); break;
+		default: Ghost->SetTint(FLinearColor(1.f, 0.3f, 0.3f, 0.85f)); break;
+		}
 	}
 
 	// 黄色：没有支撑，显示向下箭头
@@ -80,9 +86,39 @@ AClayPiece::FPlacementTest AClayPreview::Evaluate(const FVector2D& Pos, float An
 		Bottom = FMath::Min(Bottom, Clay2D::Rotate(P, Angle).Y);
 	}
 	Arrow->SetWorldLocation(FVector(Pos.X, 70.0, Pos.Y + Bottom - 8.0));
-	Arrow->SetTint(FLinearColor(1.f, 0.85f, 0.2f, 0.95f));
+	if (!GreyArt::HasManifestArt(this, TEXT("UI.Preview.Arrow")))
+	{
+		Arrow->SetTint(FLinearColor(1.f, 0.85f, 0.2f, 0.95f));
+	}
 	Arrow->SetVisibility(State == EState::Yellow);
 	return Result;
+}
+
+bool AClayPreview::ApplyArt()
+{
+	const TCHAR* ShapeName = Shape == EClayShape::Bar ? TEXT("Bar") : (Shape == EClayShape::Triangle ? TEXT("Triangle") : TEXT("Block"));
+	const FString Key = FString::Printf(TEXT("UI.Preview.%s.%s"), State == EState::Green ? TEXT("Green") : TEXT("Yellow"), ShapeName);
+	if (!GreyArt::HasManifestArt(this, Key))
+	{
+		return false;
+	}
+	if (Key != AppliedArtKey)
+	{
+		// 美术图：方块正放；长条是竖着画的，转 90° 后拉到碰撞体尺寸；三角尖朝上，转 180° 与碰撞体（尖朝下）一致
+		FVector2D Size(60.0, 60.0);
+		float Rot = 0.f;
+		if (Shape == EClayShape::Bar) { Size = FVector2D(24.0, 180.0); Rot = 90.f; }
+		if (Shape == EClayShape::Triangle) { Size = FVector2D(80.0, 80.0); Rot = 180.f; }
+		Ghost->SetArt(GreyArt::FromManifest(this, Key, [this] { return GreyArt::ClayGhost(this, Shape); }), Size);
+		Ghost->SetRelativeRotation(Clay2D::AngleToRot(Rot));
+		AppliedArtKey = Key;
+		if (GreyArt::HasManifestArt(this, TEXT("UI.Preview.Arrow")))
+		{
+			Arrow->SetArt(GreyArt::FromManifest(this, TEXT("UI.Preview.Arrow"), [this] { return GreyArt::ArrowDown(this); }), FVector2D(40.0, 44.0));
+		}
+	}
+	Ghost->SetTint(State == EState::Red ? FLinearColor(1.f, 0.42f, 0.42f, 0.9f) : FLinearColor(1.f, 1.f, 1.f, 0.92f));
+	return true;
 }
 
 // ============================================================================
@@ -127,6 +163,34 @@ int32 AClaySplitWheel::ShapeSlot(EClayShape Shape)
 void AClaySplitWheel::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// 美术图模式：UILayout.json 里有每格相对弧圆心的位置，且切图已导入
+	const FClayUILayout& L = FClayUILayout::Get();
+	static const TCHAR* SlotNames[NumSlots] = { TEXT("Bar"), TEXT("Block"), TEXT("Triangle"), TEXT("Cancel") };
+	bArtMode = L.Wheel.Num() == NumSlots && GreyArt::HasManifestArt(this, TEXT("UI.Wheel.Normal.Bar"));
+	if (bArtMode)
+	{
+		const float Scale = FClayTuning::Get().WheelScale;
+		for (int32 i = 0; i < NumSlots; ++i)
+		{
+			for (int32 State = 0; State < 2; ++State)
+			{
+				const FVector4f R = State == 0 ? L.Wheel[i].Normal : L.Wheel[i].Selected; // dx, dy, w, h（y 向下）
+				const FString Key = FString::Printf(TEXT("UI.Wheel.%s.%s"), State == 0 ? TEXT("Normal") : TEXT("Selected"), SlotNames[i]);
+				UFlatSpriteComponent* S = NewObject<UFlatSpriteComponent>(this);
+				S->SetupAttachment(RootComponent);
+				S->RegisterComponent();
+				AddInstanceComponent(S);
+				S->SetArt(GreyArt::FromManifest(this, Key, [this] { return GreyArt::WheelCell(this); }), FVector2D(R.Z, R.W) * Scale);
+				S->SetRelativeLocation(FVector((R.X + R.Z * 0.5f) * Scale, 5.0 + State, -(R.Y + R.W * 0.5f) * Scale));
+				S->SetLayer(ClayLayer::Fx + 2 + State);
+				(State == 0 ? ArtNormal : ArtSelected).Add(S);
+			}
+		}
+		Show(false);
+		return;
+	}
+
 	const FGreyArt CellArt = GreyArt::WheelCell(this);
 	for (int32 i = 0; i < NumSlots; ++i)
 	{
@@ -188,6 +252,16 @@ void AClaySplitWheel::UpdateWheel(const FVector2D& Center, int32 Selected, float
 	const float Ease = 1.f - FMath::Square(1.f - Appear);
 	SetActorLocation(FVector(Center.X, 90.0, Center.Y));
 	SetActorScale3D(FVector(0.6f + 0.4f * Ease));
+	if (bArtMode)
+	{
+		for (int32 i = 0; i < ArtNormal.Num(); ++i)
+		{
+			const bool bSel = i == Selected;
+			ArtNormal[i]->SetOpacity(bSel ? 0.f : Ease);
+			ArtSelected[i]->SetOpacity(bSel ? Ease : 0.f);
+		}
+		return;
+	}
 	for (int32 i = 0; i < Cells.Num(); ++i)
 	{
 		const bool bSel = i == Selected;
@@ -300,9 +374,16 @@ void AClayPlayerController::ActivateMenuItem(int32 Index)
 	}
 }
 
+bool AClayPlayerController::ClickedMenuButton() const
+{
+	float MouseX = 0.f, MouseY = 0.f;
+	return WasInputKeyJustPressed(EKeys::LeftMouseButton) && MenuButtonRect.bIsValid
+		&& GetMousePosition(MouseX, MouseY) && MenuButtonRect.IsInside(FVector2D(MouseX, MouseY));
+}
+
 void AClayPlayerController::TickMenu(float DeltaTime)
 {
-	if (WasInputKeyJustPressed(EKeys::Escape))
+	if (WasInputKeyJustPressed(EKeys::Escape) || ClickedMenuButton())
 	{
 		SetMenuOpen(false);
 		return;
@@ -511,6 +592,16 @@ void AClayPlayerController::DebugSetMenu(bool bOpen)
 	SetMenuOpen(bOpen);
 }
 
+void AClayPlayerController::DebugShowPreview(const FVector2D& Pos, EClayShape Shape)
+{
+	if (Preview)
+	{
+		Preview->SetShape(Shape);
+		Preview->Show(true);
+		Preview->Evaluate(Pos, 0.f, {});
+	}
+}
+
 void AClayPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
@@ -528,8 +619,8 @@ void AClayPlayerController::PlayerTick(float DeltaTime)
 		return;
 	}
 
-	// ---- 系统键 ----
-	if (WasInputKeyJustPressed(EKeys::Escape))
+	// ---- 系统键 / 顶部栏「菜单」按钮 ----
+	if (WasInputKeyJustPressed(EKeys::Escape) || ClickedMenuButton())
 	{
 		SetMenuOpen(true);
 		return;

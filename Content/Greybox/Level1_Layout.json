@@ -1,6 +1,14 @@
 {
 	"_comment": "关卡1「咕噜咕噜套圈机」灰盒布局。单位：1 = 1920x1080 画面中的 1 像素；原点在掌机屏幕可玩区左下角（可玩区 1537x783，地面 = 可玩区下边界 z=0，分界线 z=566）。改完在游戏里按 F5 立即重载。第 2 步由 1600x900 按比例映射而来，第 5 步换美术图时整体重排。",
 	"background": "L1.Background",
+	"mission": {
+		"title": "本关：套圈机！:P",
+		"items": [
+			{ "line1": "将三枚圆环顺利插进", "line2": "棍子里 {count}", "counter": "rings" },
+			{ "line1": "收集水宝宝中的道具", "line2": "{count}", "counter": "stars" }
+		],
+		"footer": "加油口牙 |^o^)/*~"
+	},
 	"frame": "Common.Frame",
 	"tuning": {
 		"exposureBias": 0.0,

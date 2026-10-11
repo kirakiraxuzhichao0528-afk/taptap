@@ -4,6 +4,7 @@
 #include "Greybox/ClayPlayer.h"
 #include "Greybox/FlatSpriteComponent.h"
 #include "Greybox/GreyboxArt.h"
+#include "Greybox/ClayUILayout.h"
 #include "Components/BoxComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -155,6 +156,7 @@ ABackdrop::ABackdrop()
 	Background = CreateSprite(TEXT("Background"), Root);
 	GroundSprite = CreateSprite(TEXT("Ground"), Root);
 	Frame = CreateSprite(TEXT("Frame"), Root);
+	TopBar = CreateSprite(TEXT("TopBar"), Root);
 }
 
 void ABackdrop::Configure(const FJsonObject& Json)
@@ -187,6 +189,20 @@ void ABackdrop::BeginPlay()
 	Frame->SetArt(GreyArt::FromManifest(this, FrameKey, [this] { return GreyArt::ConsoleFrame(this); }));
 	Frame->SetRelativeLocation(FVector(Center.X, 400.0, Center.Y));
 	Frame->SetLayer(ClayLayer::Frame);
+
+	// 顶部栏底板（UI 稿里属于「游戏机边框」图层组，在边框下面）；没有美术图时由 HUD 画灰盒底板
+	const FBox2D BarRect = FClayUILayout::Get().TopBar;
+	if (BarRect.bIsValid && GreyArt::HasManifestArt(this, TEXT("UI.TopBar")))
+	{
+		const FVector2D BarCenter = T.ScreenToLevel(BarRect.GetCenter().X, BarRect.GetCenter().Y);
+		TopBar->SetArt(GreyArt::FromManifest(this, TEXT("UI.TopBar"), [this] { return GreyArt::ConsoleFrame(this); }), BarRect.GetSize());
+		TopBar->SetRelativeLocation(FVector(BarCenter.X, 390.0, BarCenter.Y));
+		TopBar->SetLayer(ClayLayer::Frame - 1);
+	}
+	else
+	{
+		TopBar->SetVisibility(false);
+	}
 
 	// 美术背景没有画海底地面，可玩区下边界就是地面（决策 L7）；只有灰盒背景时才画灰盒地面
 	GroundSprite->SetArt(GreyArt::Ground(this));

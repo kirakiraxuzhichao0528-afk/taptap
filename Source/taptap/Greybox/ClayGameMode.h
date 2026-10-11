@@ -20,6 +20,22 @@ struct FFlowSample
 	float CenterX = 0.f;
 };
 
+/** Mission 面板的一项任务（两行文字 + 进度） */
+struct FMissionItem
+{
+	FString Line1;
+	FString Line2;     // 可以含 {count}，显示时替换成「(已完成/总数)」
+	FString Counter;   // "rings" / "stars"
+};
+
+/** Mission 面板内容，来自布局 JSON 的 "mission" */
+struct FMissionInfo
+{
+	FString Title;
+	TArray<FMissionItem> Items;
+	FString Footer;
+};
+
 /** 圆环可以套的位置：木棍（目标）或鱼背尖刺 */
 struct FPegInfo
 {
@@ -85,6 +101,10 @@ public:
 	void ShowMessage(const FString& Text, float Duration = 2.5f);
 
 	void GetLabeledActors(TArray<AGreyboxActor*>& Out) const;
+
+	FMissionInfo Mission;
+	/** 任务项的进度；Counter 不认识时返回 false */
+	bool GetMissionProgress(const FString& Counter, int32& Done, int32& Total) const;
 	FVector2D GetSpawnPoint() const { return SpawnPoint; }
 	FString GetLayoutPath() const;
 

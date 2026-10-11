@@ -22,11 +22,18 @@ public:
 	void MoveInput(float Axis);
 	void JumpInput();
 
-	// ---- 身体 ----
-	int32 GetBodyMax() const { return BodyMax; }
-	int32 GetBody() const { return BodyMax - Splits(); }
-	int32 Splits() const;
-	bool CanSplit() const { return GetBody() >= 2; }
+	// ---- 身体（决策 P21）----
+	// 本体 5 块决定状态 / 体型 / 浮力；吸收「额外粘土」后多一块临时粘土，只增加可分裂的数量。
+	// 分裂时先消耗临时粘土（主角不变），回收时先补本体，本体满了才补回临时粘土。
+	int32 GetBodyMax() const { return BodyMax; }              // 本体上限（5）
+	int32 GetBody() const { return BodyMax - CoreSplits; }    // 本体剩余 = 当前状态 1~5
+	int32 Splits() const { return CoreSplits; }               // 本体已分裂块数（浮力分档用）
+	int32 GetTempMax() const { return bHasTemp ? 1 : 0; }
+	int32 GetTempLeft() const { return TempLeft; }
+	int32 GetTotalBody() const { return GetBody() + TempLeft; }       // 还能用的粘土总数（HUD）
+	int32 GetTotalMax() const { return BodyMax + GetTempMax(); }
+	int32 GetPieceCount() const { return Pieces.Num(); }
+	bool CanSplit() const { return TempLeft > 0 || GetBody() >= 2; }
 	/** 分裂 / 回收的转换动画期间，不能再次分裂 */
 	bool IsTransforming() const { return TransformTimer > 0.f; }
 	void OnPiecePlaced(AClayPiece* Piece);
@@ -44,6 +51,24 @@ private:
 	void ApplyBodySize(bool bInitial);
 	/** 角色推圆环：不走物理碰撞（会被弹飞），按角色速度可控地推着走 */
 	void PushRings();
+
+	// ---- 逐帧动画（第 4 步，见 Docs/技术档案/2D关卡-主角动画.md） ----
+	enum class EAnimMode : uint8 { Idle, Move, JumpTakeoff, JumpAir, JumpLand, Transition };
+	/** 美术动画是否可用；不可用时用程序画的灰盒小人 */
+	bool bAnimArt = false;
+	EAnimMode AnimMode = EAnimMode::Idle;
+	float AnimTime = 0.f;
+	int32 TransitionState = 0;      // 转换动画属于哪个状态的文件夹（S<n>.Split = (n+1)-to-n）
+	bool bTransitionReverse = false; // 回收时倒放
+	FString AppliedClipKey;
+	/** 开始一段转换动画，返回时长（秒）；没有这段动画时返回 0 */
+	float StartTransition(int32 State, bool bReverse);
+	void SetAnimMode(EAnimMode Mode);
+	void TickAnimation(float DeltaSeconds);
+	void TickGreyboxVisual();
+	void UpdateVisualHover(float DeltaSeconds);
+	float VisualHover = 0.f;
+	void ShowFrame(const struct FClayAnimClip& Clip, int32 Frame, bool bFlip);
 	void UpdateVertical(float DeltaSeconds);
 
 	UPROPERTY()
@@ -53,6 +78,9 @@ private:
 
 	TArray<TWeakObjectPtr<AClayPiece>> Pieces;
 	int32 BodyMax = 5;
+	int32 CoreSplits = 0;
+	bool bHasTemp = false;
+	int32 TempLeft = 0;
 	int32 AppliedBody = -1;
 	float KickCooldown = 0.f;
 	float TransformTimer = 0.f;

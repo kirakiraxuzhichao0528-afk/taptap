@@ -1,6 +1,7 @@
 #include "Greybox/ClayPlayer.h"
 #include "Greybox/ClayGameMode.h"
 #include "Greybox/ClayPiece.h"
+#include "Greybox/ClayAnim.h"
 #include "Greybox/ClayTuning.h"
 #include "Greybox/FlatSpriteComponent.h"
 #include "Greybox/GreyboxActors.h"
@@ -66,7 +67,13 @@ void AClayPlayer::BeginPlay()
 	const FClayTuning& T = FClayTuning::Get();
 	BodyMax = T.BodyMax;
 
-	Sprite->SetArt(GreyArt::Player(this));
+	const FClayAnimSet& Anim = FClayAnimSet::Get();
+	const FClayAnimClip* Idle5 = Anim.Find(5, TEXT("Idle"));
+	bAnimArt = Anim.bValid && Idle5 && GreyArt::HasManifestArt(this, Idle5->Key);
+	if (!bAnimArt)
+	{
+		Sprite->SetArt(GreyArt::Player(this));
+	}
 	Sprite->SetLayer(ClayLayer::Player);
 	RangeSprite->SetArt(GreyArt::RangeRing(this, T.PlaceRange));
 	RangeSprite->SetLayer(ClayLayer::Preview - 1);
@@ -76,16 +83,6 @@ void AClayPlayer::BeginPlay()
 	GetCharacterMovement()->PushForceFactor = T.PushForce;
 	GetCharacterMovement()->InitialPushForceFactor = T.PushForce * 0.5f;
 	ApplyBodySize(true);
-}
-
-int32 AClayPlayer::Splits() const
-{
-	int32 Count = 0;
-	for (const TWeakObjectPtr<AClayPiece>& P : Pieces)
-	{
-		Count += P.IsValid() ? 1 : 0;
-	}
-	return Count;
 }
 
 bool AClayPlayer::OwnsPiece(const AClayPiece* Piece) const
@@ -103,8 +100,17 @@ bool AClayPlayer::OwnsPiece(const AClayPiece* Piece) const
 void AClayPlayer::OnPiecePlaced(AClayPiece* Piece)
 {
 	Pieces.Add(Piece);
+	if (TempLeft > 0)
+	{
+		// 先消耗临时粘土：主角的状态、体型、浮力都不变
+		--TempLeft;
+		TransformTimer = FClayTuning::Get().SplitLockTime;
+		return;
+	}
+	++CoreSplits;
 	SquashTime = 0.25f;
-	TransformTimer = FClayTuning::Get().SplitLockTime;
+	const float Duration = StartTransition(GetBody(), false);
+	TransformTimer = Duration > 0.f ? Duration : FClayTuning::Get().SplitLockTime;
 	ApplyBodySize(false);
 }
 
@@ -112,16 +118,28 @@ void AClayPlayer::OnPieceReturned(AClayPiece* Piece)
 {
 	if (Piece && Piece->IsBonus())
 	{
-		// 额外粘土：身体上限永久 +1
-		++BodyMax;
+		// 额外粘土 = 一块临时粘土：除了可分裂的数量，不影响主角的任何属性
+		bHasTemp = true;
+		TempLeft = 1;
 		if (AClayGameMode* GM = AClayGameMode::Get(this))
 		{
-			GM->ShowMessage(TEXT("吸收了额外粘土！身体上限 +1"), 2.f);
+			GM->ShowMessage(TEXT("吸收了临时粘土！分裂时会先用掉它"), 2.f);
 		}
+		return;
 	}
 	Pieces.RemoveAll([Piece](const TWeakObjectPtr<AClayPiece>& P) { return !P.IsValid() || P.Get() == Piece; });
+	if (CoreSplits <= 0)
+	{
+		// 本体是满的：这块补回临时粘土
+		TempLeft = FMath::Min(TempLeft + 1, GetTempMax());
+		TransformTimer = FClayTuning::Get().SplitLockTime;
+		return;
+	}
+	--CoreSplits;
 	SquashTime = 0.25f;
-	TransformTimer = FClayTuning::Get().SplitLockTime;
+	// 回收到状态 N：倒放 N-to-(N-1)，也就是 S<N-1>.Split
+	const float Duration = StartTransition(GetBody() - 1, true);
+	TransformTimer = Duration > 0.f ? Duration : FClayTuning::Get().SplitLockTime;
 	ApplyBodySize(false);
 }
 
@@ -183,6 +201,7 @@ void AClayPlayer::JumpInput()
 		{
 			LaunchCharacter(FVector(0.f, 0.f, T.JumpBase + T.JumpPerSplit * S), false, true);
 			SquashTime = 0.2f;
+			SetAnimMode(EAnimMode::JumpTakeoff);
 		}
 		return;
 	}
@@ -194,6 +213,7 @@ void AClayPlayer::JumpInput()
 	KickCooldown = T.KickCooldown;
 	LaunchCharacter(FVector(0.f, 0.f, S == 2 ? T.SwimKick : T.FloatKick), false, true);
 	SquashTime = 0.2f;
+	SetAnimMode(EAnimMode::JumpTakeoff);
 }
 
 void AClayPlayer::UpdateVertical(float DeltaSeconds)
@@ -236,23 +256,7 @@ void AClayPlayer::UpdateVertical(float DeltaSeconds)
 		{
 			V.Z = FMath::Max(V.Z, -T.SwimMaxFall);
 		}
-		// 微微上浮悬空：贴近下方支撑时被轻轻托起，提示玩家可以往上漂
-		FHitResult Hit;
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(ClayHover), false, this);
-		const FVector Start = Loc;
-		const FVector End = Loc - FVector(0.0, 0.0, HalfH + T.SwimHover + 10.f);
-		if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
-		{
-			const float Gap = Feet - Hit.ImpactPoint.Z;
-			if (Gap < T.SwimHover)
-			{
-				V.Z = FMath::Max(V.Z, (T.SwimHover - Gap) * 4.f);
-				if (Move->IsMovingOnGround() && V.Z > 1.f)
-				{
-					Move->SetMovementMode(MOVE_Falling);
-				}
-			}
-		}
+		// 「微微上浮悬空」只做视觉（见 UpdateVisualHover）：碰撞体留在地面，否则会钻不进低矮平台
 		if (Head > T.UpperLineZ)
 		{
 			V.Z = FMath::Min(V.Z, -(Head - T.UpperLineZ) * T.ZoneSoftness);
@@ -286,8 +290,42 @@ void AClayPlayer::Tick(float DeltaSeconds)
 	SquashTime = FMath::Max(0.f, SquashTime - DeltaSeconds);
 	ApplyBodySize(false);
 	PushRings();
+	UpdateVisualHover(DeltaSeconds);
 
-	// 表现：朝向 + 粘土的弹性形变
+	if (bAnimArt)
+	{
+		TickAnimation(DeltaSeconds);
+	}
+	else
+	{
+		TickGreyboxVisual();
+	}
+}
+
+void AClayPlayer::UpdateVisualHover(float DeltaSeconds)
+{
+	// 分裂 2 块时画面微微上浮并轻轻起伏，提示玩家可以往上漂；头顶空间不够时自动降低，不穿进平台
+	const FClayTuning& T = FClayTuning::Get();
+	float Target = 0.f;
+	if (Splits() == 2 && GetCharacterMovement()->IsMovingOnGround())
+	{
+		const float HalfH = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		float Room = T.SwimHover;
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(ClayHoverRoom), false, this);
+		const FVector Top = GetActorLocation() + FVector(0.0, 0.0, HalfH);
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Top, Top + FVector(0.0, 0.0, T.SwimHover + 4.f), ECC_Visibility, Params))
+		{
+			Room = FMath::Max(0.f, (float)(Hit.ImpactPoint.Z - Top.Z) - 4.f);
+		}
+		Target = FMath::Min(T.SwimHover, Room) * (0.75f + 0.25f * FMath::Sin(Time * 3.f));
+	}
+	VisualHover = FMath::FInterpTo(VisualHover, Target, DeltaSeconds, 6.f);
+}
+
+void AClayPlayer::TickGreyboxVisual()
+{
+	// 灰盒小人：朝向 + 粘土的弹性形变
 	const FClayTuning& T = FClayTuning::Get();
 	const int32 Body = GetBody();
 	const float Squash = SquashTime > 0.f ? FMath::Sin(SquashTime / 0.25f * PI) * 0.12f : 0.f;
@@ -295,8 +333,180 @@ void AClayPlayer::Tick(float DeltaSeconds)
 	const float H = T.BodyHeight(Body) * (1.f - Squash + Float);
 	const float W = T.BodyRadius(Body) * 2.f / 0.80f * (1.f + Squash - Float);
 	Sprite->SetSize(FVector2D(W, H));
-	Sprite->SetRelativeLocation(FVector(0.0, 0.0, (H - T.BodyHeight(Body)) * 0.5f));
+	Sprite->SetRelativeLocation(FVector(0.0, 0.0, (H - T.BodyHeight(Body)) * 0.5f + VisualHover));
 	Sprite->SetFlipX(bFacingLeft);
+}
+
+float AClayPlayer::StartTransition(int32 State, bool bReverse)
+{
+	const FClayAnimSet& Anim = FClayAnimSet::Get();
+	const FClayAnimClip* Clip = bAnimArt ? Anim.Find(State, TEXT("Split")) : nullptr;
+	if (!Clip)
+	{
+		return 0.f; // 状态 6 ↔ 5 没有转换动画，直接切换
+	}
+	TransitionState = State;
+	bTransitionReverse = bReverse;
+	SetAnimMode(EAnimMode::Transition);
+	return Clip->Frames / Anim.GetFps(TEXT("Split"), 15.f);
+}
+
+void AClayPlayer::SetAnimMode(EAnimMode Mode)
+{
+	if (AnimMode == EAnimMode::Transition && Mode != EAnimMode::Transition && TransformTimer > 0.f)
+	{
+		return; // 转换动画播完前不被打断
+	}
+	AnimMode = Mode;
+	AnimTime = 0.f;
+}
+
+void AClayPlayer::ShowFrame(const FClayAnimClip& Clip, int32 Frame, bool bFlip)
+{
+	const FClayAnimSet& Anim = FClayAnimSet::Get();
+	if (Clip.Key != AppliedClipKey)
+	{
+		UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(this);
+		FGreyArt Art = Sub ? Sub->FindArt(Clip.Key) : FGreyArt();
+		if (!Art.Texture)
+		{
+			return;
+		}
+		Art.Pivot = FVector2D(0.5, 0.0); // 画布底边对齐脚底
+		Sprite->SetArt(Art, Anim.FrameSize * Anim.Scale);
+		AppliedClipKey = Clip.Key;
+	}
+	Frame = FMath::Clamp(Frame, 0, Clip.Frames - 1);
+	Sprite->SetUVRect(FVector2D((double)Frame / Clip.Frames, 0.0), FVector2D((double)(Frame + 1) / Clip.Frames, 1.0));
+	Sprite->SetFlipX(bFlip);
+	const float HalfH = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	Sprite->SetRelativeLocation(FVector(0.0, 0.0, -HalfH - Anim.FeetOffset * Anim.Scale + VisualHover));
+}
+
+void AClayPlayer::TickAnimation(float DeltaSeconds)
+{
+	const FClayAnimSet& Anim = FClayAnimSet::Get();
+	const UCharacterMovementComponent* Move = GetCharacterMovement();
+	const bool bOnGround = Move->IsMovingOnGround();
+	const bool bFloating = Splits() >= 2;   // 水中漂浮：不动 idle、移动 move（决策 P17）
+	const float Vx = Move->Velocity.X;
+	const float Vz = Move->Velocity.Z;
+	const int32 State = FMath::Clamp(GetBody(), 1, 5);
+	AnimTime += DeltaSeconds;
+
+	// ---- 转换动画（分裂 / 回收）优先 ----
+	if (AnimMode == EAnimMode::Transition)
+	{
+		const FClayAnimClip* Clip = Anim.Find(TransitionState, TEXT("Split"));
+		const float Fps = Anim.GetFps(TEXT("Split"), 15.f);
+		if (Clip && AnimTime * Fps < Clip->Frames)
+		{
+			const int32 Idx = FMath::FloorToInt(AnimTime * Fps);
+			ShowFrame(*Clip, bTransitionReverse ? Clip->Frames - 1 - Idx : Idx, false);
+			return;
+		}
+		AnimMode = bOnGround || bFloating ? EAnimMode::Idle : EAnimMode::JumpAir;
+		AnimTime = 0.f;
+	}
+
+	// ---- 状态切换 ----
+	switch (AnimMode)
+	{
+	case EAnimMode::Idle:
+	case EAnimMode::Move:
+		if (!bOnGround && !bFloating)
+		{
+			SetAnimMode(EAnimMode::JumpAir); // 走下平台边缘等
+		}
+		else
+		{
+			const EAnimMode Want = FMath::Abs(Vx) > 20.f ? EAnimMode::Move : EAnimMode::Idle;
+			if (Want != AnimMode)
+			{
+				SetAnimMode(Want);
+			}
+		}
+		break;
+	case EAnimMode::JumpAir:
+		if (bFloating && Vz <= Anim.RiseSpeed)
+		{
+			SetAnimMode(EAnimMode::Idle); // 蹬水上升结束，回到漂浮的 idle
+		}
+		else if (bOnGround)
+		{
+			SetAnimMode(bFloating ? EAnimMode::Idle : EAnimMode::JumpLand);
+		}
+		break;
+	default:
+		break;
+	}
+
+	// ---- 选帧 ----
+	const FClayAnimClip* Jump = Anim.Find(State, TEXT("Jump"));
+	switch (AnimMode)
+	{
+	case EAnimMode::Idle:
+	case EAnimMode::Move:
+	{
+		const bool bMove = AnimMode == EAnimMode::Move;
+		if (const FClayAnimClip* Clip = Anim.Find(State, bMove ? TEXT("Move") : TEXT("Idle")))
+		{
+			const float Fps = Anim.GetFps(bMove ? TEXT("Move") : TEXT("Idle"), 12.f);
+			ShowFrame(*Clip, FMath::FloorToInt(AnimTime * Fps) % Clip->Frames, bMove && bFacingLeft);
+		}
+		break;
+	}
+	case EAnimMode::JumpTakeoff:
+		if (Jump)
+		{
+			const int32 A = FClayAnimSet::MapJumpFrame(Anim.JumpTakeoff.X, Jump->Frames);
+			const int32 B = FClayAnimSet::MapJumpFrame(Anim.JumpTakeoff.Y, Jump->Frames);
+			const int32 Idx = A + FMath::FloorToInt(AnimTime * Anim.GetFps(TEXT("JumpTakeoff"), 20.f));
+			if (Idx > B)
+			{
+				SetAnimMode(EAnimMode::JumpAir);
+			}
+			else
+			{
+				ShowFrame(*Jump, Idx, false);
+				break;
+			}
+		}
+		[[fallthrough]];
+	case EAnimMode::JumpAir:
+		if (Jump)
+		{
+			int32 T = Anim.JumpApex;
+			if (Vz > Anim.RiseSpeed)
+			{
+				T = Anim.JumpRise;
+			}
+			else if (Vz < -Anim.RiseSpeed)
+			{
+				T = Vz < -Anim.RiseSpeed * 4.f ? Anim.JumpFall.Y : Anim.JumpFall.X;
+			}
+			ShowFrame(*Jump, FClayAnimSet::MapJumpFrame(T, Jump->Frames), false);
+		}
+		break;
+	case EAnimMode::JumpLand:
+		if (Jump)
+		{
+			const int32 A = FClayAnimSet::MapJumpFrame(Anim.JumpLand.X, Jump->Frames);
+			const int32 B = FClayAnimSet::MapJumpFrame(Anim.JumpLand.Y, Jump->Frames);
+			const int32 Idx = A + FMath::FloorToInt(AnimTime * Anim.GetFps(TEXT("JumpLand"), 18.f));
+			if (Idx > B || FMath::Abs(Vx) > 20.f)
+			{
+				SetAnimMode(FMath::Abs(Vx) > 20.f ? EAnimMode::Move : EAnimMode::Idle); // 落地后马上走动就不等恢复帧
+			}
+			else
+			{
+				ShowFrame(*Jump, Idx, false);
+			}
+		}
+		break;
+	default:
+		break;
+	}
 }
 
 void AClayPlayer::PushRings()

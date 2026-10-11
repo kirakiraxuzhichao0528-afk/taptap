@@ -99,6 +99,9 @@ private:
 	TObjectPtr<UFlatSpriteComponent> Background;
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> Frame;
+	/** 顶部栏底板：和 UI 稿一样放在边框下面，边缘被边框盖住 */
+	UPROPERTY()
+	TObjectPtr<UFlatSpriteComponent> TopBar;
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> GroundSprite;
 	UPROPERTY()

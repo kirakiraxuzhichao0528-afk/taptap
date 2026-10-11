@@ -41,8 +41,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> Arrow;
 
+	/** 用 UI 切图显示预览（黄 / 绿两套图，红色 = 黄图染红）；没有切图时返回 false，继续用灰盒虚影 */
+	bool ApplyArt();
+
 	EClayShape Shape = EClayShape::Count;
 	EState State = EState::Yellow;
+	FString AppliedArtKey;
 };
 
 /** 分裂轮盘：角色右上方的一段弧形，4 格依次为 长条 / 方块 / 三角 / × */
@@ -70,6 +74,12 @@ private:
 	TArray<TObjectPtr<UFlatSpriteComponent>> Cells;
 	UPROPERTY()
 	TArray<TObjectPtr<UFlatSpriteComponent>> Icons;
+	/** 美术图模式：每格「普通」「选中」各一张 */
+	UPROPERTY()
+	TArray<TObjectPtr<UFlatSpriteComponent>> ArtNormal;
+	UPROPERTY()
+	TArray<TObjectPtr<UFlatSpriteComponent>> ArtSelected;
+	bool bArtMode = false;
 
 	float Appear = 0.f;
 	bool bVisible = false;
@@ -104,11 +114,15 @@ public:
 	static const TCHAR* MenuItemName(int32 Index);
 	/** HUD 每帧把菜单项的屏幕矩形告诉控制器，用于鼠标点选 */
 	void SetMenuRects(const TArray<FBox2D>& Rects) { MenuRects = Rects; }
+	/** HUD 每帧把顶部栏「菜单」按钮的屏幕矩形告诉控制器 */
+	void SetMenuButtonRect(const FBox2D& Rect) { MenuButtonRect = Rect; }
 
 	// ---- 自动测试用 ----
 	/** Slot < 0 表示退出分裂状态 */
 	void DebugEnterSplit(int32 Slot);
 	void DebugSetMenu(bool bOpen);
+	/** 在指定位置显示放置预览（截图用） */
+	void DebugShowPreview(const FVector2D& Pos, EClayShape Shape);
 
 private:
 	void TickMenu(float DeltaTime);
@@ -135,4 +149,7 @@ private:
 	FString MenuNote;
 	double MenuNoteUntil = 0.0;
 	TArray<FBox2D> MenuRects;
+	FBox2D MenuButtonRect = FBox2D(ForceInit);
+
+	bool ClickedMenuButton() const;
 };

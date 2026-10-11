@@ -50,9 +50,10 @@ struct FClayTuning
 
 	// ---- 角色 ----
 	int32 BodyMax = 5;
-	float HeightBase = 50.f;      // 身高 = HeightBase + HeightPerBody * 身体块数
-	float HeightPerBody = 16.f;
-	float WidthRatio = 0.62f;     // 宽 = 身高 * WidthRatio
+	// 状态 1~5 的身高 / 身宽 = 美术逐帧动画里角色的实际尺寸（决策 P18）；状态 6 按状态 5
+	float BodyHeights[5] = { 60.f, 79.f, 100.f, 128.f, 149.f };
+	float BodyWidths[5] = { 60.f, 139.f, 112.f, 141.f, 147.f };
+	float BodyRadiusRatio = 0.4f; // 胶囊半径 = 身宽 × 此比例（不超过半身高）
 	float WalkSpeedBase = 380.f;  // 速度 = WalkSpeedBase - WalkSpeedPerBody * 身体块数
 	float WalkSpeedPerBody = 20.f;
 	float HeavyGravityScale = 1.6f; // 分裂0~1块：正常重力（相对 980）
@@ -77,6 +78,7 @@ struct FClayTuning
 	float ClayMassKg = 10.f;
 	float PierceSpeed = 90.f;       // 三角尖端刺破所需速度
 	float RotateStep = 15.f;        // 滚轮每格旋转角度
+	float WheelScale = 1.0f;        // 分裂轮盘美术图的缩放
 	float RecallTime = 0.25f;
 	float SplitLockTime = 0.6f;     // 分裂/回收转换动画时长，期间不能再次分裂
 
@@ -108,12 +110,12 @@ struct FClayTuning
 	static FClayTuning& Get();
 	void LoadFromJson(const TSharedPtr<FJsonObject>& Json);
 
-	float BodyHeight(int32 Body) const { return HeightBase + HeightPerBody * Body; }
+	float BodyHeight(int32 Body) const { return BodyHeights[FMath::Clamp(Body, 1, 5) - 1]; }
 	/** 画面像素坐标（左上为原点）→ 关卡坐标 */
 	FVector2D ScreenToLevel(float Px, float Py) const { return FVector2D(Px - PlayLeft, PlayBottom - Py); }
 	/** 整张 1920x1080 画面的中心在关卡坐标中的位置（相机、背景、边框都对准这里） */
 	FVector2D ScreenCenter() const { return ScreenToLevel(ScreenWidth * 0.5f, ScreenHeight * 0.5f); }
-	float BodyRadius(int32 Body) const { return FMath::Min(BodyHeight(Body) * WidthRatio * 0.5f, BodyHeight(Body) * 0.5f); }
+	float BodyRadius(int32 Body) const { return FMath::Min(BodyWidths[FMath::Clamp(Body, 1, 5) - 1] * BodyRadiusRatio, BodyHeight(Body) * 0.5f); }
 };
 
 // 2D 小工具

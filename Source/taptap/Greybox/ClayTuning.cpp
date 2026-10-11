@@ -21,7 +21,7 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 		{ TEXT("screenWidth"), &ScreenWidth }, { TEXT("screenHeight"), &ScreenHeight },
 		{ TEXT("playLeft"), &PlayLeft }, { TEXT("playTop"), &PlayTop }, { TEXT("playRight"), &PlayRight }, { TEXT("playBottom"), &PlayBottom },
 		{ TEXT("floorZ"), &FloorZ }, { TEXT("upperLineZ"), &UpperLineZ }, { TEXT("floatTargetZ"), &FloatTargetZ },
-		{ TEXT("heightBase"), &HeightBase }, { TEXT("heightPerBody"), &HeightPerBody }, { TEXT("widthRatio"), &WidthRatio },
+		{ TEXT("bodyRadiusRatio"), &BodyRadiusRatio },
 		{ TEXT("walkSpeedBase"), &WalkSpeedBase }, { TEXT("walkSpeedPerBody"), &WalkSpeedPerBody },
 		{ TEXT("heavyGravityScale"), &HeavyGravityScale }, { TEXT("jumpBase"), &JumpBase }, { TEXT("jumpPerSplit"), &JumpPerSplit },
 		{ TEXT("swimGravity"), &SwimGravity }, { TEXT("swimMaxFall"), &SwimMaxFall }, { TEXT("swimKick"), &SwimKick }, { TEXT("swimHover"), &SwimHover },
@@ -29,7 +29,7 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 		{ TEXT("floatMaxSpeed"), &FloatMaxSpeed }, { TEXT("floatKick"), &FloatKick }, { TEXT("zoneSoftness"), &ZoneSoftness },
 		{ TEXT("placeRange"), &PlaceRange }, { TEXT("pushForce"), &PushForce },
 		{ TEXT("clayGravity"), &ClayGravity }, { TEXT("clayDamping"), &ClayDamping }, { TEXT("clayMassKg"), &ClayMassKg },
-		{ TEXT("pierceSpeed"), &PierceSpeed }, { TEXT("rotateStep"), &RotateStep }, { TEXT("recallTime"), &RecallTime }, { TEXT("splitLockTime"), &SplitLockTime },
+		{ TEXT("pierceSpeed"), &PierceSpeed }, { TEXT("rotateStep"), &RotateStep }, { TEXT("wheelScale"), &WheelScale }, { TEXT("recallTime"), &RecallTime }, { TEXT("splitLockTime"), &SplitLockTime },
 		{ TEXT("ringGravity"), &RingGravity }, { TEXT("ringDamping"), &RingDamping }, { TEXT("ringMassKg"), &RingMassKg },
 		{ TEXT("ringOuter"), &RingOuter }, { TEXT("ringInner"), &RingInner }, { TEXT("pegCatch"), &PegCatch },
 		{ TEXT("ringPushRatio"), &RingPushRatio }, { TEXT("ringPushMax"), &RingPushMax }, { TEXT("ringLiftMax"), &RingLiftMax },
@@ -51,6 +51,18 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 	if (Json->TryGetNumberField(TEXT("bodyMax"), IntValue))
 	{
 		BodyMax = IntValue;
+	}
+	// 体型数组：bodyHeights / bodyWidths（各 5 个数，对应状态 1~5）
+	for (const TPair<const TCHAR*, float*>& Arr : { TPair<const TCHAR*, float*>(TEXT("bodyHeights"), BodyHeights), TPair<const TCHAR*, float*>(TEXT("bodyWidths"), BodyWidths) })
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		if (Json->TryGetArrayField(Arr.Key, Values) && Values->Num() == 5)
+		{
+			for (int32 i = 0; i < 5; ++i)
+			{
+				Arr.Value[i] = (float)(*Values)[i]->AsNumber();
+			}
+		}
 	}
 	LevelWidth = PlayRight - PlayLeft;
 	LevelHeight = PlayBottom - PlayTop;

@@ -108,6 +108,8 @@ git lfs unlock Content/Maps/L_Room.umap
 | 显示 / 隐藏物件名称 | **F1** |
 | 导出程序绘制的素材 PNG | **F9** → `Saved/GreyboxArt/` |
 | 美术图导入成 UE 资源 | 在 `Content/Art/ArtManifest.json` 登记，然后运行 `Tools/import_art.py` |
+| UI 稿更新后 | `export_psd.py` → `prepare_ui.py` → `import_art.py`，详见 Docs/技术档案/2D关卡-HUD.md |
+| 主角动画更新后 | `prepare_anim.py` → `import_art.py`；帧率、跳跃分段在 `Content/Art/AnimConfig.json` |
 
 游戏内操作：A/D 移动、空格 跳 / 蹬水、**Shift** 进入 / 退出分裂（出现轮盘）、**右键** 切换形态、**左键拖动** 放置（滚轮旋转）、左键点粘土 回收、R 显示范围、**Esc** 暂停菜单。
 

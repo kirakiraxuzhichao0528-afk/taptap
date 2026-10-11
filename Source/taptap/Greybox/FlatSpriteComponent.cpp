@@ -94,6 +94,16 @@ void UFlatSpriteComponent::SetLayer(int32 SortPriority, float DepthOffset)
 	}
 }
 
+void UFlatSpriteComponent::SetUVRect(const FVector2D& InMin, const FVector2D& InMax)
+{
+	if (!UVMin.Equals(InMin, 1e-5) || !UVMax.Equals(InMax, 1e-5))
+	{
+		UVMin = InMin;
+		UVMax = InMax;
+		RebuildQuad();
+	}
+}
+
 void UFlatSpriteComponent::RebuildQuad()
 {
 	const float L = -Pivot.X * Size.X;
@@ -102,9 +112,9 @@ void UFlatSpriteComponent::RebuildQuad()
 	const float T = (1.0 - Pivot.Y) * Size.Y;
 
 	const TArray<FVector> Verts = { FVector(L, 0, B), FVector(R, 0, B), FVector(R, 0, T), FVector(L, 0, T) };
-	const float U0 = bFlipX ? 1.f : 0.f;
-	const float U1 = bFlipX ? 0.f : 1.f;
-	const TArray<FVector2D> UVs = { FVector2D(U0, 1), FVector2D(U1, 1), FVector2D(U1, 0), FVector2D(U0, 0) };
+	const double U0 = bFlipX ? UVMax.X : UVMin.X;
+	const double U1 = bFlipX ? UVMin.X : UVMax.X;
+	const TArray<FVector2D> UVs = { FVector2D(U0, UVMax.Y), FVector2D(U1, UVMax.Y), FVector2D(U1, UVMin.Y), FVector2D(U0, UVMin.Y) };
 	const TArray<FVector> Normals = { FVector(0, 1, 0), FVector(0, 1, 0), FVector(0, 1, 0), FVector(0, 1, 0) };
 	const TArray<FLinearColor> Colors = { Tint, Tint, Tint, Tint };
 	const TArray<FProcMeshTangent> Tangents = { FProcMeshTangent(1, 0, 0), FProcMeshTangent(1, 0, 0), FProcMeshTangent(1, 0, 0), FProcMeshTangent(1, 0, 0) };

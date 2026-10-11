@@ -1,4 +1,4 @@
-"""按 Content/Art/ArtManifest.json 把美术 PNG 批量导入 / 更新为 UE 贴图资源。
+"""按 Content/Art/ArtManifest.json 把美术 PNG（textures）和字体（fonts）批量导入 / 更新为 UE 资源。
 
 运行方式（二选一）：
   1. 编辑器里：菜单「工具 → 执行 Python 脚本」，选择本文件。
@@ -8,7 +8,12 @@
 只导入某几项：在命令行 -script 参数里追加 key，例如
      -script="<项目>/Tools/import_art.py Common.Frame L1.Background"
 
+字体只能在完整编辑器里导入（导入时引擎要刷新界面字体缓存，命令行无界面模式会崩溃），
+命令行模式会自动跳过字体。需要导入字体时用（会短暂打开编辑器，导入完自动退出）：
+     UnrealEditor.exe <项目>/taptap.uproject -ExecutePythonScript="<项目>/Tools/import_art.py UI.Font --quit"
+
 需要编辑器插件：Python Editor Script Plugin、Editor Scripting Utilities（已在 taptap.uproject 中启用）。
+结果写在 Saved/Logs/taptap.log，搜索 [import_art]。
 """
 import json
 import os
@@ -27,6 +32,22 @@ def load_manifest():
         return json.load(f)
 
 
+def make_task(entry, save):
+    source = os.path.join(project_dir(), entry["source"])
+    if not os.path.isfile(source):
+        unreal.log_error(f"[import_art] 找不到源文件：{entry['source']}（{entry['key']}）")
+        return None
+    folder, name = entry["asset"].rsplit("/", 1)
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", source)
+    task.set_editor_property("destination_path", folder)
+    task.set_editor_property("destination_name", name)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("save", save)
+    return task
+
+
 def configure_texture(asset_path: str):
     tex = unreal.EditorAssetLibrary.load_asset(asset_path)
     if not isinstance(tex, unreal.Texture2D):
@@ -42,42 +63,46 @@ def configure_texture(asset_path: str):
     return True
 
 
-def main():
-    only = set(sys.argv[1:])
-    manifest = load_manifest()
-    entries = [e for e in manifest.get("textures", []) if not only or e["key"] in only]
+def running_headless() -> bool:
+    return "-run=pythonscript" in unreal.SystemLibrary.get_command_line().lower()
 
-    tasks = []
-    for e in entries:
-        source = os.path.join(project_dir(), e["source"])
-        if not os.path.isfile(source):
-            unreal.log_error(f"[import_art] 找不到源文件：{e['source']}（{e['key']}）")
-            continue
-        folder, name = e["asset"].rsplit("/", 1)
-        task = unreal.AssetImportTask()
-        task.set_editor_property("filename", source)
-        task.set_editor_property("destination_path", folder)
-        task.set_editor_property("destination_name", name)
-        task.set_editor_property("automated", True)
-        task.set_editor_property("replace_existing", True)
-        task.set_editor_property("save", False)
-        tasks.append((e, task))
+
+def main():
+    args = sys.argv[1:]
+    quit_after = "--quit" in args
+    only = {a for a in args if not a.startswith("--")}
+    manifest = load_manifest()
+    textures = [e for e in manifest.get("textures", []) if not only or e["key"] in only]
+    fonts = [e for e in manifest.get("fonts", []) if not only or e["key"] in only]
+    if fonts and running_headless():
+        unreal.log_warning("[import_art] 命令行无界面模式不能导入字体，已跳过：" + ", ".join(e["key"] for e in fonts))
+        fonts = []
+
+    tex_tasks = [(e, t) for e in textures if (t := make_task(e, save=False))]
+    font_tasks = [(e, t) for e in fonts if (t := make_task(e, save=True))]  # 字体导入为 FontFace，无需额外设置
 
     # Interchange 导入完成后默认会同步内容浏览器；命令行无界面运行时没有内容浏览器会崩溃，先临时关掉
     sync_cvar = "Interchange.FeatureFlags.Import.SyncToBrowser"
     old_sync = unreal.SystemLibrary.get_console_variable_bool_value(sync_cvar)
     unreal.SystemLibrary.execute_console_command(None, f"{sync_cvar} 0")
     try:
-        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t for _, t in tasks])
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t for _, t in tex_tasks + font_tasks])
     finally:
         unreal.SystemLibrary.execute_console_command(None, f"{sync_cvar} {1 if old_sync else 0}")
 
     ok = 0
-    for e, _ in tasks:
+    for e, _ in tex_tasks:
         if configure_texture(e["asset"]):
             ok += 1
             unreal.log(f"[import_art] {e['key']} → {e['asset']}")
-    unreal.log(f"[import_art] 完成：{ok} / {len(entries)}")
+    for e, _ in font_tasks:
+        asset = unreal.EditorAssetLibrary.load_asset(e["asset"])
+        if asset:
+            ok += 1
+        unreal.log(f"[import_art] 字体 {e['key']} → {e['asset']}（{type(asset).__name__ if asset else '导入失败'}）")
+    unreal.log(f"[import_art] 完成：{ok} / {len(textures) + len(fonts)}")
+    if quit_after:
+        unreal.SystemLibrary.quit_editor()
 
 
 main()
