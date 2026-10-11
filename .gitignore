@@ -19,3 +19,8 @@ Binaries/**/*.exp
 Binaries/**/*.lib
 Plugins/**/Intermediate/
 Plugins/**/Binaries/**/*.pdb
+
+# ---- 美术/设计源文件太大，放网盘或飞书共享，不进 Git ----
+*.psd
+*.rp
+*.zip
