@@ -21,6 +21,7 @@ AClayPlayer::AClayPlayer(const FObjectInitializer& ObjectInitializer)
 	Capsule->ComponentTags.Add(ClayTags::Solid);
 	Capsule->ComponentTags.Add(ClayTags::Player);
 	Capsule->SetGenerateOverlapEvents(true);
+	Capsule->SetCollisionResponseToChannel(ClayCollision::RingChannel, ECR_Overlap);
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->bConstrainToPlane = true;
@@ -36,6 +37,11 @@ AClayPlayer::AClayPlayer(const FObjectInitializer& ObjectInitializer)
 	Move->MaxStepHeight = 20.f;
 	Move->SetWalkableFloorAngle(50.f);
 	Move->bEnablePhysicsInteraction = true;
+	// 圆环和角色之间只重叠不碰撞，推动由 PushRings 控制。引擎在「开始重叠」时会给物理物体一个
+	// 约等于「角色速度 × 物体质量」的冲量（CapsuleTouched），重叠期间还有排斥力，两者都会把圆环弹飞，这里关掉
+	Move->TouchForceFactor = 0.f;
+	Move->MinTouchForce = 0.f;
+	Move->RepulsionForce = 0.f;
 	Move->bPushForceScaledToMass = false;
 	Move->bScalePushForceToVelocity = true;
 	Move->bApplyGravityWhileJumping = true;
@@ -98,6 +104,7 @@ void AClayPlayer::OnPiecePlaced(AClayPiece* Piece)
 {
 	Pieces.Add(Piece);
 	SquashTime = 0.25f;
+	TransformTimer = FClayTuning::Get().SplitLockTime;
 	ApplyBodySize(false);
 }
 
@@ -114,6 +121,7 @@ void AClayPlayer::OnPieceReturned(AClayPiece* Piece)
 	}
 	Pieces.RemoveAll([Piece](const TWeakObjectPtr<AClayPiece>& P) { return !P.IsValid() || P.Get() == Piece; });
 	SquashTime = 0.25f;
+	TransformTimer = FClayTuning::Get().SplitLockTime;
 	ApplyBodySize(false);
 }
 
@@ -274,8 +282,10 @@ void AClayPlayer::Tick(float DeltaSeconds)
 
 	Time += DeltaSeconds;
 	KickCooldown = FMath::Max(0.f, KickCooldown - DeltaSeconds);
+	TransformTimer = FMath::Max(0.f, TransformTimer - DeltaSeconds);
 	SquashTime = FMath::Max(0.f, SquashTime - DeltaSeconds);
 	ApplyBodySize(false);
+	PushRings();
 
 	// 表现：朝向 + 粘土的弹性形变
 	const FClayTuning& T = FClayTuning::Get();
@@ -287,6 +297,50 @@ void AClayPlayer::Tick(float DeltaSeconds)
 	Sprite->SetSize(FVector2D(W, H));
 	Sprite->SetRelativeLocation(FVector(0.0, 0.0, (H - T.BodyHeight(Body)) * 0.5f));
 	Sprite->SetFlipX(bFacingLeft);
+}
+
+void AClayPlayer::PushRings()
+{
+	const FClayTuning& T = FClayTuning::Get();
+	const FVector Vel = GetCharacterMovement()->Velocity;
+	const FVector Loc = GetActorLocation();
+	const float Radius = GetCapsuleComponent()->GetScaledCapsuleRadius();
+
+	TArray<AActor*> Overlaps;
+	GetCapsuleComponent()->GetOverlappingActors(Overlaps, ARing::StaticClass());
+	for (AActor* A : Overlaps)
+	{
+		ARing* Ring = Cast<ARing>(A);
+		if (!Ring || !Ring->IsFree())
+		{
+			continue;
+		}
+		const FVector D = Ring->GetActorLocation() - Loc;
+		FVector2D RingVel = Ring->GetVelocity2D();
+
+		// 水平：角色朝圆环移动时，圆环跟着角色的速度走（有上限）
+		const float Dir = FMath::Sign(D.X);
+		if (Dir != 0.f && Vel.X * Dir > 0.f)
+		{
+			const float Target = FMath::Clamp(Vel.X * T.RingPushRatio, -T.RingPushMax, T.RingPushMax);
+			if (RingVel.X * Dir < Target * Dir)
+			{
+				RingVel.X = Target;
+			}
+		}
+		// 轻微分离：重叠太深时把圆环往外挪，避免卡在角色身体里
+		const float MinGap = Radius + T.RingOuter * 0.6f;
+		if (FMath::Abs(D.X) < MinGap && Dir != 0.f && FMath::Abs(RingVel.X) < 60.f)
+		{
+			RingVel.X = Dir * 60.f;
+		}
+		// 竖直：从下往上顶时，只给一点向上的速度
+		if (D.Z > 0.f && Vel.Z > 0.f)
+		{
+			RingVel.Y = FMath::Max(RingVel.Y, FMath::Min(Vel.Z * 0.5f, T.RingLiftMax));
+		}
+		Ring->SetVelocity2D(RingVel);
+	}
 }
 
 FString AClayPlayer::GetZoneText() const

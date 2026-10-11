@@ -28,17 +28,25 @@ namespace ClayLayer
 	constexpr int32 FrontProp = 70;
 	constexpr int32 Preview = 80;
 	constexpr int32 Fx = 90;
+	constexpr int32 Frame = 200; // 游戏机边框，盖在关卡最前面
 }
 
 // 2D 平面约定：世界 X = 屏幕右，世界 Z = 屏幕上，Y 为深度（相机在 +Y 看向 -Y）
 struct FClayTuning
 {
-	// ---- 关卡空间 ----
-	float LevelWidth = 1600.f;
-	float LevelHeight = 900.f;
-	float FloorZ = 40.f;          // 地面顶
-	float UpperLineZ = 600.f;     // 上1/3 与 下2/3 的分界（虚线），水流也只把物体推到这里
-	float FloatTargetZ = 760.f;   // 分裂>=3块时悬浮的目标高度（上1/3中部）
+	// ---- 画面与关卡空间 ----
+	// 1 关卡单位 = 1920x1080 画面中的 1 像素；关卡原点在掌机屏幕可玩区的左下角
+	float ScreenWidth = 1920.f;
+	float ScreenHeight = 1080.f;
+	float PlayLeft = 188.f;       // 可玩区在画面中的像素范围（量自游戏机边框图与 UI 稿）
+	float PlayTop = 178.f;
+	float PlayRight = 1725.f;
+	float PlayBottom = 961.f;
+	float LevelWidth = 1537.f;    // = PlayRight - PlayLeft（加载时自动推算）
+	float LevelHeight = 783.f;    // = PlayBottom - PlayTop（加载时自动推算）
+	float FloorZ = 0.f;           // 地面顶 = 可玩区下边界（美术背景没有画海底地面）
+	float UpperLineZ = 566.f;     // 上1/3 与 下2/3 的分界（以美术背景为准），水流也只把物体推到这里
+	float FloatTargetZ = 675.f;   // 分裂>=3块时悬浮的目标高度（上1/3中部）
 
 	// ---- 角色 ----
 	int32 BodyMax = 5;
@@ -70,6 +78,7 @@ struct FClayTuning
 	float PierceSpeed = 90.f;       // 三角尖端刺破所需速度
 	float RotateStep = 15.f;        // 滚轮每格旋转角度
 	float RecallTime = 0.25f;
+	float SplitLockTime = 0.6f;     // 分裂/回收转换动画时长，期间不能再次分裂
 
 	// ---- 圆环 ----
 	float RingGravity = 450.f;
@@ -78,6 +87,9 @@ struct FClayTuning
 	float RingOuter = 38.f;
 	float RingInner = 26.f;
 	float PegCatch = 26.f;          // 木棍捕获区半宽
+	float RingPushRatio = 0.85f;    // 角色推圆环：圆环水平速度 = 角色速度 × 此比例
+	float RingPushMax = 220.f;      // 推动时圆环的最大水平速度
+	float RingLiftMax = 150.f;      // 从下往上顶圆环时给的最大向上速度
 
 	// ---- 水流 ----
 	float FlowSpeed = 260.f;        // 水流把物体推上去的最大速度
@@ -97,6 +109,10 @@ struct FClayTuning
 	void LoadFromJson(const TSharedPtr<FJsonObject>& Json);
 
 	float BodyHeight(int32 Body) const { return HeightBase + HeightPerBody * Body; }
+	/** 画面像素坐标（左上为原点）→ 关卡坐标 */
+	FVector2D ScreenToLevel(float Px, float Py) const { return FVector2D(Px - PlayLeft, PlayBottom - Py); }
+	/** 整张 1920x1080 画面的中心在关卡坐标中的位置（相机、背景、边框都对准这里） */
+	FVector2D ScreenCenter() const { return ScreenToLevel(ScreenWidth * 0.5f, ScreenHeight * 0.5f); }
 	float BodyRadius(int32 Body) const { return FMath::Min(BodyHeight(Body) * WidthRatio * 0.5f, BodyHeight(Body) * 0.5f); }
 };
 

@@ -18,7 +18,8 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 	// JSON 键名 = 字段名首字母小写
 	struct FEntry { const TCHAR* Key; float* Value; };
 	const FEntry Floats[] = {
-		{ TEXT("levelWidth"), &LevelWidth }, { TEXT("levelHeight"), &LevelHeight },
+		{ TEXT("screenWidth"), &ScreenWidth }, { TEXT("screenHeight"), &ScreenHeight },
+		{ TEXT("playLeft"), &PlayLeft }, { TEXT("playTop"), &PlayTop }, { TEXT("playRight"), &PlayRight }, { TEXT("playBottom"), &PlayBottom },
 		{ TEXT("floorZ"), &FloorZ }, { TEXT("upperLineZ"), &UpperLineZ }, { TEXT("floatTargetZ"), &FloatTargetZ },
 		{ TEXT("heightBase"), &HeightBase }, { TEXT("heightPerBody"), &HeightPerBody }, { TEXT("widthRatio"), &WidthRatio },
 		{ TEXT("walkSpeedBase"), &WalkSpeedBase }, { TEXT("walkSpeedPerBody"), &WalkSpeedPerBody },
@@ -28,9 +29,10 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 		{ TEXT("floatMaxSpeed"), &FloatMaxSpeed }, { TEXT("floatKick"), &FloatKick }, { TEXT("zoneSoftness"), &ZoneSoftness },
 		{ TEXT("placeRange"), &PlaceRange }, { TEXT("pushForce"), &PushForce },
 		{ TEXT("clayGravity"), &ClayGravity }, { TEXT("clayDamping"), &ClayDamping }, { TEXT("clayMassKg"), &ClayMassKg },
-		{ TEXT("pierceSpeed"), &PierceSpeed }, { TEXT("rotateStep"), &RotateStep }, { TEXT("recallTime"), &RecallTime },
+		{ TEXT("pierceSpeed"), &PierceSpeed }, { TEXT("rotateStep"), &RotateStep }, { TEXT("recallTime"), &RecallTime }, { TEXT("splitLockTime"), &SplitLockTime },
 		{ TEXT("ringGravity"), &RingGravity }, { TEXT("ringDamping"), &RingDamping }, { TEXT("ringMassKg"), &RingMassKg },
 		{ TEXT("ringOuter"), &RingOuter }, { TEXT("ringInner"), &RingInner }, { TEXT("pegCatch"), &PegCatch },
+		{ TEXT("ringPushRatio"), &RingPushRatio }, { TEXT("ringPushMax"), &RingPushMax }, { TEXT("ringLiftMax"), &RingLiftMax },
 		{ TEXT("flowSpeed"), &FlowSpeed }, { TEXT("flowFade"), &FlowFade }, { TEXT("flowGain"), &FlowGain },
 		{ TEXT("flowCentering"), &FlowCentering },
 		{ TEXT("seesawTiltSpeed"), &SeesawTiltSpeed }, { TEXT("seesawFlipSpeed"), &SeesawFlipSpeed },
@@ -50,6 +52,8 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 	{
 		BodyMax = IntValue;
 	}
+	LevelWidth = PlayRight - PlayLeft;
+	LevelHeight = PlayBottom - PlayTop;
 }
 
 bool Clay2D::PointInPolygon(const FVector2D& P, const TArray<FVector2D>& Poly)

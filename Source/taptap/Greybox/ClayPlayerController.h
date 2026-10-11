@@ -1,8 +1,9 @@
-// 2D 关卡灰盒：键鼠操作。
+// 2D 关卡灰盒：键鼠操作（按「2d操作」教学图）。
 //  A/D ←/→ 移动    空格/W 跳跃（漂浮时为蹬水）
-//  1/2/3 选形状    E 循环切换形状
-//  按住左键：在分裂范围内预览放置，松开生成；滚轮旋转长条/三角；右键取消
-//  左键点击范围内的粘土：回收     R：高亮回收范围与可回收粘土
+//  Shift：进入 / 退出分裂状态，角色旁出现轮盘（长条 / 方块 / 三角 / × 取消）
+//  分裂状态下：右键切换轮盘选项；左键按住拖动预览，松开放置（放置后自动退出）；滚轮旋转长条/三角
+//  普通状态下：左键点击范围内的粘土回收      R：高亮回收范围与可回收粘土
+//  Esc：暂停菜单（继续 / 重新开始 / 返回卧室 / 设置 / 退出）
 //  F1 名称标签   F5 重置关卡（重新读取 JSON）   F9 导出程序素材 PNG
 #pragma once
 
@@ -44,31 +45,94 @@ private:
 	EState State = EState::Yellow;
 };
 
+/** 分裂轮盘：角色右上方的一段弧形，4 格依次为 长条 / 方块 / 三角 / × */
+UCLASS()
+class TAPTAP_API AClaySplitWheel : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	static constexpr int32 NumSlots = 4;
+	static constexpr int32 CancelSlot = 3;
+
+	AClaySplitWheel();
+	virtual void BeginPlay() override;
+
+	void Show(bool bVisible);
+	void UpdateWheel(const FVector2D& Center, int32 Selected, float DeltaSeconds);
+
+	/** 轮盘格子 → 形状（× 返回 Count） */
+	static EClayShape SlotShape(int32 Slot);
+	static int32 ShapeSlot(EClayShape Shape);
+
+private:
+	UPROPERTY()
+	TArray<TObjectPtr<UFlatSpriteComponent>> Cells;
+	UPROPERTY()
+	TArray<TObjectPtr<UFlatSpriteComponent>> Icons;
+
+	float Appear = 0.f;
+	bool bVisible = false;
+};
+
 UCLASS()
 class TAPTAP_API AClayPlayerController : public APlayerController
 {
 	GENERATED_BODY()
 
 public:
+	enum class EMode : uint8 { Normal, Split, Dragging };
+
+	static constexpr int32 NumMenuItems = 5;
+
 	AClayPlayerController();
 
 	virtual void BeginPlay() override;
 	virtual void PlayerTick(float DeltaTime) override;
 
-	EClayShape GetSelectedShape() const { return Selected; }
-	bool IsPlacing() const { return bPlacing; }
+	// ---- 给 HUD ----
+	EMode GetMode() const { return Mode; }
+	bool IsPlacing() const { return Mode == EMode::Dragging; }
+	int32 GetWheelSlot() const { return WheelSlot; }
+	EClayShape GetSelectedShape() const { return AClaySplitWheel::SlotShape(WheelSlot); }
 	AClayPreview::EState GetPreviewState() const;
 	bool GetMouseWorld(FVector2D& Out) const;
 
+	bool IsMenuOpen() const { return bMenuOpen; }
+	int32 GetMenuIndex() const { return MenuIndex; }
+	const FString& GetMenuNote() const { return MenuNote; }
+	static const TCHAR* MenuItemName(int32 Index);
+	/** HUD 每帧把菜单项的屏幕矩形告诉控制器，用于鼠标点选 */
+	void SetMenuRects(const TArray<FBox2D>& Rects) { MenuRects = Rects; }
+
+	// ---- 自动测试用 ----
+	/** Slot < 0 表示退出分裂状态 */
+	void DebugEnterSplit(int32 Slot);
+	void DebugSetMenu(bool bOpen);
+
 private:
-	void SelectShape(EClayShape Shape);
+	void TickMenu(float DeltaTime);
+	void ActivateMenuItem(int32 Index);
+	void SetMenuOpen(bool bOpen);
+
+	void EnterSplit(AClayPlayer* ClayPawn);
+	void ExitSplit();
+	void TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, const FVector2D& Mouse);
 	void UpdateHighlights(AClayPlayer* ClayPawn, AClayPiece* Hovered);
 
 	UPROPERTY(Transient)
 	TObjectPtr<AClayPreview> Preview;
+	UPROPERTY(Transient)
+	TObjectPtr<AClaySplitWheel> Wheel;
 
-	EClayShape Selected = EClayShape::Block;
+	EMode Mode = EMode::Normal;
+	int32 WheelSlot = 1; // 默认方块
 	float Angles[(int32)EClayShape::Count] = { 0.f, 0.f, 0.f };
-	bool bPlacing = false;
 	float RangeHintTimer = 0.f;
+
+	bool bMenuOpen = false;
+	int32 MenuIndex = 0;
+	FString MenuNote;
+	double MenuNoteUntil = 0.0;
+	TArray<FBox2D> MenuRects;
 };

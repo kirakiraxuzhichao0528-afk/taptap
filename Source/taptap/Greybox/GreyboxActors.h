@@ -27,6 +27,9 @@ namespace ClayTags
 
 namespace ClayCollision
 {
+	/** 圆环专用的碰撞对象类型（DefaultEngine.ini 里定义的 "Ring"）：与角色只重叠不阻挡，推动由代码控制 */
+	constexpr ECollisionChannel RingChannel = ECC_GameTraceChannel1;
+
 	void MakeSolid(UPrimitiveComponent* Comp, FName SupportTag);
 	void MakeTrigger(UPrimitiveComponent* Comp);
 	void LockToPlane(UPrimitiveComponent* Comp);
@@ -75,7 +78,7 @@ public:
 	TObjectPtr<UFlatSpriteComponent> Sprite;
 };
 
-/** 背景 + 地面图 + 漂浮气泡 */
+/** 背景 + 地面图 + 漂浮气泡 + 游戏机边框 */
 UCLASS()
 class TAPTAP_API ABackdrop : public AGreyboxActor
 {
@@ -83,12 +86,19 @@ class TAPTAP_API ABackdrop : public AGreyboxActor
 
 public:
 	ABackdrop();
+	/** 读取布局 JSON 根节点的 "background" / "frame"（资源清单里的 key） */
+	virtual void Configure(const FJsonObject& Json) override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
+	FString BackgroundKey = TEXT("L1.Background");
+	FString FrameKey = TEXT("Common.Frame");
+
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> Background;
+	UPROPERTY()
+	TObjectPtr<UFlatSpriteComponent> Frame;
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> GroundSprite;
 	UPROPERTY()
@@ -207,6 +217,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	void SetFree(const FVector2D& Velocity = FVector2D::ZeroVector);
+	FVector2D GetVelocity2D() const;
+	void SetVelocity2D(const FVector2D& Velocity);
 	void AttachToPeg(int32 PegIndex, bool bSnap);
 	void Launch(const FVector2D& Velocity);
 	EState GetState() const { return State; }

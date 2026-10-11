@@ -24,6 +24,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogClayGreybox, Log, All);
 AClayGameMode::AClayGameMode()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bTickEvenWhenPaused = true; // 暂停菜单打开时自动测试和消息计时仍要走
 	DefaultPawnClass = AClayPlayer::StaticClass();
 	PlayerControllerClass = AClayPlayerController::StaticClass();
 	HUDClass = AClayHUD::StaticClass();
@@ -125,13 +126,17 @@ void AClayGameMode::BuildLevel()
 	Pegs.Reset();
 	Pumps.Reset();
 
+	if (UGreyboxArtSubsystem* Art = UGreyboxArtSubsystem::Get(this))
+	{
+		Art->ReloadManifest();
+	}
 	const TSharedPtr<FJsonObject> Root = LoadLayout();
 	const TSharedPtr<FJsonObject>* Tuning = nullptr;
 	FClayTuning::Get().LoadFromJson(Root.IsValid() && Root->TryGetObjectField(TEXT("tuning"), Tuning) ? *Tuning : nullptr);
 	const FClayTuning& T = FClayTuning::Get();
 
 	// 背景、地面、边界
-	SpawnLevelActor<ABackdrop>(FVector::ZeroVector);
+	SpawnLevelActor<ABackdrop>(FVector::ZeroVector, Root.Get());
 	auto Wall = [this](const FVector2D& Center, const FVector2D& Extent)
 	{
 		if (ASolidBlock* Block = SpawnLevelActor<ASolidBlock>(Clay2D::To3D(Center)))
@@ -243,19 +248,20 @@ void AClayGameMode::SetupCamera()
 	const FClayTuning& T = FClayTuning::Get();
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	// 相机在 +Y 看向 -Y：屏幕右 = 世界 +X，屏幕上 = 世界 +Z
-	Camera = GetWorld()->SpawnActor<ACameraActor>(FVector(T.LevelWidth * 0.5f, 3000.f, T.LevelHeight * 0.5f), FRotator(0.f, -90.f, 0.f), Params);
+	// 相机在 +Y 看向 -Y：屏幕右 = 世界 +X，屏幕上 = 世界 +Z；对准整张 1920x1080 画面的中心
+	const FVector2D Center = T.ScreenCenter();
+	Camera = GetWorld()->SpawnActor<ACameraActor>(FVector(Center.X, 3000.f, Center.Y), FRotator(0.f, -90.f, 0.f), Params);
 	if (!Camera)
 	{
 		return;
 	}
 	UCameraComponent* Cam = Camera->GetCameraComponent();
 	Cam->SetProjectionMode(ECameraProjectionMode::Orthographic);
-	Cam->SetOrthoWidth(T.LevelWidth);
+	Cam->SetOrthoWidth(T.ScreenWidth);
 	Cam->SetAutoCalculateOrthoPlanes(false);
 	Cam->SetOrthoNearClipPlane(1.f);
 	Cam->SetOrthoFarClipPlane(10000.f);
-	Cam->SetAspectRatio(T.LevelWidth / T.LevelHeight);
+	Cam->SetAspectRatio(T.ScreenWidth / T.ScreenHeight);
 	Cam->SetConstraintAspectRatio(true);
 
 	// 关掉会改变颜色的后处理，让程序绘制的颜色原样显示
@@ -506,10 +512,10 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 	if (bScenario && Crossed(1.0f))
 	{
 		UE_LOG(LogClayGreybox, Display, TEXT("[Test] 扎水宝宝A / 压水泵A / 扎圆环水宝宝 / 砸跷跷板"));
-		Spawn(EClayShape::Triangle, FVector2D(170.0, 238.0 + 62.0 + 60.0), false);
-		Spawn(EClayShape::Block, FVector2D(575.0, 86.0 + 30.5), true);
-		Spawn(EClayShape::Triangle, FVector2D(900.0, 540.0 + 58.0 + 70.0), false);
-		Spawn(EClayShape::Block, FVector2D(1300.0, 330.0), false);
+		Spawn(EClayShape::Triangle, FVector2D(170.0, 198.0 + 62.0 + 60.0), false);
+		Spawn(EClayShape::Block, FVector2D(552.0, 46.0 + 30.5), true);
+		Spawn(EClayShape::Triangle, FVector2D(864.0, 505.0 + 58.0 + 70.0), false);
+		Spawn(EClayShape::Block, FVector2D(1244.0, 290.0), false);
 	}
 	if (bScenario && Crossed(AutoShotTime + 0.5f))
 	{
@@ -534,7 +540,7 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 			const int32 Count = ClayPawn->Splits() == 0 ? 2 : 1;
 			for (int32 i = 0; i < Count; ++i)
 			{
-				const FVector2D Pos(700.0 + ClayPawn->Splits() * 62.0, 70.5);
+				const FVector2D Pos(650.0 + ClayPawn->Splits() * 62.0, 30.5);
 				FActorSpawnParameters Params;
 				Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 				if (AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(Clay2D::To3D(Pos), FRotator::ZeroRotator, Params))
@@ -545,6 +551,32 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 				}
 			}
 			UE_LOG(LogClayGreybox, Display, TEXT("[Test] 角色分裂到 %d 块"), ClayPawn->Splits());
+		}
+	}
+	// 推圆环：圆环2 被水流顶出鱼刺后停在分界线，角色从左边推它
+	if (bScenario && ElapsedTime >= AutoShotTime + 2.0f && ElapsedTime < AutoShotTime + 3.0f)
+	{
+		APlayerController* PushPC = GetWorld()->GetFirstPlayerController();
+		if (AClayPlayer* ClayPawn = Cast<AClayPlayer>(PushPC ? PushPC->GetPawn() : nullptr))
+		{
+			if (Crossed(AutoShotTime + 2.0f))
+			{
+				ClayPawn->SetActorLocation(FVector(470.0, 0.0, 525.0), false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			ClayPawn->MoveInput(1.f);
+		}
+	}
+	if (bScenario && ElapsedTime >= AutoShotTime + 1.9f && ElapsedTime < AutoShotTime + 4.5f && FMath::FloorToInt(Prev * 4.f) != FMath::FloorToInt(ElapsedTime * 4.f))
+	{
+		for (const TWeakObjectPtr<AActor>& A : LevelActors)
+		{
+			if (const ARing* Ring = Cast<ARing>(A.Get()); Ring && Ring->Label == TEXT("圆环2"))
+			{
+				const APlayerController* PushPC = GetWorld()->GetFirstPlayerController();
+				const APawn* P = PushPC ? PushPC->GetPawn() : nullptr;
+				UE_LOG(LogClayGreybox, Display, TEXT("[Push] t=%.2f 圆环2 state=%d pos=(%.0f, %.0f) vel=(%.0f, %.0f)  角色=(%.0f, %.0f)"), ElapsedTime, (int32)Ring->GetState(),
+					Ring->GetActorLocation().X, Ring->GetActorLocation().Z, Ring->GetVelocity2D().X, Ring->GetVelocity2D().Y, P ? P->GetActorLocation().X : 0.f, P ? P->GetActorLocation().Z : 0.f);
+			}
 		}
 	}
 	// 出口流程：把圆环1 直接挂到空着的木棍上 → 出口升起 → 角色漂到门口
@@ -571,7 +603,20 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 		APlayerController* PC = GetWorld()->GetFirstPlayerController();
 		if (APawn* ClayPawn = PC ? PC->GetPawn() : nullptr)
 		{
-			ClayPawn->SetActorLocation(FVector(900.0, 0.0, 770.0), false, nullptr, ETeleportType::TeleportPhysics);
+			ClayPawn->SetActorLocation(FVector(864.0, 0.0, 675.0), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
+	// 操作改版：分裂轮盘、暂停菜单截图
+	if (bScenario)
+	{
+		APlayerController* FirstPC = GetWorld()->GetFirstPlayerController();
+		if (AClayPlayerController* ClayPC = Cast<AClayPlayerController>(FirstPC))
+		{
+			if (Crossed(AutoShotTime + 2.5f)) { ClayPC->DebugEnterSplit(2); }
+			if (Crossed(AutoShotTime + 2.8f)) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_wheel.png"), true, false); }
+			if (Crossed(AutoShotTime + 3.0f)) { ClayPC->DebugEnterSplit(-1); ClayPC->DebugSetMenu(true); }
+			if (Crossed(AutoShotTime + 3.2f)) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_menu.png"), true, false); }
+			if (Crossed(AutoShotTime + 3.4f)) { ClayPC->DebugSetMenu(false); }
 		}
 	}
 	if (Crossed(AutoShotTime))

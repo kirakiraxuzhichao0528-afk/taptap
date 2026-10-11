@@ -257,6 +257,7 @@ AClayPiece::FPlacementTest AClayPiece::TestPlacement(const UWorld* World, const 
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 	Objects.AddObjectTypesToQuery(ECC_PhysicsBody);
 	Objects.AddObjectTypesToQuery(ECC_Pawn);
+	Objects.AddObjectTypesToQuery(ClayCollision::RingChannel);
 
 	auto IsSolid = [](const FOverlapResult& O) -> bool
 	{

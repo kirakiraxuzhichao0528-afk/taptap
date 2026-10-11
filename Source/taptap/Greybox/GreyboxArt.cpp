@@ -5,6 +5,13 @@
 #include "ImageUtils.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
+#include "Misc/Paths.h"
+#include "Dom/JsonObject.h"
+#if WITH_EDITOR
+#include "TextureCompiler.h"
+#endif
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 // ============================================================================
 // FArtCanvas
@@ -241,9 +248,123 @@ int32 UGreyboxArtSubsystem::ExportAll(const FString& Directory) const
 	return Count;
 }
 
+void UGreyboxArtSubsystem::ReloadManifest()
+{
+	Manifest.Reset();
+	LoadedArt.Reset();
+	bManifestLoaded = true;
+
+	FString Text;
+	const FString Path = FPaths::ProjectContentDir() / TEXT("Art/ArtManifest.json");
+	if (!FFileHelper::LoadFileToString(Text, *Path))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Art] 找不到资源清单 %s，全部使用灰盒图"), *Path);
+		return;
+	}
+	TSharedPtr<FJsonObject> Root;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+	{
+		UE_LOG(LogTemp, Error, TEXT("[Art] 资源清单解析失败：%s"), *Path);
+		return;
+	}
+	const TArray<TSharedPtr<FJsonValue>>* Entries = nullptr;
+	if (!Root->TryGetArrayField(TEXT("textures"), Entries))
+	{
+		return;
+	}
+	for (const TSharedPtr<FJsonValue>& Value : *Entries)
+	{
+		const TSharedPtr<FJsonObject>* Obj = nullptr;
+		if (!Value->TryGetObject(Obj))
+		{
+			continue;
+		}
+		FString Key;
+		FManifestEntry Entry;
+		if (!(*Obj)->TryGetStringField(TEXT("key"), Key) || !(*Obj)->TryGetStringField(TEXT("asset"), Entry.Asset))
+		{
+			continue;
+		}
+		const TArray<TSharedPtr<FJsonValue>>* Pair = nullptr;
+		if ((*Obj)->TryGetArrayField(TEXT("pivot"), Pair) && Pair->Num() == 2)
+		{
+			Entry.Pivot = FVector2D((*Pair)[0]->AsNumber(), (*Pair)[1]->AsNumber());
+		}
+		if ((*Obj)->TryGetArrayField(TEXT("size"), Pair) && Pair->Num() == 2)
+		{
+			Entry.Size = FVector2D((*Pair)[0]->AsNumber(), (*Pair)[1]->AsNumber());
+		}
+		Manifest.Add(Key, Entry);
+	}
+}
+
+FGreyArt UGreyboxArtSubsystem::FindArt(const FString& Key)
+{
+	if (!bManifestLoaded)
+	{
+		ReloadManifest();
+	}
+	FGreyArt Art;
+	const FManifestEntry* Entry = Manifest.Find(Key);
+	if (!Entry)
+	{
+		return Art;
+	}
+	UTexture2D* Tex = nullptr;
+	if (TObjectPtr<UTexture2D>* Cached = LoadedArt.Find(Key))
+	{
+		Tex = *Cached;
+	}
+	else
+	{
+		// "/Game/Art/Common/T_Frame" → "/Game/Art/Common/T_Frame.T_Frame"
+		const FString ObjectPath = Entry->Asset + TEXT(".") + FPaths::GetBaseFilename(Entry->Asset);
+		Tex = LoadObject<UTexture2D>(nullptr, *ObjectPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+#if WITH_EDITOR
+		// 编辑器里贴图是异步编译的，编译完成前尺寸为 0、显示为默认图；这里等它编译完
+		if (Tex)
+		{
+			FTextureCompilingManager::Get().FinishCompilation({ Tex });
+		}
+#endif
+		LoadedArt.Add(Key, Tex);
+		if (!Tex)
+		{
+			UE_LOG(LogTemp, Display, TEXT("[Art] %s 还没导入（%s），使用灰盒图"), *Key, *Entry->Asset);
+		}
+	}
+	if (Tex)
+	{
+		Art.Texture = Tex;
+		Art.Pivot = Entry->Pivot;
+		const FIntPoint Imported = Tex->GetImportedSize(); // 原图尺寸（不受 mipmap / 压缩影响）
+		Art.Size = Entry->Size.IsNearlyZero() ? FVector2D(Imported.X, Imported.Y) : Entry->Size;
+	}
+	return Art;
+}
+
 // ============================================================================
 // 素材
 // ============================================================================
+
+FGreyArt GreyArt::FromManifest(const UObject* Ctx, const FString& Key, TFunctionRef<FGreyArt()> Fallback)
+{
+	if (UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(Ctx))
+	{
+		const FGreyArt Art = Sub->FindArt(Key);
+		if (Art.Texture)
+		{
+			return Art;
+		}
+	}
+	return Fallback();
+}
+
+bool GreyArt::HasManifestArt(const UObject* Ctx, const FString& Key)
+{
+	UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(Ctx);
+	return Sub && Sub->FindArt(Key).Texture != nullptr;
+}
 
 namespace
 {
@@ -836,5 +957,56 @@ FGreyArt GreyArt::Droplet(const UObject* Ctx)
 	return MakeArt(Ctx, TEXT("droplet"), 14.f, 14.f, 3.f, FVector2D(0.5, 0.5), [&](FArtCanvas& C)
 	{
 		C.Shape([&](const FVector2f& P) { return ArtSdf::Circle(P, FVector2f(7.f, 7.f), 5.5f); }, Pal::Pink, Pal::PinkLine, 1.5f);
+	});
+}
+
+FGreyArt GreyArt::WheelCell(const UObject* Ctx)
+{
+	const float Ro = 124.f, Ri = 72.f, HalfAngle = 18.f, Size = Ro * 2.f + 4.f;
+	return MakeArt(Ctx, TEXT("wheel_cell"), Size, Size, 1.5f, FVector2D(0.5, 0.5), [&](FArtCanvas& C)
+	{
+		const FVector2f O(Size * 0.5f, Size * 0.5f);
+		auto Sector = [&](const FVector2f& P)
+		{
+			const FVector2f D = P - O;
+			const float R = D.Size();
+			const float A = FMath::RadiansToDegrees(FMath::Atan2(D.X, D.Y)); // 相对正上方的角度
+			const float Radial = FMath::Max(Ri - R, R - Ro);
+			const float Angular = FMath::DegreesToRadians(FMath::Abs(A) - HalfAngle) * FMath::Max(R, 1.f);
+			return FMath::Max(Radial, Angular);
+		};
+		C.Fill(Sector, FLinearColor(1.f, 1.f, 1.f, 0.9f));
+		C.Stroke(Sector, FLinearColor(0.23f, 0.2f, 0.21f, 0.9f), 3.f);
+	});
+}
+
+FGreyArt GreyArt::IconCancel(const UObject* Ctx)
+{
+	return MakeArt(Ctx, TEXT("icon_cancel"), 32.f, 32.f, 2.f, FVector2D(0.5, 0.5), [&](FArtCanvas& C)
+	{
+		C.Fill([&](const FVector2f& P)
+		{
+			return FMath::Min(ArtSdf::Segment(P, FVector2f(7.f, 7.f), FVector2f(25.f, 25.f), 3.f),
+				ArtSdf::Segment(P, FVector2f(7.f, 25.f), FVector2f(25.f, 7.f), 3.f));
+		}, FLinearColor(0.23f, 0.2f, 0.21f, 1.f));
+	});
+}
+
+FGreyArt GreyArt::ConsoleFrame(const UObject* Ctx)
+{
+	const FClayTuning& T = FClayTuning::Get();
+	const float W = T.ScreenWidth, H = T.ScreenHeight;
+	// 画布坐标原点在左下，画面像素坐标原点在左上，这里换算可玩区
+	const FVector2f HoleMin(T.PlayLeft, H - T.PlayBottom), HoleMax(T.PlayRight, H - T.PlayTop + 60.f);
+	return MakeArt(Ctx, TEXT("console_frame"), W, H, 0.5f, FVector2D(0.5, 0.5), [&](FArtCanvas& C)
+	{
+		const FVector2f HoleC = (HoleMin + HoleMax) * 0.5f, HoleHalf = (HoleMax - HoleMin) * 0.5f;
+		auto Hole = [&](const FVector2f& P) { return ArtSdf::Box(P, HoleC, HoleHalf, 18.f); };
+		auto Body = [&](const FVector2f& P) { return ArtSdf::Box(P, FVector2f(W * 0.5f, H * 0.5f), FVector2f(W * 0.47f, H * 0.47f), 120.f); };
+		C.Fill([&](const FVector2f& P) { return -Body(P); }, FLinearColor(0.93f, 0.62f, 0.56f, 1.f)); // 机身外的桌面
+		C.Fill([&](const FVector2f& P) { return FMath::Max(Body(P), -Hole(P)); }, FLinearColor(0.36f, 0.45f, 0.47f, 1.f)); // 机身
+		C.Stroke(Hole, FLinearColor(0.1f, 0.1f, 0.12f, 1.f), 12.f);
+		// 顶部 HUD 栏
+		C.Fill([&](const FVector2f& P) { return ArtSdf::Box(P, FVector2f((HoleMin.X + HoleMax.X) * 0.5f, H - (T.PlayTop - 42.f)), FVector2f(HoleHalf.X, 42.f), 6.f); }, FLinearColor(0.83f, 0.77f, 0.7f, 1.f));
 	});
 }

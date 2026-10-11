@@ -6,6 +6,8 @@
 #include "ProceduralMeshComponent.h"
 #include "Engine/World.h"
 #include "Misc/Paths.h"
+#include "HAL/PlatformTime.h"
+#include "Kismet/KismetSystemLibrary.h"
 
 // ============================================================================
 // AClayPreview
@@ -84,6 +86,117 @@ AClayPiece::FPlacementTest AClayPreview::Evaluate(const FVector2D& Pos, float An
 }
 
 // ============================================================================
+// AClaySplitWheel
+// ============================================================================
+
+namespace
+{
+	// 4 格从左上到右下排成一段弧：长条 / 方块 / 三角 / ×
+	const float SlotAngles[AClaySplitWheel::NumSlots] = { 145.f, 105.f, 65.f, 25.f };
+	constexpr float WheelIconRadius = 98.f;
+}
+
+AClaySplitWheel::AClaySplitWheel()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+EClayShape AClaySplitWheel::SlotShape(int32 Slot)
+{
+	switch (Slot)
+	{
+	case 0: return EClayShape::Bar;
+	case 1: return EClayShape::Block;
+	case 2: return EClayShape::Triangle;
+	default: return EClayShape::Count;
+	}
+}
+
+int32 AClaySplitWheel::ShapeSlot(EClayShape Shape)
+{
+	switch (Shape)
+	{
+	case EClayShape::Bar: return 0;
+	case EClayShape::Block: return 1;
+	case EClayShape::Triangle: return 2;
+	default: return CancelSlot;
+	}
+}
+
+void AClaySplitWheel::BeginPlay()
+{
+	Super::BeginPlay();
+	const FGreyArt CellArt = GreyArt::WheelCell(this);
+	for (int32 i = 0; i < NumSlots; ++i)
+	{
+		UFlatSpriteComponent* Cell = NewObject<UFlatSpriteComponent>(this);
+		Cell->SetupAttachment(RootComponent);
+		Cell->RegisterComponent();
+		AddInstanceComponent(Cell);
+		Cell->SetArt(CellArt);
+		Cell->SetRelativeRotation(Clay2D::AngleToRot(SlotAngles[i] - 90.f));
+		Cell->SetLayer(ClayLayer::Fx + 2);
+		Cells.Add(Cell);
+
+		UFlatSpriteComponent* Icon = NewObject<UFlatSpriteComponent>(this);
+		Icon->SetupAttachment(RootComponent);
+		Icon->RegisterComponent();
+		AddInstanceComponent(Icon);
+		const FVector2D Pos = Clay2D::Rotate(FVector2D(WheelIconRadius, 0.0), SlotAngles[i]);
+		Icon->SetRelativeLocation(FVector(Pos.X, 5.0, Pos.Y));
+		switch (SlotShape(i))
+		{
+		case EClayShape::Bar:
+			Icon->SetArt(GreyArt::Clay(this, EClayShape::Bar), FVector2D(46.0, 8.0));
+			Icon->SetRelativeRotation(Clay2D::AngleToRot(55.f));
+			break;
+		case EClayShape::Block:
+			Icon->SetArt(GreyArt::Clay(this, EClayShape::Block), FVector2D(28.0, 28.0));
+			break;
+		case EClayShape::Triangle:
+			Icon->SetArt(GreyArt::Clay(this, EClayShape::Triangle), FVector2D(30.0, 30.0));
+			Icon->SetRelativeRotation(Clay2D::AngleToRot(180.f)); // 尖朝上，便于辨认
+			break;
+		default:
+			Icon->SetArt(GreyArt::IconCancel(this), FVector2D(26.0, 26.0));
+			break;
+		}
+		Icon->SetLayer(ClayLayer::Fx + 3);
+		Icons.Add(Icon);
+	}
+	Show(false);
+}
+
+void AClaySplitWheel::Show(bool bInVisible)
+{
+	bVisible = bInVisible;
+	if (!bVisible)
+	{
+		Appear = 0.f;
+	}
+	SetActorHiddenInGame(!bVisible);
+}
+
+void AClaySplitWheel::UpdateWheel(const FVector2D& Center, int32 Selected, float DeltaSeconds)
+{
+	if (!bVisible)
+	{
+		return;
+	}
+	Appear = FMath::Min(1.f, Appear + DeltaSeconds * 8.f);
+	const float Ease = 1.f - FMath::Square(1.f - Appear);
+	SetActorLocation(FVector(Center.X, 90.0, Center.Y));
+	SetActorScale3D(FVector(0.6f + 0.4f * Ease));
+	for (int32 i = 0; i < Cells.Num(); ++i)
+	{
+		const bool bSel = i == Selected;
+		Cells[i]->SetTint(bSel ? FLinearColor(0.55f, 0.82f, 0.35f, Ease) : FLinearColor(1.f, 1.f, 1.f, 0.8f * Ease));
+		Icons[i]->SetOpacity(Ease);
+	}
+}
+
+// ============================================================================
 // AClayPlayerController
 // ============================================================================
 
@@ -91,25 +204,27 @@ AClayPlayerController::AClayPlayerController()
 {
 	bShowMouseCursor = true;
 	bAutoManageActiveCameraTarget = false;
+	bShouldPerformFullTickWhenPaused = true; // 暂停时菜单仍要响应输入
 	DefaultMouseCursor = EMouseCursor::Crosshairs;
 }
 
 void AClayPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
-	FInputModeGameAndUI Mode;
-	Mode.SetHideCursorDuringCapture(false);
-	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	SetInputMode(Mode);
+	FInputModeGameAndUI InputMode;
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Preview = GetWorld()->SpawnActor<AClayPreview>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
 	if (Preview)
 	{
-		Preview->SetShape(Selected);
+		Preview->SetShape(GetSelectedShape());
 		Preview->Show(false);
 	}
+	Wheel = GetWorld()->SpawnActor<AClaySplitWheel>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
 }
 
 bool AClayPlayerController::GetMouseWorld(FVector2D& Out) const
@@ -128,13 +243,226 @@ AClayPreview::EState AClayPlayerController::GetPreviewState() const
 	return Preview ? Preview->GetState() : AClayPreview::EState::Yellow;
 }
 
-void AClayPlayerController::SelectShape(EClayShape Shape)
+const TCHAR* AClayPlayerController::MenuItemName(int32 Index)
 {
-	Selected = Shape;
-	if (Preview)
+	static const TCHAR* Names[NumMenuItems] = { TEXT("继续"), TEXT("重新开始"), TEXT("返回卧室"), TEXT("设置"), TEXT("退出") };
+	return Names[FMath::Clamp(Index, 0, NumMenuItems - 1)];
+}
+
+// ---- 暂停菜单 ----
+
+void AClayPlayerController::SetMenuOpen(bool bOpen)
+{
+	if (bOpen && Mode != EMode::Normal)
 	{
-		Preview->SetShape(Shape);
+		ExitSplit();
 	}
+	if (bOpen)
+	{
+		RangeHintTimer = 0.f;
+		if (AClayPlayer* ClayPawn = Cast<AClayPlayer>(GetPawn()))
+		{
+			ClayPawn->SetRangeVisible(false);
+		}
+	}
+	bMenuOpen = bOpen;
+	MenuIndex = 0;
+	MenuNote.Reset();
+	SetPause(bOpen);
+}
+
+void AClayPlayerController::ActivateMenuItem(int32 Index)
+{
+	AClayGameMode* GM = AClayGameMode::Get(this);
+	switch (Index)
+	{
+	case 0:
+		SetMenuOpen(false);
+		break;
+	case 1:
+		SetMenuOpen(false);
+		if (GM)
+		{
+			GM->ResetLevel();
+		}
+		break;
+	case 2:
+		MenuNote = TEXT("3D 卧室还在制作中");
+		MenuNoteUntil = FPlatformTime::Seconds() + 2.0;
+		break;
+	case 3:
+		MenuNote = TEXT("设置界面还在制作中");
+		MenuNoteUntil = FPlatformTime::Seconds() + 2.0;
+		break;
+	default:
+		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+		break;
+	}
+}
+
+void AClayPlayerController::TickMenu(float DeltaTime)
+{
+	if (WasInputKeyJustPressed(EKeys::Escape))
+	{
+		SetMenuOpen(false);
+		return;
+	}
+	if (WasInputKeyJustPressed(EKeys::Up) || WasInputKeyJustPressed(EKeys::W))
+	{
+		MenuIndex = (MenuIndex + NumMenuItems - 1) % NumMenuItems;
+	}
+	if (WasInputKeyJustPressed(EKeys::Down) || WasInputKeyJustPressed(EKeys::S))
+	{
+		MenuIndex = (MenuIndex + 1) % NumMenuItems;
+	}
+	float MouseX, MouseY;
+	if (GetMousePosition(MouseX, MouseY))
+	{
+		for (int32 i = 0; i < MenuRects.Num(); ++i)
+		{
+			if (MenuRects[i].IsInside(FVector2D(MouseX, MouseY)))
+			{
+				MenuIndex = i;
+				if (WasInputKeyJustPressed(EKeys::LeftMouseButton))
+				{
+					ActivateMenuItem(i);
+					return;
+				}
+			}
+		}
+	}
+	if (WasInputKeyJustPressed(EKeys::Enter) || WasInputKeyJustPressed(EKeys::SpaceBar))
+	{
+		ActivateMenuItem(MenuIndex);
+		return;
+	}
+	if (!MenuNote.IsEmpty() && FPlatformTime::Seconds() > MenuNoteUntil)
+	{
+		MenuNote.Reset();
+	}
+}
+
+// ---- 分裂 ----
+
+void AClayPlayerController::EnterSplit(AClayPlayer* ClayPawn)
+{
+	AClayGameMode* GM = AClayGameMode::Get(this);
+	if (!ClayPawn->CanSplit())
+	{
+		if (GM) { GM->ShowMessage(TEXT("已经是最小形态，不能再分裂了"), 1.5f); }
+		return;
+	}
+	if (ClayPawn->IsTransforming())
+	{
+		return; // 转换动画期间不能连续分裂
+	}
+	Mode = EMode::Split;
+	if (Wheel)
+	{
+		Wheel->Show(true);
+	}
+}
+
+void AClayPlayerController::ExitSplit()
+{
+	Mode = EMode::Normal;
+	if (Wheel) { Wheel->Show(false); }
+	if (Preview) { Preview->Show(false); }
+}
+
+void AClayPlayerController::TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, const FVector2D& Mouse)
+{
+	AClayGameMode* GM = AClayGameMode::Get(this);
+	const FClayTuning& T = FClayTuning::Get();
+
+	// 右键：沿轮盘切换 长条 → 方块 → 三角 → × → 长条
+	if (WasInputKeyJustPressed(EKeys::RightMouseButton))
+	{
+		WheelSlot = (WheelSlot + 1) % AClaySplitWheel::NumSlots;
+		if (Mode == EMode::Dragging && Preview)
+		{
+			const bool bCancel = WheelSlot == AClaySplitWheel::CancelSlot;
+			Preview->Show(!bCancel);
+			if (!bCancel)
+			{
+				Preview->SetShape(GetSelectedShape());
+			}
+		}
+	}
+
+	const EClayShape Shape = GetSelectedShape();
+	if (Shape == EClayShape::Bar || Shape == EClayShape::Triangle)
+	{
+		if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) { Angles[(int32)Shape] += T.RotateStep; }
+		if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) { Angles[(int32)Shape] -= T.RotateStep; }
+	}
+
+	if (Mode == EMode::Split && WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	{
+		if (Shape == EClayShape::Count)
+		{
+			ExitSplit(); // 选中 × 时点击 = 取消
+			return;
+		}
+		Mode = EMode::Dragging;
+		if (Preview)
+		{
+			Preview->SetShape(Shape);
+			Preview->Show(true);
+		}
+	}
+
+	if (Mode != EMode::Dragging || !Preview)
+	{
+		return;
+	}
+	const bool bReleased = WasInputKeyJustReleased(EKeys::LeftMouseButton) || !IsInputKeyDown(EKeys::LeftMouseButton);
+	if (Shape == EClayShape::Count)
+	{
+		if (bReleased)
+		{
+			ExitSplit();
+		}
+		return;
+	}
+
+	// 预览只能在分裂范围内移动，超出后停在边缘
+	const float Angle = Angles[(int32)Shape];
+	const FVector2D Center = ClayPawn->GetCenter2D();
+	FVector2D Target = bHasMouse ? Mouse : Center;
+	const FVector2D Delta = Target - Center;
+	if (Delta.Size() > T.PlaceRange)
+	{
+		Target = Center + Delta.GetSafeNormal() * T.PlaceRange;
+	}
+	Target.X = FMath::Clamp(Target.X, 10.0, T.LevelWidth - 10.0);
+	Target.Y = FMath::Clamp(Target.Y, 10.0, T.LevelHeight - 10.0);
+	const AClayPiece::FPlacementTest Test = Preview->Evaluate(Target, Angle, {});
+
+	if (!bReleased)
+	{
+		return;
+	}
+	if (Test.bBlocked)
+	{
+		// 放不下：回到轮盘状态，可以重新拖
+		if (GM) { GM->ShowMessage(TEXT("这里放不下"), 1.2f); }
+		Mode = EMode::Split;
+		Preview->Show(false);
+		return;
+	}
+	if (ClayPawn->CanSplit() && !ClayPawn->IsTransforming())
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(Clay2D::To3D(Target), Clay2D::AngleToRot(Angle), Params))
+		{
+			Piece->Init(Shape, Angle, Test.bSticky, false);
+			if (GM) { GM->RegisterPiece(Piece); }
+			ClayPawn->OnPiecePlaced(Piece);
+		}
+	}
+	ExitSplit(); // 放置后自动退出分裂状态
 }
 
 void AClayPlayerController::UpdateHighlights(AClayPlayer* ClayPawn, AClayPiece* Hovered)
@@ -151,17 +479,36 @@ void AClayPlayerController::UpdateHighlights(AClayPlayer* ClayPawn, AClayPiece* 
 		{
 			continue;
 		}
-		int32 Mode = 0;
+		int32 Highlight = 0;
 		if (Piece == Hovered)
 		{
-			Mode = 1;
+			Highlight = 1;
 		}
 		else if (RangeHintTimer > 0.f && ClayPawn->InRange(Piece->GetPos2D()))
 		{
-			Mode = 2;
+			Highlight = 2;
 		}
-		Piece->SetHighlight(Mode);
+		Piece->SetHighlight(Highlight);
 	}
+}
+
+void AClayPlayerController::DebugEnterSplit(int32 Slot)
+{
+	if (Slot < 0)
+	{
+		ExitSplit();
+		return;
+	}
+	if (AClayPlayer* ClayPawn = Cast<AClayPlayer>(GetPawn()))
+	{
+		WheelSlot = FMath::Clamp(Slot, 0, AClaySplitWheel::NumSlots - 1);
+		EnterSplit(ClayPawn);
+	}
+}
+
+void AClayPlayerController::DebugSetMenu(bool bOpen)
+{
+	SetMenuOpen(bOpen);
 }
 
 void AClayPlayerController::PlayerTick(float DeltaTime)
@@ -174,13 +521,22 @@ void AClayPlayerController::PlayerTick(float DeltaTime)
 	{
 		return;
 	}
-	const FClayTuning& T = FClayTuning::Get();
+
+	if (bMenuOpen)
+	{
+		TickMenu(DeltaTime);
+		return;
+	}
 
 	// ---- 系统键 ----
+	if (WasInputKeyJustPressed(EKeys::Escape))
+	{
+		SetMenuOpen(true);
+		return;
+	}
 	if (WasInputKeyJustPressed(EKeys::F5))
 	{
-		bPlacing = false;
-		if (Preview) { Preview->Show(false); }
+		ExitSplit();
 		GM->ResetLevel();
 		return;
 	}
@@ -192,13 +548,13 @@ void AClayPlayerController::PlayerTick(float DeltaTime)
 	{
 		if (UGreyboxArtSubsystem* Art = UGreyboxArtSubsystem::Get(this))
 		{
-			const FString Dir = FPaths::ProjectSavedDir() / TEXT("GreyboxArt");
-			const int32 Count = Art->ExportAll(Dir);
+			const int32 Count = Art->ExportAll(FPaths::ProjectSavedDir() / TEXT("GreyboxArt"));
 			GM->ShowMessage(FString::Printf(TEXT("已导出 %d 张素材到 Saved/GreyboxArt"), Count), 3.f);
 		}
 	}
 	if (GM->bComplete)
 	{
+		ExitSplit();
 		ClayPawn->MoveInput(0.f);
 		return;
 	}
@@ -211,115 +567,60 @@ void AClayPlayerController::PlayerTick(float DeltaTime)
 	{
 		ClayPawn->JumpInput();
 	}
-
-	// ---- 形状 ----
-	if (WasInputKeyJustPressed(EKeys::One)) { SelectShape(EClayShape::Block); }
-	if (WasInputKeyJustPressed(EKeys::Two)) { SelectShape(EClayShape::Bar); }
-	if (WasInputKeyJustPressed(EKeys::Three)) { SelectShape(EClayShape::Triangle); }
-	if (WasInputKeyJustPressed(EKeys::E))
-	{
-		SelectShape((EClayShape)(((int32)Selected + 1) % (int32)EClayShape::Count));
-	}
 	if (WasInputKeyJustPressed(EKeys::R))
 	{
 		RangeHintTimer = 1.5f;
 	}
 	RangeHintTimer = FMath::Max(0.f, RangeHintTimer - DeltaTime);
 
-	// ---- 鼠标 ----
+	// ---- Shift：进入 / 退出分裂 ----
+	if (WasInputKeyJustPressed(EKeys::LeftShift) || WasInputKeyJustPressed(EKeys::RightShift))
+	{
+		if (Mode == EMode::Normal)
+		{
+			EnterSplit(ClayPawn);
+		}
+		else
+		{
+			ExitSplit();
+		}
+	}
+
 	FVector2D Mouse;
 	const bool bHasMouse = GetMouseWorld(Mouse);
 
+	// ---- 普通状态：点击粘土回收 ----
 	AClayPiece* Hovered = nullptr;
-	if (!bPlacing && bHasMouse)
+	if (Mode == EMode::Normal && bHasMouse)
 	{
 		AClayPiece* Under = GM->FindPieceAt(Mouse);
 		if (Under && !Under->IsRecalling() && ClayPawn->InRange(Under->GetPos2D()))
 		{
 			Hovered = Under;
 		}
+		if (WasInputKeyJustPressed(EKeys::LeftMouseButton))
+		{
+			if (Hovered)
+			{
+				// 回收：支撑 / 重量立即消失
+				Hovered->BeginRecall(ClayPawn);
+				GM->RefreshStuckPieces();
+			}
+			else if (Under)
+			{
+				GM->ShowMessage(TEXT("太远了，回收不到"), 1.2f);
+			}
+		}
 	}
 	UpdateHighlights(ClayPawn, Hovered);
 
-	if (WasInputKeyJustPressed(EKeys::LeftMouseButton) && bHasMouse)
+	if (Mode != EMode::Normal)
 	{
-		if (Hovered)
-		{
-			// 回收：支撑 / 重量立即消失
-			Hovered->BeginRecall(ClayPawn);
-			GM->RefreshStuckPieces();
-		}
-		else if (GM->FindPieceAt(Mouse))
-		{
-			GM->ShowMessage(TEXT("太远了，回收不到"), 1.2f);
-		}
-		else if (ClayPawn->CanSplit())
-		{
-			bPlacing = true;
-			if (Preview)
-			{
-				Preview->SetShape(Selected);
-				Preview->Show(true);
-			}
-		}
-		else
-		{
-			GM->ShowMessage(TEXT("身体只剩一块，不能再分裂了"), 1.5f);
-		}
+		TickSplit(ClayPawn, bHasMouse, Mouse);
 	}
-
-	if (bPlacing && Preview)
+	if (Wheel)
 	{
-		if (WasInputKeyJustPressed(EKeys::RightMouseButton))
-		{
-			bPlacing = false;
-			Preview->Show(false);
-		}
-		else
-		{
-			if (Selected != EClayShape::Block)
-			{
-				if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) { Angles[(int32)Selected] += T.RotateStep; }
-				if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) { Angles[(int32)Selected] -= T.RotateStep; }
-			}
-			const float Angle = Angles[(int32)Selected];
-
-			// 鼠标只能在分裂范围内，超出后停在边缘
-			const FVector2D Center = ClayPawn->GetCenter2D();
-			FVector2D Target = bHasMouse ? Mouse : Center;
-			const FVector2D Delta = Target - Center;
-			if (Delta.Size() > T.PlaceRange)
-			{
-				Target = Center + Delta.GetSafeNormal() * T.PlaceRange;
-			}
-			Target.X = FMath::Clamp(Target.X, 10.0, T.LevelWidth - 10.0);
-			Target.Y = FMath::Clamp(Target.Y, 10.0, T.LevelHeight - 10.0);
-
-			const AClayPiece::FPlacementTest Test = Preview->Evaluate(Target, Angle, {});
-
-			if (WasInputKeyJustReleased(EKeys::LeftMouseButton) || !IsInputKeyDown(EKeys::LeftMouseButton))
-			{
-				bPlacing = false;
-				Preview->Show(false);
-				if (Test.bBlocked)
-				{
-					GM->ShowMessage(TEXT("这里放不下"), 1.2f);
-				}
-				else if (ClayPawn->CanSplit())
-				{
-					FActorSpawnParameters Params;
-					Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-					AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(Clay2D::To3D(Target), Clay2D::AngleToRot(Angle), Params);
-					if (Piece)
-					{
-						Piece->Init(Selected, Angle, Test.bSticky, false);
-						GM->RegisterPiece(Piece);
-						ClayPawn->OnPiecePlaced(Piece);
-					}
-				}
-			}
-		}
+		Wheel->UpdateWheel(ClayPawn->GetCenter2D(), WheelSlot, DeltaTime);
 	}
-
-	ClayPawn->SetRangeVisible(bPlacing || RangeHintTimer > 0.f, bPlacing ? 0.9f : FMath::Min(1.f, RangeHintTimer * 2.f));
+	ClayPawn->SetRangeVisible(Mode != EMode::Normal || RangeHintTimer > 0.f, Mode != EMode::Normal ? 0.9f : FMath::Min(1.f, RangeHintTimer * 2.f));
 }

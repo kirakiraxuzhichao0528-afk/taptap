@@ -27,6 +27,8 @@ public:
 	int32 GetBody() const { return BodyMax - Splits(); }
 	int32 Splits() const;
 	bool CanSplit() const { return GetBody() >= 2; }
+	/** 分裂 / 回收的转换动画期间，不能再次分裂 */
+	bool IsTransforming() const { return TransformTimer > 0.f; }
 	void OnPiecePlaced(AClayPiece* Piece);
 	void OnPieceReturned(AClayPiece* Piece);
 	bool OwnsPiece(const AClayPiece* Piece) const;
@@ -40,6 +42,8 @@ public:
 
 private:
 	void ApplyBodySize(bool bInitial);
+	/** 角色推圆环：不走物理碰撞（会被弹飞），按角色速度可控地推着走 */
+	void PushRings();
 	void UpdateVertical(float DeltaSeconds);
 
 	UPROPERTY()
@@ -51,6 +55,7 @@ private:
 	int32 BodyMax = 5;
 	int32 AppliedBody = -1;
 	float KickCooldown = 0.f;
+	float TransformTimer = 0.f;
 	float Time = 0.f;
 	float SquashTime = 0.f;
 	bool bFacingLeft = false;

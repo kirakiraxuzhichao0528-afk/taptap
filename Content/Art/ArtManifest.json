@@ -1,0 +1,7 @@
+{
+	"_comment": "美术资源清单：源 PNG → UE 贴图资源。key 是代码里取图用的名字；asset 是导入后的 UE 资源路径（英文名）；pivot 是图片锚点（0~1，左下为 0,0），默认 [0.5, 0.5]；size 可选，默认取图片原尺寸（1 像素 = 1 关卡单位）。改完运行 Tools/import_art.py 重新导入。",
+	"textures": [
+		{ "key": "Common.Frame", "source": "art/第一关png导出 1011/游戏机边框.png", "asset": "/Game/Art/Common/T_Frame" },
+		{ "key": "L1.Background", "source": "art/第一关png导出 1011/背景图.png", "asset": "/Game/Art/Level1/T_L1_Background" }
+	]
+}

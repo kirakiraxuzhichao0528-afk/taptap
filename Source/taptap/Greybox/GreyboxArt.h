@@ -78,7 +78,27 @@ public:
 	/** 把已生成的全部素材导出为 PNG，返回导出数量 */
 	int32 ExportAll(const FString& Directory) const;
 
+	/**
+	 * 按资源清单（Content/Art/ArtManifest.json）的 key 取美术贴图。
+	 * 清单里没有这一项、或贴图资源还没导入时，返回的 Texture 为空，调用方应改用灰盒图。
+	 */
+	FGreyArt FindArt(const FString& Key);
+	/** 重新读取资源清单（F5 重置关卡时调用） */
+	void ReloadManifest();
+
 private:
+	struct FManifestEntry
+	{
+		FString Asset;
+		FVector2D Pivot = FVector2D(0.5, 0.5);
+		FVector2D Size = FVector2D::ZeroVector;
+	};
+	TMap<FString, FManifestEntry> Manifest;
+	bool bManifestLoaded = false;
+
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UTexture2D>> LoadedArt;
+
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UTexture2D>> Textures;
 
@@ -94,7 +114,14 @@ private:
 /** 关卡用到的每一样素材 */
 namespace GreyArt
 {
+	/** 美术图（来自资源清单）；没有时返回 Fallback 的结果 */
+	FGreyArt FromManifest(const UObject* Ctx, const FString& Key, TFunctionRef<FGreyArt()> Fallback);
+	/** 美术图是否已导入 */
+	bool HasManifestArt(const UObject* Ctx, const FString& Key);
+
 	FGreyArt Background(const UObject* Ctx);
+	/** 灰盒游戏机边框：整张画面大小，中间按可玩区镂空 */
+	FGreyArt ConsoleFrame(const UObject* Ctx);
 	FGreyArt Ground(const UObject* Ctx);
 	FGreyArt Player(const UObject* Ctx);
 	FGreyArt Clay(const UObject* Ctx, EClayShape Shape);
@@ -118,6 +145,9 @@ namespace GreyArt
 	FGreyArt ExitDoor(const UObject* Ctx);
 	FGreyArt Bubble(const UObject* Ctx);
 	FGreyArt Droplet(const UObject* Ctx);
+	/** 分裂轮盘的一格：圆环扇区，朝向正上方，原点在轮盘圆心 */
+	FGreyArt WheelCell(const UObject* Ctx);
+	FGreyArt IconCancel(const UObject* Ctx);
 
 	/** 粘土形状的碰撞轮廓（局部坐标，X 右 Y 上，原点为包围盒中心） */
 	void ClayOutline(EClayShape Shape, TArray<FVector2D>& Out, float Inflate = 0.f);

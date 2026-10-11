@@ -43,6 +43,7 @@ void ClayCollision::MakeTrigger(UPrimitiveComponent* Comp)
 	Comp->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	Comp->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Overlap);
 	Comp->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
+	Comp->SetCollisionResponseToChannel(RingChannel, ECR_Overlap);
 	Comp->SetGenerateOverlapEvents(true);
 	Comp->SetCanEverAffectNavigation(false);
 }
@@ -153,20 +154,45 @@ ABackdrop::ABackdrop()
 	USceneComponent* Root = CreateRoot();
 	Background = CreateSprite(TEXT("Background"), Root);
 	GroundSprite = CreateSprite(TEXT("Ground"), Root);
+	Frame = CreateSprite(TEXT("Frame"), Root);
+}
+
+void ABackdrop::Configure(const FJsonObject& Json)
+{
+	Super::Configure(Json);
+	Json.TryGetStringField(TEXT("background"), BackgroundKey);
+	Json.TryGetStringField(TEXT("frame"), FrameKey);
 }
 
 void ABackdrop::BeginPlay()
 {
 	Super::BeginPlay();
 	const FClayTuning& T = FClayTuning::Get();
+	const FVector2D Center = T.ScreenCenter();
 
-	Background->SetArt(GreyArt::Background(this));
+	// 背景：美术图是整张 1920x1080，对准画面中心；没有时用灰盒背景铺满可玩区
+	if (GreyArt::HasManifestArt(this, BackgroundKey))
+	{
+		Background->SetArt(GreyArt::FromManifest(this, BackgroundKey, [this] { return GreyArt::Background(this); }));
+		Background->SetRelativeLocation(FVector(Center.X, -400.0, Center.Y));
+	}
+	else
+	{
+		Background->SetArt(GreyArt::Background(this));
+		Background->SetRelativeLocation(FVector(0.0, -400.0, 0.0));
+	}
 	Background->SetLayer(ClayLayer::Background);
-	Background->SetRelativeLocation(FVector(0.0, -400.0, 0.0));
 
+	// 游戏机边框：盖在关卡最前面，中间镂空的部分就是可玩区
+	Frame->SetArt(GreyArt::FromManifest(this, FrameKey, [this] { return GreyArt::ConsoleFrame(this); }));
+	Frame->SetRelativeLocation(FVector(Center.X, 400.0, Center.Y));
+	Frame->SetLayer(ClayLayer::Frame);
+
+	// 美术背景没有画海底地面，可玩区下边界就是地面（决策 L7）；只有灰盒背景时才画灰盒地面
 	GroundSprite->SetArt(GreyArt::Ground(this));
 	GroundSprite->SetLayer(ClayLayer::Ground);
 	GroundSprite->SetRelativeLocation(FVector(0.0, -300.0, T.FloorZ));
+	GroundSprite->SetVisibility(!GreyArt::HasManifestArt(this, BackgroundKey));
 
 	FRandomStream Rng(42);
 	const FGreyArt BubbleArt = GreyArt::Bubble(this);
@@ -521,9 +547,10 @@ ARing::ARing()
 	RootComponent = Sphere;
 	Sphere->SetSphereRadius(FClayTuning::Get().RingOuter);
 	Sphere->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	Sphere->SetCollisionObjectType(ECC_PhysicsBody);
+	Sphere->SetCollisionObjectType(ClayCollision::RingChannel);
 	Sphere->SetCollisionResponseToAllChannels(ECR_Block);
 	Sphere->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	Sphere->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap); // 角色推圆环由代码控制，见 AClayPlayer::PushRings
 	Sphere->SetGenerateOverlapEvents(true);
 	Sphere->ComponentTags.Add(ClayTags::Solid);
 	Sphere->BodyInstance.bLockTranslation = true;
@@ -579,6 +606,19 @@ void ARing::AttachToPeg(int32 PegIndex, bool bSnap)
 	if (Info.bGoal)
 	{
 		GM->OnRingCaptured();
+	}
+}
+
+FVector2D ARing::GetVelocity2D() const
+{
+	return Clay2D::To2D(Sphere->GetPhysicsLinearVelocity());
+}
+
+void ARing::SetVelocity2D(const FVector2D& Velocity)
+{
+	if (State == EState::Free)
+	{
+		Sphere->SetPhysicsLinearVelocity(Clay2D::To3D(Velocity));
 	}
 }
 
