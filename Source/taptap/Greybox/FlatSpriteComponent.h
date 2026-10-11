@@ -1,0 +1,42 @@
+// 2D 关卡灰盒：一张贴在 XZ 平面上的图片（程序生成的双面四边形 + Paper2D 半透明无光照材质）。
+// 以后换正式美术时，把它替换成 Spine 骨骼组件或 PaperSprite 即可，逻辑不受影响。
+#pragma once
+
+#include "CoreMinimal.h"
+#include "ProceduralMeshComponent.h"
+#include "Greybox/GreyboxArt.h"
+#include "FlatSpriteComponent.generated.h"
+
+class UMaterialInstanceDynamic;
+
+UCLASS(ClassGroup = (Greybox), meta = (BlueprintSpawnableComponent))
+class TAPTAP_API UFlatSpriteComponent : public UProceduralMeshComponent
+{
+	GENERATED_BODY()
+
+public:
+	UFlatSpriteComponent(const FObjectInitializer& ObjectInitializer);
+
+	/** 设置图片；Size 为空时使用素材自带尺寸 */
+	void SetArt(const FGreyArt& Art, FVector2D OverrideSize = FVector2D::ZeroVector);
+	void SetSize(FVector2D NewSize);
+	void SetTint(const FLinearColor& NewTint);
+	void SetOpacity(float Opacity);
+	void SetFlipX(bool bFlip);
+	void SetLayer(int32 SortPriority, float DepthOffset = 0.f);
+
+	FVector2D GetSize() const { return Size; }
+	const FLinearColor& GetTint() const { return Tint; }
+
+private:
+	void RebuildQuad();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> Material;
+
+	FVector2D Size = FVector2D(100.0, 100.0);
+	FVector2D Pivot = FVector2D(0.5, 0.5);
+	FLinearColor Tint = FLinearColor::White;
+	bool bFlipX = false;
+	bool bHasMesh = false;
+};

@@ -1,0 +1,39 @@
+{
+	"_comment": "关卡1「咕噜咕噜套圈机」灰盒布局。单位：uu（关卡 1600x900，X 向右，Z 向上，地面顶 z=40，分界线 z=600）。改完在游戏里按 F5 立即重载。",
+	"tuning": {
+		"exposureBias": 0.0,
+		"bodyMax": 5,
+		"placeRange": 380,
+		"clayGravity": 700,
+		"clayDamping": 2.2,
+		"pierceSpeed": 90,
+		"ringGravity": 450,
+		"ringDamping": 1.2,
+		"flowSpeed": 260,
+		"seesawImpactSpeed": 120
+	},
+	"objects": [
+		{ "type": "Spawn", "x": 420 },
+
+		{ "type": "Platform", "label": "低矮平台", "x": 150, "z": 161, "w": 300, "h": 30 },
+		{ "type": "Star", "label": "奖励①", "x": 150, "z": 75 },
+		{ "type": "WaterBaby", "label": "奖励水宝宝A", "x": 170, "z": 238, "r": 62, "content": "star" },
+
+		{ "type": "Pump", "label": "水泵A", "x": 575, "w": 110 },
+		{ "type": "Fish", "label": "带圆环的塑料鱼", "x": 570, "z": 480, "ring": true, "ringLabel": "圆环1" },
+		{ "type": "Jelly", "label": "水母", "x": 705, "z": 440 },
+
+		{ "type": "Stick", "label": "木棍1", "x": 790, "top": 420 },
+		{ "type": "Stick", "label": "木棍2", "x": 900, "top": 470, "bottom": 150 },
+		{ "type": "Stick", "label": "木棍3", "x": 1010, "top": 410 },
+		{ "type": "Pump", "label": "默认开启水泵", "x": 900, "w": 90, "bonusClay": true },
+		{ "type": "WaterBaby", "label": "含有圆环的水宝宝", "x": 900, "z": 540, "r": 58, "content": "ring", "ringLabel": "圆环2" },
+
+		{ "type": "WaterBaby", "label": "奖励水宝宝B", "x": 1080, "z": 102, "r": 62, "content": "star" },
+		{ "type": "Pump", "label": "水泵按钮", "x": 1210, "w": 100 },
+		{ "type": "Seesaw", "label": "跷跷板", "x": 1390, "pivotZ": 140, "half": 125, "maxAngle": 14, "ring": true, "ringLabel": "圆环3", "launch": [-627, 590] },
+		{ "type": "Pump", "label": "水泵B", "x": 1500, "w": 100 },
+
+		{ "type": "Exit", "label": "完成后升起的出口", "x": 900, "z": 690, "rise": 140 }
+	]
+}

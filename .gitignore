@@ -1,0 +1,21 @@
+# ---- UE 自动生成，不提交 ----
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+.idea/
+*.sln
+*.suo
+*.VC.db
+*.opensdf
+*.sdf
+*.log
+
+# ---- Binaries：提交编辑器 dll，没装 VS 的队友也能直接打开 ----
+# 调试符号和热重载补丁太大/只对本机有用，不提交
+Binaries/**/*.pdb
+Binaries/**/*.patch_*
+Binaries/**/*.exp
+Binaries/**/*.lib
+Plugins/**/Intermediate/
+Plugins/**/Binaries/**/*.pdb

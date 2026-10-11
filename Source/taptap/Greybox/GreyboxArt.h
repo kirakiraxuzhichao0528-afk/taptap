@@ -1,0 +1,130 @@
+// 2D 关卡灰盒：程序绘制的全部美术素材。
+// FArtCanvas 是一个 CPU 侧的 SDF 光栅器（坐标单位 = 世界单位 uu，原点左下，Y 向上），
+// UGreyboxArtSubsystem 负责把画好的图缓存成 UTexture2D，并可导出 PNG 给美术当尺寸参考。
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "Greybox/ClayTuning.h"
+#include "GreyboxArt.generated.h"
+
+class UTexture2D;
+
+class FArtCanvas
+{
+public:
+	FArtCanvas(float InWidth, float InHeight, float InPixelsPerUnit);
+
+	using FSdf = TFunctionRef<float(const FVector2f&)>;
+	using FColorFn = TFunctionRef<FLinearColor(const FVector2f&)>;
+
+	/** 用 SDF 填充纯色（抗锯齿） */
+	void Fill(FSdf Sdf, const FLinearColor& Color);
+	/** 用 SDF 填充，颜色由坐标决定（渐变、花纹） */
+	void FillFn(FSdf Sdf, FColorFn ColorFn);
+	/** 沿形状边界内侧描边 */
+	void Stroke(FSdf Sdf, const FLinearColor& Color, float Width);
+	/** 填充 + 描边 */
+	void Shape(FSdf Sdf, const FLinearColor& FillColor, const FLinearColor& LineColor, float LineWidth);
+	/** 逐像素自定义（返回带 alpha 的颜色，叠加在已有内容上） */
+	void Paint(FColorFn PixelFn);
+
+	TArray<FColor> ToColors() const;
+
+	const float Width;
+	const float Height;
+	const float PPU;
+	int32 PixelsX = 1;
+	int32 PixelsY = 1;
+
+private:
+	void Blend(int32 Index, const FLinearColor& Color, float Coverage);
+	FVector2f PixelCenter(int32 X, int32 Y) const;
+	TArray<FLinearColor> Pixels; // 存储 sRGB 数值 + 直通 alpha
+};
+
+/** SDF 基本形状（距离 <0 表示在内部） */
+namespace ArtSdf
+{
+	float Circle(const FVector2f& P, const FVector2f& C, float R);
+	float Box(const FVector2f& P, const FVector2f& C, const FVector2f& Half, float Round = 0.f);
+	float Segment(const FVector2f& P, const FVector2f& A, const FVector2f& B, float R);
+	float Polygon(const FVector2f& P, const TArray<FVector2f>& Verts);
+	float Ellipse(const FVector2f& P, const FVector2f& C, const FVector2f& Radii);
+	float SmoothMin(float A, float B, float K);
+	TArray<FVector2f> StarPoints(const FVector2f& C, float ROuter, float RInner, int32 Points, float RotDeg = 90.f);
+}
+
+/** 一张画好的素材：贴图 + 它在世界里的尺寸（uu） */
+struct FGreyArt
+{
+	UTexture2D* Texture = nullptr;
+	FVector2D Size = FVector2D::ZeroVector;
+	/** 素材的原点在贴图中的位置（0~1，左下为 0,0） */
+	FVector2D Pivot = FVector2D(0.5, 0.5);
+};
+
+UCLASS()
+class TAPTAP_API UGreyboxArtSubsystem : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	static UGreyboxArtSubsystem* Get(const UObject* WorldContext);
+
+	/** 按 Key 缓存：第一次调用时执行 Painter 绘制 */
+	UTexture2D* GetOrPaint(const FString& Key, float Width, float Height, float PPU, TFunctionRef<void(FArtCanvas&)> Painter);
+
+	/** 把已生成的全部素材导出为 PNG，返回导出数量 */
+	int32 ExportAll(const FString& Directory) const;
+
+private:
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UTexture2D>> Textures;
+
+	struct FPixels
+	{
+		int32 W = 0;
+		int32 H = 0;
+		TArray<FColor> Data;
+	};
+	TMap<FString, FPixels> PixelCache;
+};
+
+/** 关卡用到的每一样素材 */
+namespace GreyArt
+{
+	FGreyArt Background(const UObject* Ctx);
+	FGreyArt Ground(const UObject* Ctx);
+	FGreyArt Player(const UObject* Ctx);
+	FGreyArt Clay(const UObject* Ctx, EClayShape Shape);
+	FGreyArt ClayGhost(const UObject* Ctx, EClayShape Shape);
+	FGreyArt ClayGlow(const UObject* Ctx, EClayShape Shape);
+	FGreyArt ArrowDown(const UObject* Ctx);
+	FGreyArt RangeRing(const UObject* Ctx, float Radius);
+	FGreyArt PumpBase(const UObject* Ctx, float W, float H);
+	FGreyArt PumpPad(const UObject* Ctx, float W);
+	FGreyArt FlowBeam(const UObject* Ctx);
+	FGreyArt FlowChevron(const UObject* Ctx);
+	FGreyArt WaterBaby(const UObject* Ctx, float R);
+	FGreyArt Star(const UObject* Ctx);
+	FGreyArt Ring(const UObject* Ctx);
+	FGreyArt Stick(const UObject* Ctx, float H);
+	FGreyArt Fish(const UObject* Ctx);
+	FGreyArt Jelly(const UObject* Ctx);
+	FGreyArt SeesawPlank(const UObject* Ctx, float Half);
+	FGreyArt SeesawPivot(const UObject* Ctx, float H);
+	FGreyArt Platform(const UObject* Ctx, float W, float H);
+	FGreyArt ExitDoor(const UObject* Ctx);
+	FGreyArt Bubble(const UObject* Ctx);
+	FGreyArt Droplet(const UObject* Ctx);
+
+	/** 粘土形状的碰撞轮廓（局部坐标，X 右 Y 上，原点为包围盒中心） */
+	void ClayOutline(EClayShape Shape, TArray<FVector2D>& Out, float Inflate = 0.f);
+	/** 三角尖端在局部坐标中的位置 */
+	FVector2D TriangleTip();
+
+	/** 鱼背尖刺（局部坐标，相对鱼身中心） */
+	constexpr float FishSpikeBase = 24.f;
+	constexpr float FishSpikeTip = 75.f;
+}
