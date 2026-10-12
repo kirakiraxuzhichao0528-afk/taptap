@@ -24,3 +24,13 @@ Plugins/**/Binaries/**/*.pdb
 *.psd
 *.rp
 *.zip
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+.vs/
+*.sln
+*.suo
+*.sdf
+*.VC.db
