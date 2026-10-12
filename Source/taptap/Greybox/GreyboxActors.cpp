@@ -5,6 +5,7 @@
 #include "Greybox/FlatSpriteComponent.h"
 #include "Greybox/GreyboxArt.h"
 #include "Greybox/ClayUILayout.h"
+#include "Greybox/ClayLevelArt.h"
 #include "Components/BoxComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -15,6 +16,7 @@ const FName ClayTags::Solid(TEXT("Solid"));
 const FName ClayTags::Sticky(TEXT("Sticky"));
 const FName ClayTags::Support(TEXT("Support"));
 const FName ClayTags::Soft(TEXT("Soft"));
+const FName ClayTags::Slippery(TEXT("Slippery"));
 const FName ClayTags::Player(TEXT("Player"));
 
 // ============================================================================
@@ -80,6 +82,7 @@ USceneComponent* AGreyboxActor::CreateRoot()
 void AGreyboxActor::Configure(const FJsonObject& Json)
 {
 	Json.TryGetStringField(TEXT("label"), Label);
+	Json.TryGetStringField(TEXT("id"), ActorId);
 }
 
 double AGreyboxActor::Num(const FJsonObject& Json, const TCHAR* Key, double Default)
@@ -125,8 +128,26 @@ ASolidBlock::ASolidBlock()
 void ASolidBlock::Configure(const FJsonObject& Json)
 {
 	Super::Configure(Json);
-	const FVector2D Size(Num(Json, TEXT("w"), 200.0), Num(Json, TEXT("h"), 30.0));
+	Json.TryGetStringField(TEXT("art"), ArtKey);
+	ArtRotate = Num(Json, TEXT("artRotate"), 0.0);
+	// 默认用美术图的尺寸（量出的尺寸名 = key 去掉 "L1." / "L2." 前缀），"scale" 整体缩放
+	FString ArtName;
+	ArtKey.Split(TEXT("."), nullptr, &ArtName);
+	FVector2D ArtSize = FClayLevelArt::Size(*ArtName, FVector2D(200.0, 30.0)) * Num(Json, TEXT("scale"), 1.0);
+	const bool bSideways = FMath::IsNearlyEqual(FMath::Abs(ArtRotate), 90.f);
+	if (bSideways)
+	{
+		ArtSize = FVector2D(ArtSize.Y, ArtSize.X); // 图转 90° 后，碰撞盒的长宽对调
+	}
+	const FVector2D Size(Num(Json, TEXT("w"), ArtSize.X), Num(Json, TEXT("h"), ArtSize.Y));
 	Setup(FVector2D(Num(Json, TEXT("x"), 0.0), Num(Json, TEXT("z"), 0.0)), Size * 0.5, true);
+	SetActorRotation(Clay2D::AngleToRot(Num(Json, TEXT("angle"), 0.0)));
+	if (Bool(Json, TEXT("slippery"), false))
+	{
+		// 角色站不住：角色移动组件把它当成太陡的坡，会顺着滑下去
+		Box->SetWalkableSlopeOverride(FWalkableSlopeOverride(WalkableSlope_Unwalkable, 0.f));
+		Box->ComponentTags.AddUnique(ClayTags::Slippery);
+	}
 }
 
 void ASolidBlock::Setup(const FVector2D& Center, const FVector2D& Extent, bool bPlatformArt)
@@ -135,7 +156,9 @@ void ASolidBlock::Setup(const FVector2D& Center, const FVector2D& Extent, bool b
 	Box->SetBoxExtent(FVector(Extent.X, 60.0, Extent.Y));
 	if (bPlatformArt)
 	{
-		Sprite->SetArt(GreyArt::Platform(this, Extent.X * 2.f, Extent.Y * 2.f));
+		const bool bSideways = FMath::IsNearlyEqual(FMath::Abs(ArtRotate), 90.f) && GreyArt::HasManifestArt(this, ArtKey);
+		Sprite->SetArt(GreyArt::FromManifest(this, ArtKey, [&] { return GreyArt::Platform(this, Extent.X * 2.f, Extent.Y * 2.f); }), bSideways ? FVector2D(Extent.Y * 2.0, Extent.X * 2.0) : Extent * 2.0);
+		Sprite->SetRelativeRotation(Clay2D::AngleToRot(bSideways ? ArtRotate : 0.f));
 		Sprite->SetLayer(ClayLayer::Prop);
 	}
 	else
@@ -175,8 +198,18 @@ void ABackdrop::BeginPlay()
 	// 背景：美术图是整张 1920x1080，对准画面中心；没有时用灰盒背景铺满可玩区
 	if (GreyArt::HasManifestArt(this, BackgroundKey))
 	{
-		Background->SetArt(GreyArt::FromManifest(this, BackgroundKey, [this] { return GreyArt::Background(this); }));
+		const FGreyArt BgArt = GreyArt::FromManifest(this, BackgroundKey, [this] { return GreyArt::Background(this); });
+		Background->SetArt(BgArt);
 		Background->SetRelativeLocation(FVector(Center.X, -400.0, Center.Y));
+		// 横向卷轴关卡：往右平铺，铺满整个关卡长度
+		const float TileW = FMath::Max((float)BgArt.Size.X, 1.f);
+		for (float X = Center.X + TileW; X - TileW * 0.5f < T.LevelLength + T.LevelWidth; X += TileW)
+		{
+			UFlatSpriteComponent* Tile = AddRuntimeSprite(RootComponent);
+			Tile->SetArt(BgArt);
+			Tile->SetRelativeLocation(FVector(X, -400.0, Center.Y));
+			Tile->SetLayer(ClayLayer::Background);
+		}
 	}
 	else
 	{
@@ -186,8 +219,11 @@ void ABackdrop::BeginPlay()
 	Background->SetLayer(ClayLayer::Background);
 
 	// 游戏机边框：盖在关卡最前面，中间镂空的部分就是可玩区
+	// 布局里 "frame": "" 表示没有边框（关卡2 全屏，决策 U14）
+	Frame->SetVisibility(!FrameKey.IsEmpty());
 	Frame->SetArt(GreyArt::FromManifest(this, FrameKey, [this] { return GreyArt::ConsoleFrame(this); }));
-	Frame->SetRelativeLocation(FVector(Center.X, 400.0, Center.Y));
+	FrameBase = FVector(Center.X, 400.0, Center.Y);
+	Frame->SetRelativeLocation(FrameBase);
 	Frame->SetLayer(ClayLayer::Frame);
 
 	// 顶部栏底板（UI 稿里属于「游戏机边框」图层组，在边框下面）；没有美术图时由 HUD 画灰盒底板
@@ -196,7 +232,8 @@ void ABackdrop::BeginPlay()
 	{
 		const FVector2D BarCenter = T.ScreenToLevel(BarRect.GetCenter().X, BarRect.GetCenter().Y);
 		TopBar->SetArt(GreyArt::FromManifest(this, TEXT("UI.TopBar"), [this] { return GreyArt::ConsoleFrame(this); }), BarRect.GetSize());
-		TopBar->SetRelativeLocation(FVector(BarCenter.X, 390.0, BarCenter.Y));
+		TopBarBase = FVector(BarCenter.X, 390.0, BarCenter.Y);
+		TopBar->SetRelativeLocation(TopBarBase);
 		TopBar->SetLayer(ClayLayer::Frame - 1);
 	}
 	else
@@ -210,16 +247,17 @@ void ABackdrop::BeginPlay()
 	GroundSprite->SetRelativeLocation(FVector(0.0, -300.0, T.FloorZ));
 	GroundSprite->SetVisibility(!GreyArt::HasManifestArt(this, BackgroundKey));
 
+	// 漂浮的小气泡只在水里有
 	FRandomStream Rng(42);
 	const FGreyArt BubbleArt = GreyArt::Bubble(this);
-	for (int32 i = 0; i < 16; ++i)
+	for (int32 i = 0; i < (T.bUnderwater ? 16 : 0); ++i)
 	{
 		UFlatSpriteComponent* B = AddRuntimeSprite(RootComponent);
 		const float Scale = Rng.FRandRange(0.5f, 1.3f);
 		B->SetArt(BubbleArt, BubbleArt.Size * Scale);
 		B->SetLayer(ClayLayer::BackProp);
 		Bubbles.Add(B);
-		BubbleState.Add(FVector4f(Rng.FRandRange(20.f, T.LevelWidth - 20.f), Rng.FRandRange(18.f, 40.f), Rng.FRandRange(0.f, 10.f), Rng.FRandRange(0.f, T.LevelHeight)));
+		BubbleState.Add(FVector4f(Rng.FRandRange(20.f, T.LevelLength - 20.f), Rng.FRandRange(18.f, 40.f), Rng.FRandRange(0.f, 10.f), Rng.FRandRange(0.f, T.LevelHeight)));
 	}
 }
 
@@ -227,6 +265,13 @@ void ABackdrop::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const FClayTuning& T = FClayTuning::Get();
+	// 游戏机边框、顶部栏固定在屏幕上：跟着相机走
+	if (const AClayGameMode* GM = AClayGameMode::Get(this))
+	{
+		const FVector Scroll(GM->GetScrollX(), 0.0, 0.0);
+		Frame->SetRelativeLocation(FrameBase + Scroll);
+		TopBar->SetRelativeLocation(TopBarBase + Scroll);
+	}
 	const float Now = GetWorld()->GetTimeSeconds();
 	for (int32 i = 0; i < Bubbles.Num(); ++i)
 	{
@@ -245,6 +290,46 @@ void ABackdrop::Tick(float DeltaSeconds)
 // APump
 // ============================================================================
 
+namespace
+{
+	/** 压板触发区里压着的东西：没在回收的粘土、角色 */
+	void GatherPadWeights(UBoxComponent* Pad, TArray<TWeakObjectPtr<AActor>>& Out)
+	{
+		Out.Reset();
+		TArray<AActor*> Overlaps;
+		Pad->GetOverlappingActors(Overlaps);
+		for (AActor* A : Overlaps)
+		{
+			const AClayPiece* Piece = Cast<AClayPiece>(A);
+			if ((Piece && !Piece->IsRecalling()) || Cast<AClayPlayer>(A))
+			{
+				Out.Add(A);
+			}
+		}
+	}
+
+	bool ContainsWeight(const TArray<TWeakObjectPtr<AActor>>& Weights, const AActor* Who)
+	{
+		return Weights.ContainsByPredicate([Who](const TWeakObjectPtr<AActor>& W) { return W.Get() == Who; });
+	}
+
+	/** 在压板上放一块额外粘土（「默认开启水泵」） */
+	void SpawnBonusClay(AActor* Owner, float TopZ)
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FVector Loc(Owner->GetActorLocation().X, 0.0, TopZ + GreyArt::ClaySize(EClayShape::Block).Y * 0.5 + 0.5);
+		if (AClayPiece* Piece = Owner->GetWorld()->SpawnActor<AClayPiece>(Loc, FRotator::ZeroRotator, Params))
+		{
+			Piece->Init(EClayShape::Block, 0.f, true, true);
+			if (AClayGameMode* GM = AClayGameMode::Get(Owner))
+			{
+				GM->RegisterPiece(Piece);
+			}
+		}
+	}
+}
+
 APump::APump()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -257,7 +342,6 @@ APump::APump()
 	ClayCollision::MakeTrigger(PadTrigger);
 
 	BaseSprite = CreateSprite(TEXT("BaseSprite"), Base);
-	PadSprite = CreateSprite(TEXT("PadSprite"), Base);
 	Beam = CreateSprite(TEXT("Beam"), Base);
 }
 
@@ -265,39 +349,66 @@ void APump::Configure(const FJsonObject& Json)
 {
 	Super::Configure(Json);
 	const FClayTuning& T = FClayTuning::Get();
-	Width = Num(Json, TEXT("w"), 110.0);
-	Height = Num(Json, TEXT("h"), 46.0);
+	Json.TryGetStringField(TEXT("id"), Id);
+	bPad = Bool(Json, TEXT("pad"), false);
 	bBonusClay = Bool(Json, TEXT("bonusClay"), false);
+
+	// 外观：带压板的水泵用黄色按钮图（决策 L19），否则是紫色喷气口；有美术图时按图的尺寸
+	bArtFlow = GreyArt::HasManifestArt(this, TEXT("L1.Bubbles"));
+	const TCHAR* ArtKey = bPad ? TEXT("L1.Button") : TEXT("L1.Nozzle");
+	const bool bArt = GreyArt::HasManifestArt(this, ArtKey);
+	const FVector2D ArtSize = bPad ? FClayLevelArt::Size(TEXT("Button"), FVector2D(110.0, 30.0)) : FClayLevelArt::Size(TEXT("Nozzle"), FVector2D(110.0, 46.0));
+	Width = Num(Json, TEXT("w"), bArt ? ArtSize.X : 110.0);
+	Height = Num(Json, TEXT("h"), bArt ? ArtSize.Y : 46.0);
+	FlowWidth = Num(Json, TEXT("flowWidth"), bArtFlow ? FClayLevelArt::Get(TEXT("Bubbles.W"), 85.f) : FMath::Max(Width * 0.8f, 60.f));
 
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 500.0), 0.0, T.FloorZ + Height * 0.5f));
 	Base->SetBoxExtent(FVector(Width * 0.5f, 60.0, Height * 0.5f));
-	PadTrigger->SetBoxExtent(FVector(Width * 0.5f - 4.f, 50.0, 12.0));
-	PadTrigger->SetRelativeLocation(FVector(0.0, 0.0, Height * 0.5f + 10.f));
 
-	BaseSprite->SetArt(GreyArt::PumpBase(this, Width, Height - 8.f));
-	BaseSprite->SetRelativeLocation(FVector(0.0, 0.0, -Height * 0.5f));
+	if (bPad)
+	{
+		PadTrigger->SetBoxExtent(FVector(Width * 0.5f - 6.f, 50.0, 12.0));
+		PadTrigger->SetRelativeLocation(FVector(0.0, 0.0, Height * 0.5f + 10.f));
+	}
+	else
+	{
+		PadTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	if (bArt)
+	{
+		BaseSprite->SetArt(GreyArt::FromManifest(this, ArtKey, [this] { return GreyArt::PumpBase(this, Width, Height); }), FVector2D(Width, Height));
+	}
+	else
+	{
+		BaseSprite->SetArt(GreyArt::PumpBase(this, Width, Height - 8.f));
+	}
+	BaseSprite->PlaceBottom(0.f, -Height * 0.5f);
 	BaseSprite->SetLayer(ClayLayer::Prop);
-	PadSprite->SetArt(GreyArt::PumpPad(this, Width - 16.f));
-	PadSprite->SetRelativeLocation(FVector(0.0, 0.0, Height * 0.5f - 10.f));
-	PadSprite->SetLayer(ClayLayer::Prop - 1);
 
-	const float ColumnH = FMath::Max(T.UpperLineZ - GetTopZ(), 10.f);
-	const float ColumnW = FMath::Max(Width * 0.8f, 60.f);
-	Beam->SetArt(GreyArt::FlowBeam(this), FVector2D(ColumnW + 30.f, ColumnH));
-	Beam->SetRelativeLocation(FVector(0.0, -50.0, Height * 0.5f));
+	const float ColumnH = ColumnHeight();
+	if (bArtFlow)
+	{
+		const FGreyArt Art = GreyArt::FromManifest(this, TEXT("L1.Bubbles"), [this] { return GreyArt::FlowBeam(this); });
+		BeamArtHeight = FMath::Max(FClayLevelArt::Get(TEXT("Bubbles.H"), (float)Art.Size.Y), 1.f); // 一张图在画面上的高度（循环一次）
+		Beam->SetArt(Art, FVector2D(FlowWidth, ColumnH));
+	}
+	else
+	{
+		Beam->SetArt(GreyArt::FlowBeam(this), FVector2D(FlowWidth + 30.f, ColumnH));
+		const FGreyArt Chevron = GreyArt::FlowChevron(this);
+		const int32 Count = FMath::Max(2, FMath::FloorToInt(ColumnH / 70.f));
+		for (int32 i = 0; i < Count; ++i)
+		{
+			UFlatSpriteComponent* C = AddRuntimeSprite(Base);
+			C->SetArt(Chevron);
+			C->SetLayer(ClayLayer::Flow + 1);
+			C->SetOpacity(0.f);
+			Chevrons.Add(C);
+		}
+	}
+	Beam->PlaceBottom(0.f, Height * 0.5f, -50.f);
 	Beam->SetLayer(ClayLayer::Flow);
 	Beam->SetOpacity(0.f);
-
-	const FGreyArt Chevron = GreyArt::FlowChevron(this);
-	const int32 Count = FMath::Max(2, FMath::FloorToInt(ColumnH / 70.f));
-	for (int32 i = 0; i < Count; ++i)
-	{
-		UFlatSpriteComponent* C = AddRuntimeSprite(Base);
-		C->SetArt(Chevron);
-		C->SetLayer(ClayLayer::Flow + 1);
-		C->SetOpacity(0.f);
-		Chevrons.Add(C);
-	}
 	LabelOffsetZ = -(Height * 0.5f + 16.f);
 }
 
@@ -306,23 +417,23 @@ float APump::GetTopZ() const
 	return GetActorLocation().Z + Height * 0.5f;
 }
 
+float APump::ColumnHeight() const
+{
+	const FClayTuning& T = FClayTuning::Get();
+	return FMath::Max(T.UpperLineZ - (T.FloorZ + Height), 10.f);
+}
+
+void APump::AddButton(APumpButton* Button)
+{
+	Buttons.AddUnique(Button);
+}
+
 void APump::BeginPlay()
 {
 	Super::BeginPlay();
-	if (bBonusClay)
+	if (bPad && bBonusClay)
 	{
-		// 「默认开启水泵」上压着的额外粘土
-		FActorSpawnParameters Params;
-		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		const FVector Loc(GetActorLocation().X, 0.0, GetTopZ() + 30.5);
-		if (AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(Loc, FRotator::ZeroRotator, Params))
-		{
-			Piece->Init(EClayShape::Block, 0.f, true, true);
-			if (AClayGameMode* GM = AClayGameMode::Get(this))
-			{
-				GM->RegisterPiece(Piece);
-			}
-		}
+		SpawnBonusClay(this, GetTopZ());
 	}
 }
 
@@ -332,30 +443,31 @@ void APump::Tick(float DeltaSeconds)
 	const FClayTuning& T = FClayTuning::Get();
 	Time += DeltaSeconds;
 
-	Weights.Reset();
-	TArray<AActor*> Overlaps;
-	PadTrigger->GetOverlappingActors(Overlaps);
-	for (AActor* A : Overlaps)
+	bActive = false;
+	if (bPad)
 	{
-		if (const AClayPiece* Piece = Cast<AClayPiece>(A))
-		{
-			if (!Piece->IsRecalling())
-			{
-				Weights.Add(A);
-			}
-		}
-		else if (Cast<AClayPlayer>(A))
-		{
-			Weights.Add(A);
-		}
+		GatherPadWeights(PadTrigger, PadWeights);
+		bActive = PadWeights.Num() > 0;
+		// 按下：按钮图压扁一点（底边不动）
+		PressBlend = FMath::FInterpConstantTo(PressBlend, bActive ? 1.f : 0.f, DeltaSeconds, 8.f);
+		BaseSprite->SetSize(FVector2D(Width, Height * (1.f - 0.18f * PressBlend)));
+		BaseSprite->PlaceBottom(0.f, -Height * 0.5f);
 	}
-	bActive = Weights.Num() > 0;
+	for (const TWeakObjectPtr<APumpButton>& B : Buttons)
+	{
+		bActive |= B.IsValid() && B->IsPressed();
+	}
 	ActiveBlend = FMath::FInterpConstantTo(ActiveBlend, bActive ? 1.f : 0.f, DeltaSeconds, 3.f);
-
-	PadSprite->SetRelativeLocation(FVector(0.0, 0.0, Height * 0.5f - 10.f - (bActive ? 5.f : 0.f)));
 	Beam->SetOpacity(ActiveBlend);
 
-	const float ColumnH = FMath::Max(T.UpperLineZ - GetTopZ(), 10.f);
+	const float ColumnH = ColumnHeight();
+	if (bArtFlow)
+	{
+		// 气泡向上流动：UV 的起点随时间增加，图案就向上走（贴图是循环寻址）
+		const float V0 = FMath::Fmod(Time * T.FlowSpeed * 0.6f / BeamArtHeight, 1.f);
+		Beam->SetUVRect(FVector2D(0.0, V0), FVector2D(1.0, V0 + ColumnH / BeamArtHeight));
+		return;
+	}
 	for (int32 i = 0; i < Chevrons.Num(); ++i)
 	{
 		const float Z = FMath::Fmod(Time * T.FlowSpeed * 0.6f + i * ColumnH / Chevrons.Num(), ColumnH);
@@ -365,28 +477,27 @@ void APump::Tick(float DeltaSeconds)
 	}
 }
 
-bool APump::IsPressing(const AActor* Who) const
-{
-	for (const TWeakObjectPtr<AActor>& W : Weights)
-	{
-		if (W.Get() == Who)
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
 bool APump::SampleFlow(const FVector& Pos, const AActor* Who, FFlowSample& Out) const
 {
-	if (!bActive || IsPressing(Who))
+	if (!bActive)
 	{
 		return false;
 	}
+	// 压着按钮的物体不受这个按钮打开的水流影响（否则会把自己冲走）
+	if (bPad && ContainsWeight(PadWeights, Who))
+	{
+		return false;
+	}
+	for (const TWeakObjectPtr<APumpButton>& B : Buttons)
+	{
+		if (B.IsValid() && B->IsPressing(Who))
+		{
+			return false;
+		}
+	}
 	const FClayTuning& T = FClayTuning::Get();
-	const float HalfW = FMath::Max(Width * 0.8f, 60.f) * 0.5f;
 	const float X = GetActorLocation().X;
-	if (FMath::Abs(Pos.X - X) > HalfW || Pos.Z < GetTopZ() - 5.f || Pos.Z > T.UpperLineZ)
+	if (FMath::Abs(Pos.X - X) > FlowWidth * 0.5f || Pos.Z < GetTopZ() - 5.f || Pos.Z > T.UpperLineZ)
 	{
 		return false;
 	}
@@ -394,6 +505,105 @@ bool APump::SampleFlow(const FVector& Pos, const AActor* Who, FFlowSample& Out) 
 	Out.TargetVz = T.FlowSpeed * FMath::Clamp((T.UpperLineZ - Pos.Z) / T.FlowFade, 0.f, 1.f);
 	Out.CenterX = X;
 	return true;
+}
+
+// ============================================================================
+// APumpButton
+// ============================================================================
+
+APumpButton::APumpButton()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Base = CreateDefaultSubobject<UBoxComponent>(TEXT("Base"));
+	RootComponent = Base;
+	ClayCollision::MakeSolid(Base, ClayTags::Sticky);
+
+	PadTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("PadTrigger"));
+	PadTrigger->SetupAttachment(Base);
+	ClayCollision::MakeTrigger(PadTrigger);
+
+	BaseSprite = CreateSprite(TEXT("BaseSprite"), Base);
+	PadSprite = CreateSprite(TEXT("PadSprite"), Base);
+}
+
+void APumpButton::Configure(const FJsonObject& Json)
+{
+	Super::Configure(Json);
+	const FClayTuning& T = FClayTuning::Get();
+	bArt = GreyArt::HasManifestArt(this, TEXT("L1.Button"));
+	const FVector2D ArtSize = FClayLevelArt::Size(TEXT("Button"), FVector2D(110.0, 30.0));
+	Width = Num(Json, TEXT("w"), bArt ? ArtSize.X : 110.0);
+	Height = Num(Json, TEXT("h"), bArt ? ArtSize.Y : 30.0);
+	bBonusClay = Bool(Json, TEXT("bonusClay"), false);
+	const TArray<TSharedPtr<FJsonValue>>* Ids = nullptr;
+	if (Json.TryGetArrayField(TEXT("pumps"), Ids))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *Ids)
+		{
+			PumpIds.Add(V->AsString());
+		}
+	}
+
+	// "z"：按钮底边的高度，默认在地面上（也可以放在平台上）
+	const float Bottom = Num(Json, TEXT("z"), T.FloorZ);
+	SetActorLocation(FVector(Num(Json, TEXT("x"), 500.0), 0.0, Bottom + Height * 0.5f));
+	Base->SetBoxExtent(FVector(Width * 0.5f, 60.0, Height * 0.5f));
+	PadTrigger->SetBoxExtent(FVector(Width * 0.5f - 6.f, 50.0, 12.0));
+	PadTrigger->SetRelativeLocation(FVector(0.0, 0.0, Height * 0.5f + 10.f));
+
+	if (bArt)
+	{
+		BaseSprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Button"), [this] { return GreyArt::PumpPad(this, Width); }), FVector2D(Width, Height));
+		PadSprite->SetVisibility(false);
+	}
+	else
+	{
+		BaseSprite->SetArt(GreyArt::PumpBase(this, Width, Height - 8.f));
+		PadSprite->SetArt(GreyArt::PumpPad(this, Width - 16.f));
+		PadSprite->PlaceBottom(0.f, Height * 0.5f - 10.f);
+		PadSprite->SetLayer(ClayLayer::Prop - 1);
+	}
+	BaseSprite->PlaceBottom(0.f, -Height * 0.5f);
+	BaseSprite->SetLayer(ClayLayer::Prop);
+	LabelOffsetZ = -(Height * 0.5f + 16.f);
+}
+
+float APumpButton::GetTopZ() const
+{
+	return GetActorLocation().Z + Height * 0.5f;
+}
+
+void APumpButton::BeginPlay()
+{
+	Super::BeginPlay();
+	if (bBonusClay)
+	{
+		// 「默认开启水泵」的按钮上压着的额外粘土
+		SpawnBonusClay(this, GetTopZ());
+	}
+}
+
+void APumpButton::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	GatherPadWeights(PadTrigger, Weights);
+
+	// 按下：美术图整体压扁一点（底边不动）；灰盒压板下沉
+	PressBlend = FMath::FInterpConstantTo(PressBlend, IsPressed() ? 1.f : 0.f, DeltaSeconds, 8.f);
+	if (bArt)
+	{
+		BaseSprite->SetSize(FVector2D(Width, Height * (1.f - 0.18f * PressBlend)));
+		BaseSprite->PlaceBottom(0.f, -Height * 0.5f);
+	}
+	else
+	{
+		PadSprite->PlaceBottom(0.f, Height * 0.5f - 10.f - 5.f * PressBlend);
+	}
+}
+
+bool APumpButton::IsPressing(const AActor* Who) const
+{
+	return ContainsWeight(Weights, Who);
 }
 
 // ============================================================================
@@ -413,28 +623,42 @@ AWaterBaby::AWaterBaby()
 void AWaterBaby::Configure(const FJsonObject& Json)
 {
 	Super::Configure(Json);
-	Radius = Num(Json, TEXT("r"), 60.0);
+	Radius = Num(Json, TEXT("r"), FClayLevelArt::Get(TEXT("WaterBaby.Radius"), 60.f));
 	Json.TryGetStringField(TEXT("content"), Content);
 	RingLabel = TEXT("圆环");
 	Json.TryGetStringField(TEXT("ringLabel"), RingLabel);
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), 0.0)));
 	Sphere->SetSphereRadius(Radius);
 
-	Sprite->SetArt(GreyArt::WaterBaby(this, Radius));
+	if (GreyArt::HasManifestArt(this, TEXT("L1.WaterBaby")))
+	{
+		Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.WaterBaby"), [this] { return GreyArt::WaterBaby(this, Radius); }), FVector2D(Radius * 2.f, Radius * 2.f));
+	}
+	else
+	{
+		Sprite->SetArt(GreyArt::WaterBaby(this, Radius));
+	}
+	BaseSize = Sprite->GetSize();
 	Sprite->SetLayer(ClayLayer::Prop + 2);
 	if (Content == TEXT("star"))
 	{
-		ContentSprite->SetArt(GreyArt::Star(this), FVector2D(42.0, 42.0));
+		const bool bArt = GreyArt::HasManifestArt(this, TEXT("L1.Star"));
+		ContentSprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Star"), [this] { return GreyArt::Star(this); }), bArt ? FClayLevelArt::Size(TEXT("Star"), FVector2D(42.0, 42.0)) : FVector2D(42.0, 42.0));
 	}
 	else if (Content == TEXT("ring"))
 	{
-		ContentSprite->SetArt(GreyArt::Ring(this));
+		const float D = FClayTuning::Get().RingOuter * 2.f;
+		ContentSprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Ring"), [this] { return GreyArt::Ring(this); }), FVector2D(D, D));
 	}
 	else
 	{
 		ContentSprite->SetVisibility(false);
 	}
-	ContentSprite->SetLayer(ClayLayer::Prop + 1);
+	ContentSprite->SetLayer(ClayLayer::Prop + 3);
+	if (Content == TEXT("star") || Content == TEXT("ring"))
+	{
+		ContentSprite->SetOpacity(0.85f);
+	}
 	LabelOffsetZ = -(Radius + 16.f);
 }
 
@@ -442,18 +666,17 @@ void AWaterBaby::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	Time += DeltaSeconds;
-	const FGreyArt Art = GreyArt::WaterBaby(this, Radius);
 	if (!bPopped)
 	{
 		// 软软的呼吸
 		const float S = 1.f + 0.025f * FMath::Sin(Time * 2.2f);
-		Sprite->SetSize(FVector2D(Art.Size.X * S, Art.Size.Y / S));
+		Sprite->SetSize(FVector2D(BaseSize.X * S, BaseSize.Y / S));
 		return;
 	}
 
 	PopTime += DeltaSeconds;
 	const float A = FMath::Clamp(PopTime / 0.3f, 0.f, 1.f);
-	Sprite->SetSize(Art.Size * (1.f + A * 0.6f));
+	Sprite->SetSize(BaseSize * (1.f + A * 0.6f));
 	Sprite->SetOpacity(1.f - A);
 	for (int32 i = 0; i < Droplets.Num(); ++i)
 	{
@@ -512,22 +735,26 @@ ARewardStar::ARewardStar()
 	PrimaryActorTick.bCanEverTick = true;
 	Trigger = CreateDefaultSubobject<USphereComponent>(TEXT("Trigger"));
 	RootComponent = Trigger;
-	Trigger->SetSphereRadius(24.f);
+	Trigger->SetSphereRadius(30.f);
 	ClayCollision::MakeTrigger(Trigger);
 	Sprite = CreateSprite(TEXT("Sprite"), Trigger);
-	LabelOffsetZ = -36.f;
+	LabelOffsetZ = -44.f;
 }
 
 void ARewardStar::Configure(const FJsonObject& Json)
 {
 	Super::Configure(Json);
+	Json.TryGetStringField(TEXT("art"), ArtKey);
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), 0.0)));
 }
 
 void ARewardStar::BeginPlay()
 {
 	Super::BeginPlay();
-	Sprite->SetArt(GreyArt::Star(this));
+	const bool bArt = GreyArt::HasManifestArt(this, ArtKey);
+	FString ArtName;
+	ArtKey.Split(TEXT("."), nullptr, &ArtName);
+	Sprite->SetArt(GreyArt::FromManifest(this, ArtKey, [this] { return GreyArt::Star(this); }), bArt ? FClayLevelArt::Size(*ArtName, FVector2D(50.0, 50.0)) : FVector2D::ZeroVector);
 	Sprite->SetLayer(ClayLayer::Prop + 3);
 	Trigger->OnComponentBeginOverlap.AddDynamic(this, &ARewardStar::OnOverlap);
 }
@@ -579,9 +806,11 @@ ARing::ARing()
 void ARing::BeginPlay()
 {
 	Super::BeginPlay();
-	Sphere->SetSphereRadius(FClayTuning::Get().RingOuter);
-	Sprite->SetArt(GreyArt::Ring(this));
+	const float Ro = FClayTuning::Get().RingOuter;
+	Sphere->SetSphereRadius(Ro);
+	Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Ring"), [this] { return GreyArt::Ring(this); }), FVector2D(Ro * 2.f, Ro * 2.f));
 	Sprite->SetLayer(ClayLayer::Ring);
+	LabelOffsetZ = -(Ro + 14.f);
 }
 
 void ARing::SetFree(const FVector2D& Velocity)
@@ -742,12 +971,26 @@ AStick::AStick()
 void AStick::Configure(const FJsonObject& Json)
 {
 	Super::Configure(Json);
-	TopZ = Num(Json, TEXT("top"), 420.0);
-	BottomZ = Num(Json, TEXT("bottom"), FClayTuning::Get().FloorZ);
-	SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, BottomZ));
-	Sprite->SetArt(GreyArt::Stick(this, TopZ - BottomZ));
+	// 量自美术图：图高 445，球形底座的底在图片底边上方 58、球顶在 137；尖端就是图片顶边
+	const float ImageH = FClayLevelArt::Get(TEXT("Stake.H"), 420.f);
+	const float BallBottom = FClayLevelArt::Get(TEXT("Stake.BallBottom"), 0.f);
+	const float BallTop = FClayLevelArt::Get(TEXT("Stake.BallTop"), 40.f);
+	const float Z = Num(Json, TEXT("z"), FClayTuning::Get().FloorZ); // 球形底座的底
+	TipZ = Z - BallBottom + ImageH;
+	BallTopZ = Z + BallTop - BallBottom;
+	SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Z));
+
+	if (GreyArt::HasManifestArt(this, TEXT("L1.Stake")))
+	{
+		Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Stake"), [this] { return GreyArt::Stick(this, 100.f); }), FClayLevelArt::Size(TEXT("Stake"), FVector2D(14.0, ImageH)));
+		Sprite->PlaceBottom(0.f, -BallBottom, -60.f);
+	}
+	else
+	{
+		Sprite->SetArt(GreyArt::Stick(this, TipZ - Z));
+		Sprite->PlaceBottom(0.f, 0.f, -60.f);
+	}
 	Sprite->SetLayer(ClayLayer::Stick);
-	Sprite->SetRelativeLocation(FVector(0.0, -60.0, 0.0));
 }
 
 void AStick::BeginPlay()
@@ -758,8 +1001,9 @@ void AStick::BeginPlay()
 		FPegInfo Peg;
 		Peg.Owner = this;
 		Peg.X = GetActorLocation().X;
-		Peg.TipZ = TopZ;
-		Peg.RestZ = BottomZ + FClayTuning::Get().RingOuter + 2.f;
+		Peg.TipZ = TipZ;
+		// 圆环套上后内圈落在球顶上
+		Peg.RestZ = BallTopZ + FClayTuning::Get().RingInner;
 		Peg.bGoal = true;
 		GM->AddPeg(Peg);
 	}
@@ -774,8 +1018,7 @@ AFish::AFish()
 	USceneComponent* Root = CreateRoot();
 	Body = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Body"));
 	Body->SetupAttachment(Root);
-	Body->InitCapsuleSize(30.f, 66.f);
-	Body->SetRelativeRotation(FRotator(90.f, 0.f, 0.f)); // 胶囊轴转为水平
+	Body->SetRelativeRotation(FRotator(90.f, 0.f, 0.f)); // 胶囊轴转为水平；尺寸在 Configure 里按美术图设置
 	ClayCollision::MakeSolid(Body, ClayTags::Sticky);
 	Sprite = CreateSprite(TEXT("Sprite"), Root);
 	LabelOffsetZ = -52.f;
@@ -787,8 +1030,25 @@ void AFish::Configure(const FJsonObject& Json)
 	bHasRing = Bool(Json, TEXT("ring"), true);
 	RingLabel = TEXT("圆环");
 	Json.TryGetStringField(TEXT("ringLabel"), RingLabel);
+	bFlip = Bool(Json, TEXT("flip"), false);
+	// 原点 = 鱼身中心。碰撞是横向胶囊，按美术图里身体的大小
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), 0.0)));
-	Sprite->SetArt(GreyArt::Fish(this));
+	const float HalfW = FClayLevelArt::Get(TEXT("Fish.BodyHalfW"), 66.f) + 2.f;
+	const float HalfH = FClayLevelArt::Get(TEXT("Fish.BodyHalfH"), 30.f);
+	Body->SetCapsuleSize(HalfH, FMath::Max(HalfW, HalfH));
+	LabelOffsetZ = -(HalfH + 40.f);
+
+	const float Sign = bFlip ? -1.f : 1.f;
+	if (GreyArt::HasManifestArt(this, TEXT("L1.Fish")))
+	{
+		Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Fish"), [this] { return GreyArt::Fish(this); }), FClayLevelArt::Size(TEXT("Fish"), FVector2D(200.0, 120.0)));
+		Sprite->SetRelativeLocation(FVector(Sign * FClayLevelArt::Get(TEXT("Fish.ImageOffsetX"), 0.f), 0.0, FClayLevelArt::Get(TEXT("Fish.ImageOffsetY"), 0.f)));
+	}
+	else
+	{
+		Sprite->SetArt(GreyArt::Fish(this));
+	}
+	Sprite->SetFlipX(bFlip);
 	Sprite->SetLayer(ClayLayer::Prop);
 }
 
@@ -804,9 +1064,10 @@ void AFish::BeginPlay()
 	const FVector Loc = GetActorLocation();
 	FPegInfo Peg;
 	Peg.Owner = this;
-	Peg.X = Loc.X;
-	Peg.TipZ = Loc.Z + GreyArt::FishSpikeTip;
-	Peg.RestZ = Loc.Z + GreyArt::FishSpikeBase + T.RingInner;
+	// 背鳍尖就是尖刺（量自美术图）：圆环挂在鳍上，内圈落在鳍根
+	Peg.X = Loc.X + (bFlip ? -1.f : 1.f) * FClayLevelArt::Get(TEXT("Fish.SpikeTipX"), 0.f);
+	Peg.TipZ = Loc.Z + FClayLevelArt::Get(TEXT("Fish.SpikeTipY"), 75.f);
+	Peg.RestZ = Loc.Z + FClayLevelArt::Get(TEXT("Fish.SpikeBaseY"), 24.f) + T.RingInner;
 	Peg.bGoal = false;
 	const int32 Index = GM->AddPeg(Peg);
 	if (bHasRing)
@@ -828,8 +1089,6 @@ AJellyfish::AJellyfish()
 	USceneComponent* Root = CreateRoot();
 	Dome = CreateDefaultSubobject<USphereComponent>(TEXT("Dome"));
 	Dome->SetupAttachment(Root);
-	Dome->SetSphereRadius(36.f);
-	Dome->SetRelativeLocation(FVector(0.0, 0.0, 2.0));
 	ClayCollision::MakeSolid(Dome, ClayTags::Sticky);
 	Sprite = CreateSprite(TEXT("Sprite"), Root);
 	LabelOffsetZ = -95.f;
@@ -838,9 +1097,23 @@ AJellyfish::AJellyfish()
 void AJellyfish::Configure(const FJsonObject& Json)
 {
 	Super::Configure(Json);
+	// 原点 = 伞盖中心；碰撞是一个圆，按美术图伞盖的大小
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), 0.0)));
-	Sprite->SetArt(GreyArt::Jelly(this));
+	if (GreyArt::HasManifestArt(this, TEXT("L1.Jelly")))
+	{
+		Dome->SetSphereRadius(FClayLevelArt::Get(TEXT("Jelly.DomeRadius"), 36.f));
+		Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Jelly"), [this] { return GreyArt::Jelly(this); }), FClayLevelArt::Size(TEXT("Jelly"), FVector2D(90.0, 120.0)));
+		Sprite->SetRelativeLocation(FVector(0.0, 0.0, FClayLevelArt::Get(TEXT("Jelly.ImageOffsetY"), 0.f)));
+	}
+	else
+	{
+		Dome->SetSphereRadius(36.f);
+		Dome->SetRelativeLocation(FVector(0.0, 0.0, 2.0));
+		Sprite->SetArt(GreyArt::Jelly(this));
+	}
+	BaseSize = Sprite->GetSize();
 	Sprite->SetLayer(ClayLayer::Prop);
+	LabelOffsetZ = -(BaseSize.Y * 0.5f + 40.f);
 }
 
 void AJellyfish::Tick(float DeltaSeconds)
@@ -848,9 +1121,8 @@ void AJellyfish::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	Time += DeltaSeconds;
 	// 只是视觉上的伸缩，碰撞保持不动，方便卡粘土
-	const FGreyArt Art = GreyArt::Jelly(this);
 	const float S = 1.f + 0.04f * FMath::Sin(Time * 1.8f);
-	Sprite->SetSize(FVector2D(Art.Size.X / S, Art.Size.Y * S));
+	Sprite->SetSize(FVector2D(BaseSize.X / S, BaseSize.Y * S));
 }
 
 // ============================================================================
@@ -913,8 +1185,9 @@ void ASeesaw::Configure(const FJsonObject& Json)
 	Plank->SetRelativeLocation(FVector(0.0, 0.0, 9.0));
 	LipOuter->SetBoxExtent(FVector(4.0, 60.0, 12.0));
 	LipOuter->SetRelativeLocation(FVector(Half - 4.0, 0.0, 9.0 + 18.0));
+	// 槽的内宽跟着圆环大小（美术圆环直径 108）
 	LipInner->SetBoxExtent(FVector(4.0, 60.0, 9.0));
-	LipInner->SetRelativeLocation(FVector(Half - 96.0, 0.0, 9.0 + 15.0));
+	LipInner->SetRelativeLocation(FVector(Half - CupWidth() - 12.0, 0.0, 9.0 + 15.0));
 	WeightZone->SetBoxExtent(FVector(Half, 50.0, 45.0));
 	WeightZone->SetRelativeLocation(FVector(0.0, 0.0, 18.0 + 45.0));
 
@@ -941,11 +1214,16 @@ void ASeesaw::BeginPlay()
 	{
 		if (AClayGameMode* GM = AClayGameMode::Get(this))
 		{
-			const FVector CupLocal(Half - 50.0, 0.0, 18.0 + FClayTuning::Get().RingOuter + 2.0);
+			const FVector CupLocal(Half - 8.0 - CupWidth() * 0.5, 0.0, 18.0 + FClayTuning::Get().RingOuter + 2.0);
 			const FVector World = Arm->GetComponentTransform().TransformPosition(CupLocal);
 			GM->SpawnRing(Clay2D::To2D(World), RingLabel);
 		}
 	}
+}
+
+float ASeesaw::CupWidth() const
+{
+	return FClayTuning::Get().RingOuter * 2.f + 6.f;
 }
 
 FVector2D ASeesaw::PlankDir() const
@@ -1030,7 +1308,7 @@ void ASeesaw::OnImpact(AClayPiece* Piece, const FVector& Velocity, const FVector
 	for (AActor* A : Overlaps)
 	{
 		ARing* Ring = Cast<ARing>(A);
-		if (Ring && Ring->IsFree() && LeverOf(Ring->GetActorLocation()) * Other > Half - 80.f)
+		if (Ring && Ring->IsFree() && LeverOf(Ring->GetActorLocation()) * Other > Half - CupWidth() - 20.f)
 		{
 			Ring->Launch(FVector2D(LaunchVelocity.X * Other, LaunchVelocity.Y));
 		}
@@ -1054,14 +1332,10 @@ AExitGate::AExitGate()
 
 	PlatformBox = CreateDefaultSubobject<UBoxComponent>(TEXT("PlatformBox"));
 	PlatformBox->SetupAttachment(Mover);
-	PlatformBox->SetBoxExtent(FVector(110.0, 60.0, 12.0));
-	PlatformBox->SetRelativeLocation(FVector(0.0, 0.0, -12.0));
 	ClayCollision::MakeSolid(PlatformBox, ClayTags::Sticky);
 
 	DoorTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("DoorTrigger"));
 	DoorTrigger->SetupAttachment(Mover);
-	DoorTrigger->SetBoxExtent(FVector(40.0, 60.0, 75.0));
-	DoorTrigger->SetRelativeLocation(FVector(0.0, 0.0, 80.0));
 	ClayCollision::MakeTrigger(DoorTrigger);
 
 	PlatformSprite = CreateSprite(TEXT("PlatformSprite"), Mover);
@@ -1073,13 +1347,23 @@ void AExitGate::Configure(const FJsonObject& Json)
 {
 	Super::Configure(Json);
 	Rise = Num(Json, TEXT("rise"), 140.0);
+	// 原点 = 平台顶面中心。平台借用「平台」美术图（346x22），门 102x152；两者都不跟着 objectScale 缩放，否则门比主角还小
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 800.0), 0.0, Num(Json, TEXT("z"), 690.0)));
-	PlatformSprite->SetArt(GreyArt::Platform(this, 220.f, 24.f));
-	PlatformSprite->SetRelativeLocation(FVector(0.0, 0.0, -12.0));
+	const bool bPlatformArt = GreyArt::HasManifestArt(this, TEXT("L1.Platform"));
+	const FVector2D Plat = bPlatformArt ? FClayLevelArt::SizeRaw(TEXT("Platform"), FVector2D(220.0, 24.0)) : FVector2D(220.0, 24.0);
+	PlatformBox->SetBoxExtent(FVector(Plat.X * 0.5, 60.0, Plat.Y * 0.5));
+	PlatformBox->SetRelativeLocation(FVector(0.0, 0.0, -Plat.Y * 0.5));
+	PlatformSprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Platform"), [this, Plat] { return GreyArt::Platform(this, Plat.X, Plat.Y); }), Plat);
+	PlatformSprite->PlaceBottom(0.f, -Plat.Y);
 	PlatformSprite->SetLayer(ClayLayer::Prop);
-	DoorSprite->SetArt(GreyArt::ExitDoor(this));
-	DoorSprite->SetRelativeLocation(FVector(0.0, -20.0, 0.0));
+
+	const bool bDoorArt = GreyArt::HasManifestArt(this, TEXT("L1.Door"));
+	DoorSprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Door"), [this] { return GreyArt::ExitDoor(this); }), bDoorArt ? FClayLevelArt::SizeRaw(TEXT("Door"), FVector2D(100.0, 150.0)) : FVector2D::ZeroVector);
+	DoorSprite->PlaceBottom(0.f, 0.f, -20.f);
 	DoorSprite->SetLayer(ClayLayer::BackProp + 1);
+	const FVector2D Door = DoorSprite->GetSize();
+	DoorTrigger->SetBoxExtent(FVector(FMath::Max(Door.X * 0.5 - 10.0, 20.0), 60.0, FMath::Max(Door.Y * 0.5 - 4.0, 20.0)));
+	DoorTrigger->SetRelativeLocation(FVector(0.0, 0.0, Door.Y * 0.5 + 4.0));
 }
 
 void AExitGate::BeginPlay()

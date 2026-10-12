@@ -104,6 +104,11 @@ void UFlatSpriteComponent::SetUVRect(const FVector2D& InMin, const FVector2D& In
 	}
 }
 
+void UFlatSpriteComponent::PlaceBottom(float X, float BottomZ, float Y)
+{
+	SetRelativeLocation(FVector(X, Y, BottomZ + Pivot.Y * Size.Y));
+}
+
 void UFlatSpriteComponent::RebuildQuad()
 {
 	const float L = -Pivot.X * Size.X;

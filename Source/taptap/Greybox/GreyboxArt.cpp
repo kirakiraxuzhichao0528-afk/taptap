@@ -1,4 +1,5 @@
 #include "Greybox/GreyboxArt.h"
+#include "Greybox/ClayLevelArt.h"
 #include "Engine/Texture2D.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -418,14 +419,10 @@ namespace
 		return Art;
 	}
 
-	FVector2f ClaySize(EClayShape Shape)
+	FVector2f ClaySizeF(EClayShape Shape)
 	{
-		switch (Shape)
-		{
-		case EClayShape::Bar: return FVector2f(180.f, 24.f);
-		case EClayShape::Triangle: return FVector2f(80.f, 80.f);
-		default: return FVector2f(60.f, 60.f);
-		}
+		const FVector2D S = GreyArt::ClaySize(Shape);
+		return FVector2f((float)S.X, (float)S.Y);
 	}
 
 	const TCHAR* ClayName(EClayShape Shape)
@@ -441,46 +438,57 @@ namespace
 	// 粘土形状 SDF（以中心 C 为原点）
 	float ClaySdf(EClayShape Shape, const FVector2f& P, const FVector2f& C)
 	{
+		const FVector2f H = ClaySizeF(Shape) * 0.5f;
 		switch (Shape)
 		{
 		case EClayShape::Bar:
-			return ArtSdf::Box(P, C, FVector2f(90.f, 12.f), 10.f);
+			return ArtSdf::Box(P, C, H, FMath::Min(H.Y * 0.8f, 10.f));
 		case EClayShape::Triangle:
 		{
 			// 轻微圆角：先缩小再外扩
-			static const TArray<FVector2f> Tri = { FVector2f(0.f, -37.f), FVector2f(37.5f, 38.f), FVector2f(-37.5f, 38.f) };
-			TArray<FVector2f> V;
-			for (const FVector2f& T : Tri) { V.Add(C + T); }
+			const TArray<FVector2f> V = { C + FVector2f(0.f, -H.Y + 3.f), C + FVector2f(H.X - 2.5f, H.Y - 2.f), C + FVector2f(-H.X + 2.5f, H.Y - 2.f) };
 			return ArtSdf::Polygon(P, V) - 2.f;
 		}
 		default:
-			return ArtSdf::Box(P, C, FVector2f(30.f, 30.f), 9.f);
+			return ArtSdf::Box(P, C, H, H.X * 0.3f);
 		}
+	}
+}
+
+FVector2D GreyArt::ClaySize(EClayShape Shape)
+{
+	switch (Shape)
+	{
+	case EClayShape::Bar:
+	{
+		const FVector2D Art = FClayLevelArt::Size(TEXT("ClayBar"), FVector2D(24.0, 180.0));
+		return FVector2D(Art.Y, Art.X); // 美术是竖图，碰撞横放
+	}
+	case EClayShape::Triangle: return FClayLevelArt::Size(TEXT("ClayTriangle"), FVector2D(80.0, 80.0));
+	default: return FClayLevelArt::Size(TEXT("ClayBlock"), FVector2D(60.0, 60.0));
 	}
 }
 
 FVector2D GreyArt::TriangleTip()
 {
-	return FVector2D(0.0, -40.0);
+	return FVector2D(0.0, -ClaySize(EClayShape::Triangle).Y * 0.5);
 }
 
 void GreyArt::ClayOutline(EClayShape Shape, TArray<FVector2D>& Out, float Inflate)
 {
 	Out.Reset();
+	const FVector2D H = ClaySize(Shape) * 0.5;
 	switch (Shape)
 	{
-	case EClayShape::Bar:
-	{
-		const double X = 90.0 + Inflate, Y = 12.0 + Inflate;
-		Out = { FVector2D(-X, -Y), FVector2D(X, -Y), FVector2D(X, Y), FVector2D(-X, Y) };
-		break;
-	}
 	case EClayShape::Triangle:
 	{
-		// 尖端默认朝下。内切圆半径约 24.7，按内心缩放实现外扩
-		const FVector2D Incenter(0.0, 15.3);
-		const double Scale = (24.7 + Inflate) / 24.7;
-		const FVector2D Verts[3] = { FVector2D(0.0, -40.0), FVector2D(40.0, 40.0), FVector2D(-40.0, 40.0) };
+		// 尖端默认朝下的等腰三角形。按内心缩放实现外扩：内切圆半径 r = 底 × 高 / (底 + 两腰)
+		const double Base = H.X * 2.0, Height = H.Y * 2.0;
+		const double Side = FMath::Sqrt(H.X * H.X + Height * Height);
+		const double R = Base * Height / (Base + Side * 2.0);
+		const FVector2D Incenter(0.0, H.Y - R);
+		const double Scale = (R + Inflate) / R;
+		const FVector2D Verts[3] = { FVector2D(0.0, -H.Y), FVector2D(H.X, H.Y), FVector2D(-H.X, H.Y) };
 		for (const FVector2D& V : Verts)
 		{
 			Out.Add(Incenter + (V - Incenter) * Scale);
@@ -489,17 +497,29 @@ void GreyArt::ClayOutline(EClayShape Shape, TArray<FVector2D>& Out, float Inflat
 	}
 	default:
 	{
-		const double H = 30.0 + Inflate;
-		Out = { FVector2D(-H, -H), FVector2D(H, -H), FVector2D(H, H), FVector2D(-H, H) };
+		const double X = H.X + Inflate, Y = H.Y + Inflate;
+		Out = { FVector2D(-X, -Y), FVector2D(X, -Y), FVector2D(X, Y), FVector2D(-X, Y) };
 		break;
 	}
 	}
 }
 
+FGreyArt GreyArt::ClayArt(const UObject* Ctx, EClayShape Shape, float& OutRotation)
+{
+	const TCHAR* Key = Shape == EClayShape::Bar ? TEXT("L1.ClayBar") : (Shape == EClayShape::Triangle ? TEXT("L1.ClayTriangle") : TEXT("L1.ClayBlock"));
+	if (HasManifestArt(Ctx, Key))
+	{
+		OutRotation = Shape == EClayShape::Bar ? 90.f : (Shape == EClayShape::Triangle ? 180.f : 0.f);
+		return FromManifest(Ctx, Key, [&] { return Clay(Ctx, Shape); });
+	}
+	OutRotation = 0.f;
+	return Clay(Ctx, Shape);
+}
+
 FGreyArt GreyArt::Background(const UObject* Ctx)
 {
 	const FClayTuning& T = FClayTuning::Get();
-	const float W = T.LevelWidth, H = T.LevelHeight, Line = T.UpperLineZ;
+	const float W = T.LevelLength, H = T.LevelHeight, Line = T.UpperLineZ;
 	return MakeArt(Ctx, FString::Printf(TEXT("bg_%dx%d"), (int32)W, (int32)H), W, H, 1.f, FVector2D(0.0, 0.0), [&](FArtCanvas& C)
 	{
 		const FLinearColor Upper = Hex(0xEDC6D8), Lower = Hex(0xF5E2EA), LowerDeep = Hex(0xEFD3DF);
@@ -536,8 +556,8 @@ FGreyArt GreyArt::Background(const UObject* Ctx)
 FGreyArt GreyArt::Ground(const UObject* Ctx)
 {
 	const FClayTuning& T = FClayTuning::Get();
-	const float W = T.LevelWidth, H = 80.f, Top = 40.f;
-	return MakeArt(Ctx, TEXT("ground"), W, H, 1.f, FVector2D(0.0, 0.5), [&](FArtCanvas& C)
+	const float W = T.LevelLength, H = 80.f, Top = 40.f;
+	return MakeArt(Ctx, FString::Printf(TEXT("ground_%d"), (int32)W), W, H, 1.f, FVector2D(0.0, 0.5), [&](FArtCanvas& C)
 	{
 		auto Wave = [&](float X) { return Top + 4.f * FMath::Sin(X * 0.018f) + 3.f * FMath::Sin(X * 0.043f + 1.3f) - 2.f; };
 		C.FillFn([&](const FVector2f& P) { return P.Y - Wave(P.X); }, [&](const FVector2f& P)
@@ -590,7 +610,7 @@ FGreyArt GreyArt::Player(const UObject* Ctx)
 
 FGreyArt GreyArt::Clay(const UObject* Ctx, EClayShape Shape)
 {
-	const FVector2f S = ClaySize(Shape);
+	const FVector2f S = ClaySizeF(Shape);
 	const float Pad = 3.f;
 	return MakeArt(Ctx, FString::Printf(TEXT("clay_%s"), ClayName(Shape)), S.X + Pad * 2.f, S.Y + Pad * 2.f, 2.f, FVector2D(0.5, 0.5), [&](FArtCanvas& C)
 	{
@@ -619,7 +639,7 @@ FGreyArt GreyArt::Clay(const UObject* Ctx, EClayShape Shape)
 
 FGreyArt GreyArt::ClayGhost(const UObject* Ctx, EClayShape Shape)
 {
-	const FVector2f S = ClaySize(Shape);
+	const FVector2f S = ClaySizeF(Shape);
 	const float Pad = 3.f;
 	return MakeArt(Ctx, FString::Printf(TEXT("clay_%s_ghost"), ClayName(Shape)), S.X + Pad * 2.f, S.Y + Pad * 2.f, 2.f, FVector2D(0.5, 0.5), [&](FArtCanvas& C)
 	{
@@ -638,7 +658,7 @@ FGreyArt GreyArt::ClayGhost(const UObject* Ctx, EClayShape Shape)
 
 FGreyArt GreyArt::ClayGlow(const UObject* Ctx, EClayShape Shape)
 {
-	const FVector2f S = ClaySize(Shape);
+	const FVector2f S = ClaySizeF(Shape);
 	const float Pad = 14.f;
 	return MakeArt(Ctx, FString::Printf(TEXT("clay_%s_glow"), ClayName(Shape)), S.X + Pad * 2.f, S.Y + Pad * 2.f, 1.5f, FVector2D(0.5, 0.5), [&](FArtCanvas& C)
 	{
@@ -808,7 +828,8 @@ FGreyArt GreyArt::Fish(const UObject* Ctx)
 	return MakeArt(Ctx, TEXT("fish"), 200.f, 120.f, DefaultPPU, FVector2D(0.5, 40.0 / 120.0), [&](FArtCanvas& C)
 	{
 		const TArray<FVector2f> Tail = { O + FVector2f(-55.f, 0.f), O + FVector2f(-96.f, -30.f), O + FVector2f(-96.f, 30.f) };
-		const TArray<FVector2f> Spike = { O + FVector2f(-10.f, FishSpikeBase - 4.f), O + FVector2f(10.f, FishSpikeBase - 4.f), O + FVector2f(0.f, FishSpikeTip) };
+		const float SpikeBase = FClayLevelArt::Get(TEXT("Fish.SpikeBaseY"), 24.f), SpikeTip = FMath::Min(FClayLevelArt::Get(TEXT("Fish.SpikeTipY"), 75.f), 78.f);
+		const TArray<FVector2f> Spike = { O + FVector2f(-10.f, SpikeBase - 4.f), O + FVector2f(10.f, SpikeBase - 4.f), O + FVector2f(0.f, SpikeTip) };
 		const TArray<FVector2f> Fin = { O + FVector2f(-30.f, -22.f), O + FVector2f(-5.f, -22.f), O + FVector2f(-24.f, -38.f) };
 		// 尖刺在身体后面
 		C.Shape([&](const FVector2f& P) { return ArtSdf::Polygon(P, Spike) - 1.f; }, Hex(0x3E9C5E), Pal::FishLine, 2.5f);
@@ -873,14 +894,15 @@ FGreyArt GreyArt::SeesawPlank(const UObject* Ctx, float Half)
 	// 原点 = 板中心；右端有一个托住圆环的小槽
 	const float W = Half * 2.f + 4.f, H = 18.f + 24.f * 2.f;
 	const FVector2f O(W * 0.5f, H * 0.5f);
-	return MakeArt(Ctx, FString::Printf(TEXT("seesaw_%d"), (int32)Half), W, H, DefaultPPU, FVector2D(0.5, 0.5), [&](FArtCanvas& C)
+	const float InnerLip = Half - (FClayTuning::Get().RingOuter * 2.f + 6.f) - 12.f; // 与 ASeesaw 的槽一致
+	return MakeArt(Ctx, FString::Printf(TEXT("seesaw_%d_%d"), (int32)Half, (int32)InnerLip), W, H, DefaultPPU, FVector2D(0.5, 0.5), [&](FArtCanvas& C)
 	{
 		auto Plank = [&](const FVector2f& P)
 		{
 			float D = ArtSdf::Box(P, O, FVector2f(Half, 9.f), 7.f);
 			// 槽两侧的挡板
 			D = FMath::Min(D, ArtSdf::Box(P, O + FVector2f(Half - 4.f, 18.f), FVector2f(4.f, 12.f), 3.f));
-			D = FMath::Min(D, ArtSdf::Box(P, O + FVector2f(Half - 96.f, 15.f), FVector2f(4.f, 9.f), 3.f));
+			D = FMath::Min(D, ArtSdf::Box(P, O + FVector2f(InnerLip, 15.f), FVector2f(4.f, 9.f), 3.f));
 			return D;
 		};
 		C.Shape(Plank, Pal::Seesaw, Pal::SeesawLine, 3.f);

@@ -6,7 +6,10 @@
 #include "Greybox/ClayTuning.h"
 #include "Greybox/ClayUILayout.h"
 #include "Greybox/ClayAnim.h"
+#include "Greybox/ClayLevelArt.h"
+#include "Greybox/ClaySettings.h"
 #include "Greybox/GreyboxActors.h"
+#include "Greybox/Level2Actors.h"
 #include "Greybox/GreyboxArt.h"
 #include "ProceduralMeshComponent.h"
 #include "Camera/CameraActor.h"
@@ -41,7 +44,7 @@ AClayGameMode* AClayGameMode::Get(const UObject* WorldContext)
 
 FString AClayGameMode::GetLayoutPath() const
 {
-	return FPaths::ProjectContentDir() / TEXT("Greybox/Level1_Layout.json");
+	return FPaths::ProjectContentDir() / FString::Printf(TEXT("Greybox/Level%d_Layout.json"), LevelIndex);
 }
 
 // ============================================================================
@@ -66,7 +69,7 @@ void AClayGameMode::RestartPlayer(AController* NewPlayer)
 		BuildLevel();
 	}
 	const FClayTuning& T = FClayTuning::Get();
-	const FVector Loc(SpawnPoint.X, 0.0, T.FloorZ + T.BodyHeight(T.BodyMax) * 0.5f + 2.f);
+	const FVector Loc(SpawnPoint.X, 0.0, FMath::Max(SpawnPoint.Y, T.FloorZ) + T.BodyHeight(T.BodyMax) * 0.5f + 2.f);
 	RestartPlayerAtTransform(NewPlayer, FTransform(FRotator::ZeroRotator, Loc));
 }
 
@@ -87,7 +90,7 @@ TSharedPtr<FJsonObject> AClayGameMode::LoadLayout()
 	else
 	{
 		UE_LOG(LogClayGreybox, Error, TEXT("找不到布局文件 %s"), *GetLayoutPath());
-		ShowMessage(TEXT("找不到 Content/Greybox/Level1_Layout.json"), 8.f);
+		ShowMessage(FString::Printf(TEXT("找不到布局文件 %s"), *GetLayoutPath()), 8.f);
 	}
 	return Root;
 }
@@ -123,19 +126,42 @@ void AClayGameMode::TrackActor(AActor* Actor)
 
 void AClayGameMode::BuildLevel()
 {
+	// 选关：命令行 -GreyboxLevel=N（只在第一次生成时读；角色在 StartPlay 之前就会生成，所以不能放在 StartPlay 里）
+	if (!bLevelChosen)
+	{
+		bLevelChosen = true;
+		FParse::Value(FCommandLine::Get(), TEXT("GreyboxLevel="), LevelIndex);
+		LevelIndex = FMath::Max(LevelIndex, 1);
+	}
 	bBuilt = true;
 	RingsDone = RingsTotal = StarsGot = StarsTotal = 0;
 	bExitOpen = bComplete = false;
+	bHasKey = bSongOff = bRockOn = false;
+	InteractTime = -1.0;
 	Pegs.Reset();
 	Pumps.Reset();
+	PumpButtons.Reset();
 
 	if (UGreyboxArtSubsystem* Art = UGreyboxArtSubsystem::Get(this))
 	{
 		Art->ReloadManifest();
 	}
-	FClayUILayout::Reload();
 	FClayAnimSet::Reload();
 	const TSharedPtr<FJsonObject> Root = LoadLayout();
+	// HUD 位置：关卡1 在掌机边框里，关卡2 全屏（决策 U14）
+	FString UILayoutPath = TEXT("Art/UILayout.json");
+	if (Root.IsValid())
+	{
+		Root->TryGetStringField(TEXT("uiLayout"), UILayoutPath);
+	}
+	FClayUILayout::Reload(UILayoutPath);
+	// 关卡物件的美术尺寸（碰撞、尖刺、落点都按它算），要在读 tuning 之前
+	FString LevelArtPath = TEXT("Art/LevelArt_L1.json");
+	if (Root.IsValid())
+	{
+		Root->TryGetStringField(TEXT("levelArt"), LevelArtPath);
+	}
+	FClayLevelArt::Reload(LevelArtPath);
 
 	// Mission 面板内容
 	Mission = FMissionInfo();
@@ -174,10 +200,11 @@ void AClayGameMode::BuildLevel()
 			Block->Setup(Center, Extent, false);
 		}
 	};
-	Wall(FVector2D(T.LevelWidth * 0.5f, T.FloorZ - 100.f), FVector2D(T.LevelWidth * 0.5f + 200.f, 100.f));
+	const float Length = T.LevelLength;
+	Wall(FVector2D(Length * 0.5f, T.FloorZ - 100.f), FVector2D(Length * 0.5f + 200.f, 100.f));
 	Wall(FVector2D(-100.f, T.LevelHeight * 0.5f), FVector2D(100.f, T.LevelHeight));
-	Wall(FVector2D(T.LevelWidth + 100.f, T.LevelHeight * 0.5f), FVector2D(100.f, T.LevelHeight));
-	Wall(FVector2D(T.LevelWidth * 0.5f, T.LevelHeight + 100.f), FVector2D(T.LevelWidth * 0.5f + 200.f, 100.f));
+	Wall(FVector2D(Length + 100.f, T.LevelHeight * 0.5f), FVector2D(100.f, T.LevelHeight));
+	Wall(FVector2D(Length * 0.5f, T.LevelHeight + 100.f), FVector2D(Length * 0.5f + 200.f, 100.f));
 
 	const TArray<TSharedPtr<FJsonValue>>* Objects = nullptr;
 	if (Root.IsValid() && Root->TryGetArrayField(TEXT("objects"), Objects))
@@ -188,6 +215,22 @@ void AClayGameMode::BuildLevel()
 			if (Value.IsValid() && Value->TryGetObject(Obj))
 			{
 				SpawnFromJson(**Obj);
+			}
+		}
+	}
+	// 按钮 → 水泵：按 "pumps" 里的 id 连接（决策 L11）
+	for (const TWeakObjectPtr<APumpButton>& Button : PumpButtons)
+	{
+		for (const FString& Id : Button.IsValid() ? Button->GetPumpIds() : TArray<FString>())
+		{
+			const TWeakObjectPtr<APump>* Found = Pumps.FindByPredicate([&Id](const TWeakObjectPtr<APump>& P) { return P.IsValid() && P->GetId() == Id; });
+			if (Found)
+			{
+				(*Found)->AddButton(Button.Get());
+			}
+			else
+			{
+				UE_LOG(LogClayGreybox, Warning, TEXT("按钮「%s」要控制的水泵 id=%s 不存在"), *Button->Label, *Id);
 			}
 		}
 	}
@@ -203,12 +246,25 @@ void AClayGameMode::SpawnFromJson(const FJsonObject& Obj)
 
 	if (Type == TEXT("Spawn"))
 	{
-		SpawnPoint = FVector2D(AGreyboxActor::Num(Obj, TEXT("x"), 420.0), 0.0);
+		// "z"：出生时脚底的高度（例如站在音箱上），默认地面
+		SpawnPoint = FVector2D(AGreyboxActor::Num(Obj, TEXT("x"), 420.0), AGreyboxActor::Num(Obj, TEXT("z"), 0.0));
 	}
 	else if (Type == TEXT("Platform")) { SpawnLevelActor<ASolidBlock>(FVector::ZeroVector, &Obj); }
+	// ---- 关卡2 ----
+	else if (Type == TEXT("Speaker")) { SpawnLevelActor<ASpeaker>(FVector::ZeroVector, &Obj); }
+	else if (Type == TEXT("WeighSeesaw")) { SpawnLevelActor<AWeighSeesaw>(FVector::ZeroVector, &Obj); }
+	else if (Type == TEXT("Cord")) { SpawnLevelActor<ACord>(FVector::ZeroVector, &Obj); }
+	else if (Type == TEXT("Switch")) { SpawnLevelActor<ASwitchButton>(FVector::ZeroVector, &Obj); }
+	else if (Type == TEXT("Key")) { SpawnLevelActor<AKeyItem>(FVector::ZeroVector, &Obj); }
+	else if (Type == TEXT("Tuba")) { SpawnLevelActor<ATuba>(FVector::ZeroVector, &Obj); }
+	else if (Type == TEXT("LockedDoor")) { SpawnLevelActor<ALockedDoor>(FVector::ZeroVector, &Obj); }
 	else if (Type == TEXT("Pump"))
 	{
 		Pumps.Add(SpawnLevelActor<APump>(FVector::ZeroVector, &Obj));
+	}
+	else if (Type == TEXT("PumpButton"))
+	{
+		PumpButtons.Add(SpawnLevelActor<APumpButton>(FVector::ZeroVector, &Obj));
 	}
 	else if (Type == TEXT("WaterBaby"))
 	{
@@ -248,6 +304,7 @@ void AClayGameMode::DestroyLevel()
 	Pieces.Reset();
 	LevelActors.Reset();
 	Pumps.Reset();
+	PumpButtons.Reset();
 	Pegs.Reset();
 	ExitGate = nullptr;
 	bBuilt = false;
@@ -265,6 +322,7 @@ void AClayGameMode::ResetLevel()
 			Pawn->Destroy();
 		}
 		RestartPlayer(PC);
+		UpdateCamera(0.f, true);
 		if (Camera)
 		{
 			PC->SetViewTarget(Camera);
@@ -301,7 +359,7 @@ void AClayGameMode::SetupCamera()
 	PP.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
 	PP.AutoExposureApplyPhysicalCameraExposure = false;
 	PP.bOverride_AutoExposureBias = true;
-	PP.AutoExposureBias = T.ExposureBias;
+	PP.AutoExposureBias = T.ExposureBias + FClaySettings::Get().BrightnessExposure();
 	PP.bOverride_ToneCurveAmount = true;
 	PP.ToneCurveAmount = 0.f;
 	PP.bOverride_ExpandGamut = true;
@@ -346,8 +404,31 @@ void AClayGameMode::Tick(float DeltaSeconds)
 			PC->SetViewTarget(Camera);
 		}
 	}
+	UpdateCamera(DeltaSeconds, false);
 	Pieces.RemoveAll([](const TWeakObjectPtr<AClayPiece>& P) { return !P.IsValid(); });
 	TickAutoTest(DeltaSeconds);
+}
+
+void AClayGameMode::UpdateCamera(float DeltaSeconds, bool bSnap)
+{
+	// 横向卷轴（决策 R2）：角色保持在屏幕中间，到两头时相机停住；单屏关卡 MaxScroll = 0，相机不动
+	const FClayTuning& T = FClayTuning::Get();
+	const float MaxScroll = FMath::Max(T.LevelLength - T.LevelWidth, 0.f);
+	float Target = 0.f;
+	if (MaxScroll > 0.f)
+	{
+		const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+		if (const APawn* Pawn = PC ? PC->GetPawn() : nullptr)
+		{
+			Target = FMath::Clamp((float)Pawn->GetActorLocation().X - T.LevelWidth * 0.5f, 0.f, MaxScroll);
+		}
+	}
+	ScrollX = bSnap ? Target : FMath::FInterpTo(ScrollX, Target, DeltaSeconds, 6.f);
+	if (Camera)
+	{
+		const FVector2D Center = T.ScreenCenter();
+		Camera->SetActorLocation(FVector(Center.X + ScrollX, 3000.0, Center.Y));
+	}
 }
 
 void AClayGameMode::ShowMessage(const FString& Text, float Duration)
@@ -457,6 +538,7 @@ void AClayGameMode::OnRingCaptured()
 	{
 		RingsDone += (Peg.bGoal && Peg.Occupant.IsValid()) ? 1 : 0;
 	}
+	UE_LOG(LogClayGreybox, Display, TEXT("[Ring] 套中 %d/%d（t=%.2f）"), RingsDone, RingsTotal, ElapsedTime);
 	if (RingsTotal > 0 && RingsDone >= RingsTotal && !bExitOpen)
 	{
 		bExitOpen = true;
@@ -493,10 +575,105 @@ void AClayGameMode::OnStarCollected()
 
 void AClayGameMode::OnExitReached()
 {
-	if (bExitOpen && !bComplete)
+	if (bExitOpen)
+	{
+		CompleteLevel();
+	}
+}
+
+void AClayGameMode::ReturnToBedroom()
+{
+	UE_LOG(LogClayGreybox, Display, TEXT("[Flow] 返回卧室：关卡 %d，通关=%d"), LevelIndex, bComplete ? 1 : 0);
+	const bool bHandled = OnReturnToBedroom.IsBound();
+	OnReturnToBedroom.Broadcast(LevelIndex, bComplete);
+	if (!bHandled)
+	{
+		ResetLevel();
+		ShowMessage(TEXT("（3D 卧室还在制作中，先回到关卡开头）"), 3.f);
+	}
+}
+
+void AClayGameMode::ApplyDisplaySettings()
+{
+	if (Camera)
+	{
+		Camera->GetCameraComponent()->PostProcessSettings.AutoExposureBias = FClayTuning::Get().ExposureBias + FClaySettings::Get().BrightnessExposure();
+	}
+}
+
+void AClayGameMode::CompleteLevel()
+{
+	if (!bComplete)
 	{
 		bComplete = true;
-		ShowMessage(TEXT("通关！"), 5.f);
+		MessageTimer = 0.f; // 完成界面会盖住画面，不再弹「通关」消息
+		UE_LOG(LogClayGreybox, Display, TEXT("[Level] 关卡 %d 通关（t=%.2f）"), LevelIndex, ElapsedTime);
+	}
+}
+
+AGreyboxActor* AClayGameMode::FindActorById(const FString& Id) const
+{
+	if (Id.IsEmpty())
+	{
+		return nullptr;
+	}
+	for (const TWeakObjectPtr<AActor>& A : LevelActors)
+	{
+		AGreyboxActor* G = Cast<AGreyboxActor>(A.Get());
+		if (G && G->ActorId == Id)
+		{
+			return G;
+		}
+	}
+	return nullptr;
+}
+
+void AClayGameMode::OnSongOff()
+{
+	bSongOff = true;
+	ShowMessage(bRockOn ? TEXT("伤感情歌停了，摇滚乐响起来！") : TEXT("电线断了，妈妈的伤感情歌停了！"), 2.5f);
+}
+
+void AClayGameMode::OnRockOn()
+{
+	bRockOn = true;
+	ShowMessage(TEXT("摇滚乐响起来了！"), 2.5f);
+}
+
+void AClayGameMode::OnKeyTaken()
+{
+	bHasKey = true;
+	ShowMessage(TEXT("拿到了钥匙！"), 2.f);
+	UE_LOG(LogClayGreybox, Display, TEXT("[Level] 拿到钥匙（t=%.2f）"), ElapsedTime);
+}
+
+void AClayGameMode::SetInteractPrompt(const FString& Text, const FVector& WorldAnchor)
+{
+	InteractText = Text;
+	InteractAnchor = WorldAnchor;
+	InteractTime = GetWorld()->GetTimeSeconds();
+}
+
+bool AClayGameMode::GetInteractPrompt(FString& OutText, FVector& OutAnchor) const
+{
+	if (InteractTime < 0.0 || GetWorld()->GetTimeSeconds() - InteractTime > 0.1)
+	{
+		return false;
+	}
+	OutText = InteractText;
+	OutAnchor = InteractAnchor;
+	return true;
+}
+
+void AClayGameMode::Interact()
+{
+	for (const TWeakObjectPtr<AActor>& A : LevelActors)
+	{
+		if (ALockedDoor* Door = Cast<ALockedDoor>(A.Get()); Door && Door->IsPlayerNear())
+		{
+			Door->TryOpen();
+			return;
+		}
 	}
 }
 
@@ -506,6 +683,19 @@ bool AClayGameMode::GetMissionProgress(const FString& Counter, int32& Done, int3
 	{
 		Done = RingsDone;
 		Total = RingsTotal;
+		return true;
+	}
+	if (Counter == TEXT("exit"))
+	{
+		Done = bComplete ? 1 : 0;
+		Total = 1;
+		return true;
+	}
+	if (Counter == TEXT("music"))
+	{
+		// 关卡2 任务①：关掉伤感情歌 + 打开摇滚乐
+		Done = (bSongOff ? 1 : 0) + (bRockOn ? 1 : 0);
+		Total = 2;
 		return true;
 	}
 	if (Counter == TEXT("stars"))
@@ -541,28 +731,41 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 	}
 	const float Prev = ElapsedTime;
 	ElapsedTime += DeltaSeconds;
+	if (LevelIndex == 2)
+	{
+		TickAutoTestLevel2(DeltaSeconds, Prev);
+		return;
+	}
 	auto Crossed = [&](float At) { return Prev < At && ElapsedTime >= At; };
-	const bool bScenario = FParse::Param(FCommandLine::Get(), TEXT("GreyboxTest"));
+	const bool bScenario = FParse::Param(FCommandLine::Get(), TEXT("GreyboxTest")) && LevelIndex == 1;
 	const FString Dir = FPaths::ProjectSavedDir() / TEXT("GreyboxTest");
 
-	auto Spawn = [this](EClayShape Shape, const FVector2D& Pos, bool bStuck)
+	auto Spawn = [this](EClayShape Shape, const FVector2D& Pos, bool bStuck) -> AClayPiece*
 	{
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		if (AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(Clay2D::To3D(Pos), FRotator::ZeroRotator, Params))
+		AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(Clay2D::To3D(Pos), FRotator::ZeroRotator, Params);
+		if (Piece)
 		{
 			Piece->Init(Shape, 0.f, bStuck, false);
 			RegisterPiece(Piece);
 		}
+		return Piece;
 	};
 
 	if (bScenario && Crossed(1.0f))
 	{
 		UE_LOG(LogClayGreybox, Display, TEXT("[Test] 扎水宝宝A / 压水泵A / 扎圆环水宝宝 / 砸跷跷板"));
-		Spawn(EClayShape::Triangle, FVector2D(170.0, 198.0 + 62.0 + 60.0), false);
-		Spawn(EClayShape::Block, FVector2D(552.0, 46.0 + 30.5), true);
-		Spawn(EClayShape::Triangle, FVector2D(864.0, 505.0 + 58.0 + 70.0), false);
-		Spawn(EClayShape::Block, FVector2D(1244.0, 290.0), false);
+		// 坐标对应 Level1_Layout.json（objectScale 0.65）：水宝宝A 顶部上方 / 水泵A 按钮上 / 圆环水宝宝顶部上方 / 跷跷板翘起的左端上方
+		Spawn(EClayShape::Triangle, FVector2D(180.0, 172.6 + 52.3 + 60.0), false);
+		Spawn(EClayShape::Block, FVector2D(520.0, 26.65 + GreyArt::ClaySize(EClayShape::Block).Y * 0.5 + 0.5), true);
+		Spawn(EClayShape::Triangle, FVector2D(790.0, 480.0 + 52.3 + 55.0), false);
+		SmashBlock = Spawn(EClayShape::Block, FVector2D(1240.0, 330.0), false);
+	}
+	// 砸跷跷板的方块：翻转后拿走，不让它滑到「水泵按钮」上把圆环3 吹走（玩家砸完也会收回）
+	if (bScenario && Crossed(1.7f) && SmashBlock.IsValid())
+	{
+		SmashBlock->Destroy();
 	}
 	if (bScenario && Crossed(AutoShotTime + 0.5f))
 	{
@@ -584,8 +787,8 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 		APlayerController* PC = GetWorld()->GetFirstPlayerController();
 		if (AClayPlayer* ClayPawn = Cast<AClayPlayer>(PC ? PC->GetPawn() : nullptr))
 		{
-			// 前三块放在木棍1 附近的地面上，第四块临时放在右上角空处
-			static const FVector2D Spots[4] = { FVector2D(640.0, 30.5), FVector2D(702.0, 30.5), FVector2D(764.0, 30.5), FVector2D(1380.0, 700.0) };
+			// 测试用：直接黏在右上角的空处，不影响任何机关
+			static const FVector2D Spots[4] = { FVector2D(1240.0, 725.0), FVector2D(1335.0, 725.0), FVector2D(1430.0, 725.0), FVector2D(1430.0, 630.0) };
 			const int32 TargetSplits = Crossed(AutoShotTime + 1.5f) ? 2 : 3;
 			for (int32 Guard = 0; Guard < 4 && ClayPawn->Splits() < TargetSplits && ClayPawn->CanSplit(); ++Guard)
 			{
@@ -602,7 +805,7 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 			UE_LOG(LogClayGreybox, Display, TEXT("[Test] 本体分裂 %d 块（共放出 %d 块，临时粘土剩 %d）"), ClayPawn->Splits(), ClayPawn->GetPieceCount(), ClayPawn->GetTempLeft());
 		}
 	}
-	// 推圆环：圆环2 被水流顶出鱼刺后停在分界线，角色从左边推它
+	// 推圆环：圆环2 被水流顶出鱼刺后停在分界线，角色从左边推它；推过 x=560 就松手，让它自己沉到木棍1 上
 	if (bScenario && ElapsedTime >= AutoShotTime + 2.0f && ElapsedTime < AutoShotTime + 3.0f)
 	{
 		APlayerController* PushPC = GetWorld()->GetFirstPlayerController();
@@ -610,9 +813,20 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 		{
 			if (Crossed(AutoShotTime + 2.0f))
 			{
-				ClayPawn->SetActorLocation(FVector(470.0, 0.0, 525.0), false, nullptr, ETeleportType::TeleportPhysics);
+				ClayPawn->SetActorLocation(FVector(420.0, 0.0, 525.0), false, nullptr, ETeleportType::TeleportPhysics);
+				bPushReleased = false;
 			}
-			ClayPawn->MoveInput(1.f);
+			for (const TWeakObjectPtr<AActor>& A : LevelActors)
+			{
+				if (const ARing* Ring = Cast<ARing>(A.Get()); Ring && Ring->Label == TEXT("圆环2") && Ring->GetActorLocation().X > 560.f)
+				{
+					bPushReleased = true;
+				}
+			}
+			if (!bPushReleased)
+			{
+				ClayPawn->MoveInput(1.f);
+			}
 		}
 	}
 	if (bScenario && ElapsedTime >= AutoShotTime + 1.9f && ElapsedTime < AutoShotTime + 4.5f && FMath::FloorToInt(Prev * 4.f) != FMath::FloorToInt(ElapsedTime * 4.f))
@@ -652,7 +866,7 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 		APlayerController* PC = GetWorld()->GetFirstPlayerController();
 		if (APawn* ClayPawn = PC ? PC->GetPawn() : nullptr)
 		{
-			ClayPawn->SetActorLocation(FVector(864.0, 0.0, 675.0), false, nullptr, ETeleportType::TeleportPhysics);
+			ClayPawn->SetActorLocation(FVector(1050.0, 0.0, 675.0), false, nullptr, ETeleportType::TeleportPhysics);
 		}
 	}
 	// 操作改版：分裂轮盘、暂停菜单截图
@@ -662,11 +876,18 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 		if (AClayPlayerController* ClayPC = Cast<AClayPlayerController>(FirstPC))
 		{
 			if (Crossed(AutoShotTime + 2.5f)) { ClayPC->DebugEnterSplit(2); }
-			if (Crossed(AutoShotTime + 2.6f)) { ClayPC->DebugShowPreview(FVector2D(250.0, 136.0 + 31.0), EClayShape::Block); }
+			if (Crossed(AutoShotTime + 2.6f)) { ClayPC->DebugShowPreview(FVector2D(275.0, 120.3 + GreyArt::ClaySize(EClayShape::Block).Y * 0.5 + 1.0), EClayShape::Block); }
 			if (Crossed(AutoShotTime + 2.8f)) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_wheel.png"), true, false); }
-			if (Crossed(AutoShotTime + 3.0f)) { ClayPC->DebugEnterSplit(-1); ClayPC->DebugSetMenu(true); }
-			if (Crossed(AutoShotTime + 3.2f)) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_menu.png"), true, false); }
-			if (Crossed(AutoShotTime + 3.4f)) { ClayPC->DebugSetMenu(false); }
+			if (Crossed(AutoShotTime + 3.0f)) { ClayPC->DebugEnterSplit(-1); }
+			// 暂停菜单截图放在三个圆环都套上之后，暂停不影响圆环测试
+			if (Crossed(AutoShotTime + 5.2f)) { ClayPC->DebugSetMenu(true); }
+			if (Crossed(AutoShotTime + 5.35f)) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_menu.png"), true, false); }
+			// 截图请求同一时间只能有一个，间隔开
+			if (Crossed(AutoShotTime + 5.45f)) { ClayPC->DebugSetMenuPage(AClayPlayerController::EMenuPage::Settings, 4); }
+			if (Crossed(AutoShotTime + 5.6f)) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_settings.png"), true, false); }
+			if (Crossed(AutoShotTime + 5.75f)) { ClayPC->DebugSetMenuPage(AClayPlayerController::EMenuPage::ConfirmQuit, 1); }
+			if (Crossed(AutoShotTime + 5.9f)) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_confirm.png"), true, false); }
+			if (Crossed(AutoShotTime + 6.05f)) { ClayPC->DebugSetMenu(false); }
 		}
 	}
 	// 主角动画截图：起跳 / 空中 / 分裂转换
@@ -686,7 +907,7 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 				{
 					FActorSpawnParameters Params;
 					Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-					if (AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(FVector(1380.0 + i * 70.0, 0.0, 700.0), FRotator::ZeroRotator, Params))
+					if (AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(FVector(1240.0 + i * 95.0, 0.0, 725.0), FRotator::ZeroRotator, Params))
 					{
 						Piece->Init(EClayShape::Block, 0.f, true, false);
 						RegisterPiece(Piece);
@@ -706,7 +927,7 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 			}
 			if (Crossed(AutoShotTime - 0.4f))
 			{
-				UE_LOG(LogClayGreybox, Display, TEXT("[Test] 钻平台：状态 %d 位置=(%.0f, %.0f) 半高=%.0f（平台右缘 x=300，下沿 z=106）"), ClayPawn->GetBody(), ClayPawn->GetActorLocation().X, ClayPawn->GetActorLocation().Z, ClayPawn->GetSimpleCollisionHalfHeight());
+				UE_LOG(LogClayGreybox, Display, TEXT("[Test] 钻平台：状态 %d 位置=(%.0f, %.0f) 半高=%.0f（平台右缘 x=327，下沿 z=106）"), ClayPawn->GetBody(), ClayPawn->GetActorLocation().X, ClayPawn->GetActorLocation().Z, ClayPawn->GetSimpleCollisionHalfHeight());
 				FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_under.png"), true, false);
 			}
 			if (Crossed(AutoShotTime - 0.35f))
@@ -725,7 +946,7 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 	{
 		FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_1.png"), true, false);
 	}
-	if (bScenario && Crossed(AutoShotTime + 3.5f))
+	if (bScenario && Crossed(AutoShotTime + 3.95f))
 	{
 		FScreenshotRequest::RequestScreenshot(Dir / TEXT("shot_2.png"), true, false);
 	}
@@ -760,5 +981,318 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 			Art->ExportAll(FPaths::ProjectSavedDir() / TEXT("GreyboxArt"));
 		}
 		FPlatformMisc::RequestExit(false);
+	}
+}
+
+// ============================================================================
+// 关卡2 自动测试：从出生点一路通关（-GreyboxLevel=2 -GreyboxShot=1 -GreyboxTest）
+// 按阶段推进，每个阶段有超时；需要精确操作的地方（平台跳跃、落进喇叭口）超时后用传送补上，并在日志里注明
+// ============================================================================
+
+void AClayGameMode::TickAutoTestLevel2(float DeltaSeconds, float Prev)
+{
+	auto Crossed = [&](float At) { return Prev < At && ElapsedTime >= At; };
+	const FString Dir = FPaths::ProjectSavedDir() / TEXT("GreyboxTest");
+	auto Shot = [&](const TCHAR* Name) { FScreenshotRequest::RequestScreenshot(Dir / Name, true, false); };
+	if (Crossed(AutoShotTime))
+	{
+		Shot(TEXT("shot_l2_start.png"));
+	}
+	if (!FParse::Param(FCommandLine::Get(), TEXT("GreyboxTest")))
+	{
+		if (Crossed(AutoShotTime + 1.5f))
+		{
+			FPlatformMisc::RequestExit(false);
+		}
+		return;
+	}
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	AClayPlayer* P = Cast<AClayPlayer>(PC ? PC->GetPawn() : nullptr);
+	if (!P || ElapsedTime < AutoShotTime + 0.2f)
+	{
+		return;
+	}
+	UCharacterMovementComponent* Move = P->GetCharacterMovement();
+	const FVector Loc = P->GetActorLocation();
+	const bool bGround = Move->IsMovingOnGround();
+	L2StageTime += DeltaSeconds;
+
+	auto Next = [&](int32 Stage, const TCHAR* Note)
+	{
+		UE_LOG(LogClayGreybox, Display, TEXT("[L2] 阶段 %d → %d：%s（t=%.2f 角色=(%.0f, %.0f) 本体=%d）"), L2Stage, Stage, Note, ElapsedTime, Loc.X, Loc.Z, P->GetBody());
+		L2Stage = Stage;
+		L2StageTime = 0.f;
+	};
+	auto Place = [&](const FVector2D& Pos)
+	{
+		if (!P->CanSplit())
+		{
+			UE_LOG(LogClayGreybox, Warning, TEXT("[L2] 不能再分裂了，跳过 (%.0f, %.0f)"), Pos.X, Pos.Y);
+			return;
+		}
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(Clay2D::To3D(Pos), FRotator::ZeroRotator, Params))
+		{
+			Piece->Init(EClayShape::Block, 0.f, true, false);
+			RegisterPiece(Piece);
+			P->OnPiecePlaced(Piece);
+		}
+	};
+	// 回收：只回收在回收范围内的（和玩家操作一样）
+	auto RecallInRange = [&]()
+	{
+		int32 Count = 0;
+		for (const TWeakObjectPtr<AClayPiece>& Piece : Pieces)
+		{
+			if (Piece.IsValid() && P->OwnsPiece(Piece.Get()) && !Piece->IsRecalling()
+				&& FVector2D::Distance(Piece->GetPos2D(), Clay2D::To2D(Loc)) <= FClayTuning::Get().PlaceRange)
+			{
+				Piece->BeginRecall(P);
+				++Count;
+			}
+		}
+		RefreshStuckPieces();
+		return Count;
+	};
+	auto Teleport = [&](const FVector2D& Pos, const TCHAR* Why)
+	{
+		UE_LOG(LogClayGreybox, Warning, TEXT("[L2] 用传送补上：%s → (%.0f, %.0f)"), Why, Pos.X, Pos.Y);
+		P->SetActorLocation(Clay2D::To3D(Pos), false, nullptr, ETeleportType::TeleportPhysics);
+		Move->Velocity = FVector::ZeroVector;
+	};
+	if (FMath::FloorToInt(Prev * 4.f) != FMath::FloorToInt(ElapsedTime * 4.f))
+	{
+		UE_LOG(LogClayGreybox, Display, TEXT("[L2] t=%.2f 阶段 %d 角色=(%.0f, %.0f) v=(%.0f, %.0f) 地面=%d 本体=%d 镜头=%.0f"), ElapsedTime, L2Stage, Loc.X, Loc.Z, Move->Velocity.X, Move->Velocity.Z, bGround ? 1 : 0, P->GetBody(), ScrollX);
+	}
+
+	switch (L2Stage)
+	{
+	case 0:
+		// 在平台下方、天线右边贴 4 块粘土（站在平台上时够得着回收）→ 分裂 4 块
+		Place(FVector2D(600.0, 560.0));
+		Place(FVector2D(691.0, 560.0));
+		Place(FVector2D(600.0, 651.0));
+		Place(FVector2D(691.0, 651.0));
+		Next(1, TEXT("分裂 4 块，等音箱把角色震上平台"));
+		break;
+	case 1:
+		// 按住右：走到天线前被挡住，按节拍被震起，越过天线落到平台上
+		if (bGround && Loc.X > 480.f && Loc.Z > 870.f)
+		{
+			P->MoveInput(0.f);
+			Shot(TEXT("shot_l2_platform.png"));
+			Next(2, TEXT("到达右边平台"));
+		}
+		else if (L2StageTime > 8.f)
+		{
+			Teleport(FVector2D(560.0, 920.0), TEXT("没被震上平台"));
+			Next(2, TEXT("（传送）到达右边平台"));
+		}
+		else
+		{
+			P->MoveInput(1.f);
+		}
+		break;
+	case 2:
+		if (L2StageTime < DeltaSeconds * 1.5f)
+		{
+			UE_LOG(LogClayGreybox, Display, TEXT("[L2] 在平台上回收了 %d 块"), RecallInRange());
+		}
+		if (L2StageTime > 1.2f)
+		{
+			Next(3, TEXT("满重量，往右滑下专辑和海报"));
+		}
+		break;
+	case 3:
+		if (bSongOff)
+		{
+			P->MoveInput(0.f);
+			Shot(TEXT("shot_l2_cut.png"));
+			Next(4, TEXT("小刀切断电线"));
+		}
+		else if (L2StageTime > 6.f)
+		{
+			Next(4, TEXT("超时：电线没有切断"));
+		}
+		else
+		{
+			// 在平台和专辑上按住右，滑出专辑后松手，让角色顺着海报滑到跷跷板左边
+			//（按住不放也接得住，见技术档案；但滑出海报后还按着右会落到支点附近）
+			P->MoveInput(Loc.Z > 700.f ? 1.f : 0.f);
+		}
+		break;
+	case 4:
+		if (L2StageTime > 0.6f)
+		{
+			// 吐出 4 块（不能吐在跷跷板上）：一块放到播放器2 顶上的左边（之后要回收它），三块放在跷跷板左边的地上
+			Place(FVector2D(1240.0, 210.0 + 46.0));
+			Place(FVector2D(560.0, 46.0));
+			Place(FVector2D(560.0, 137.0));
+			Place(FVector2D(560.0, 228.0));
+			Next(5, TEXT("吐光粘土，跷跷板翻回"));
+		}
+		break;
+	case 5:
+		// 飞行中按住右（松手会在空中减速）
+		if (L2StageTime > 0.3f && bGround)
+		{
+			P->MoveInput(0.f);
+			Shot(TEXT("shot_l2_s2.png"));
+			Next(6, Loc.X > 1100.f && Loc.Z > 210.f ? TEXT("落到播放器2 上") : TEXT("没落到播放器2 上"));
+		}
+		else if (L2StageTime > 3.f)
+		{
+			Next(6, TEXT("超时：还没落地"));
+		}
+		else
+		{
+			P->MoveInput(1.f);
+		}
+		break;
+	case 6:
+		if (L2StageTime < DeltaSeconds * 1.5f)
+		{
+			if (Loc.X < 1100.f || Loc.Z < 210.f)
+			{
+				Teleport(FVector2D(1280.0, 280.0), TEXT("没落到播放器2 上"));
+			}
+			// 只收回最近的一块（放到开关上以后本体回到 1 块 = 分裂 4 块，能被震到最高）
+			AClayPiece* Nearest = nullptr;
+			for (const TWeakObjectPtr<AClayPiece>& Piece : Pieces)
+			{
+				if (Piece.IsValid() && P->OwnsPiece(Piece.Get()) && !Piece->IsRecalling()
+					&& (!Nearest || FVector2D::Distance(Piece->GetPos2D(), Clay2D::To2D(Loc)) < FVector2D::Distance(Nearest->GetPos2D(), Clay2D::To2D(Loc))))
+				{
+					Nearest = Piece.Get();
+				}
+			}
+			if (Nearest)
+			{
+				Nearest->BeginRecall(P);
+				RefreshStuckPieces();
+			}
+			UE_LOG(LogClayGreybox, Display, TEXT("[L2] 在播放器2 上回收了 %d 块"), Nearest ? 1 : 0);
+		}
+		if (L2StageTime > 1.f)
+		{
+			Place(FVector2D(1347.5, 225.0 + 46.0));
+			Next(7, TEXT("粘土放到开关上，等摇滚乐把角色震起"));
+		}
+		break;
+	case 7:
+		if (bGround && Loc.X > 1460.f && Loc.Z > 380.f)
+		{
+			P->MoveInput(0.f);
+			Shot(TEXT("shot_l2_rock.png"));
+			Next(8, TEXT("被摇滚乐震上上层地面"));
+		}
+		else if (L2StageTime > 6.f)
+		{
+			Teleport(FVector2D(1520.0, 440.0), TEXT("没被震上上层"));
+			Next(8, TEXT("（传送）上层地面"));
+		}
+		else
+		{
+			// 等被震到高处再往右
+			P->MoveInput(Loc.Z > 420.f ? 1.f : 0.f);
+		}
+		break;
+	case 8:
+		// 平台跳跃：一路往右，到平台边缘时起跳
+		if (bHasKey)
+		{
+			Shot(TEXT("shot_l2_key.png"));
+			Next(9, TEXT("拿到钥匙"));
+		}
+		else if (L2StageTime > 8.f && L2StageTime < 8.f + DeltaSeconds * 1.5f)
+		{
+			Teleport(FVector2D(2115.0, 670.0), TEXT("平台跳跃没跳上去"));
+		}
+		else
+		{
+			P->MoveInput(1.f);
+			// 起跳点：上层地面 → 平台1（顶 500），平台1 → 平台2（顶 620）
+			const bool bEdge1 = Loc.Z < 470.f && Loc.X > 1505.f && Loc.X < 1555.f;
+			const bool bEdge2 = Loc.Z > 470.f && Loc.Z < 590.f && Loc.X > 1855.f && Loc.X < 1915.f;
+			if (bGround && (bEdge1 || bEdge2))
+			{
+				P->JumpInput();
+			}
+		}
+		break;
+	case 9:
+		// 从平台2 走到喇叭口上方，落进去
+		if (!P->GetActorEnableCollision())
+		{
+			Next(10, TEXT("钻进大号"));
+		}
+		else if (L2StageTime > 4.f)
+		{
+			Teleport(FVector2D(2473.0, 470.0), TEXT("没落进喇叭口"));
+			L2StageTime = 2.f;
+		}
+		else
+		{
+			P->MoveInput(Loc.X < 2460.f ? 1.f : (Loc.X > 2486.f ? -1.f : 0.f));
+		}
+		break;
+	case 10:
+		if (P->GetActorEnableCollision() && bGround)
+		{
+			Shot(TEXT("shot_l2_room.png"));
+			Next(11, TEXT("从管道出来，走向门"));
+		}
+		else if (L2StageTime > 5.f)
+		{
+			Next(11, TEXT("超时：管道没出来"));
+		}
+		break;
+	case 11:
+		if (bComplete)
+		{
+			P->MoveInput(0.f);
+			Next(12, TEXT("通关"));
+		}
+		else if (L2StageTime > 6.f)
+		{
+			Next(12, TEXT("超时：没开门"));
+		}
+		else
+		{
+			P->MoveInput(-1.f);
+			// 走到门口按 E
+			for (const TWeakObjectPtr<AActor>& A : LevelActors)
+			{
+				if (const ALockedDoor* Door = Cast<ALockedDoor>(A.Get()); Door && Door->IsPlayerNear())
+				{
+					P->MoveInput(0.f);
+					Shot(TEXT("shot_l2_door.png"));
+					Interact();
+				}
+			}
+		}
+		break;
+	case 12:
+		if (L2StageTime > 1.f)
+		{
+			Shot(TEXT("shot_l2_end.png"));
+			Next(13, TEXT("结束"));
+		}
+		break;
+	case 13:
+		if (L2StageTime > 0.5f)
+		{
+			UE_LOG(LogClayGreybox, Display, TEXT("[L2] 结果：电线=%d 摇滚=%d 钥匙=%d 收集物=%d/%d 通关=%d"), bSongOff ? 1 : 0, bRockOn ? 1 : 0, bHasKey ? 1 : 0, StarsGot, StarsTotal, bComplete ? 1 : 0);
+			FPlatformMisc::RequestExit(false);
+			L2Stage = 14;
+		}
+		break;
+	default:
+		break;
+	}
+	if (ElapsedTime > 90.f && L2Stage < 13)
+	{
+		Next(13, TEXT("总超时"));
 	}
 }

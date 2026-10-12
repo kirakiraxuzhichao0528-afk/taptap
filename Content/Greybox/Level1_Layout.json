@@ -12,6 +12,8 @@
 	"frame": "Common.Frame",
 	"tuning": {
 		"exposureBias": 0.0,
+		"objectScale": 0.65,
+		"clayScale": 0.8,
 		"bodyMax": 5,
 		"placeRange": 380,
 		"clayGravity": 700,
@@ -23,27 +25,27 @@
 		"seesawImpactSpeed": 120
 	},
 	"objects": [
-		{ "type": "Spawn", "x": 403 },
+		{ "type": "Spawn", "x": 420 },
 
-		{ "type": "Platform", "label": "低矮平台", "x": 150, "z": 121, "w": 300, "h": 30 },
-		{ "type": "Star", "label": "奖励①", "x": 150, "z": 35 },
-		{ "type": "WaterBaby", "label": "奖励水宝宝A", "x": 170, "z": 198, "r": 62, "content": "star" },
+		{ "type": "Platform", "label": "低矮平台", "x": 215, "z": 113.15 },
+		{ "type": "Star", "label": "奖励①", "x": 150, "z": 32 },
+		{ "type": "WaterBaby", "label": "奖励水宝宝A", "x": 180, "z": 172.6, "content": "star" },
 
-		{ "type": "Pump", "label": "水泵A", "x": 552, "w": 110 },
-		{ "type": "Fish", "label": "带圆环的塑料鱼", "x": 547, "z": 450, "ring": true, "ringLabel": "圆环2" },
-		{ "type": "Jelly", "label": "水母", "x": 677, "z": 410 },
+		{ "type": "Pump", "id": "A", "label": "水泵A", "x": 520, "pad": true },
+		{ "type": "Fish", "label": "带圆环的塑料鱼", "x": 509.3, "z": 430, "ring": true, "ringLabel": "圆环2" },
+		{ "type": "Jelly", "label": "水母", "x": 636, "z": 380 },
 
-		{ "type": "Stick", "label": "木棍1", "x": 758, "top": 360 },
-		{ "type": "Stick", "label": "木棍2", "x": 864, "top": 410, "bottom": 110 },
-		{ "type": "Stick", "label": "木棍3", "x": 970, "top": 350 },
-		{ "type": "Pump", "label": "默认开启水泵", "x": 864, "w": 90, "bonusClay": true },
-		{ "type": "WaterBaby", "label": "含有圆环的水宝宝", "x": 864, "z": 505, "r": 58, "content": "ring", "ringLabel": "圆环1" },
+		{ "type": "Stick", "label": "木棍1（悬空）", "x": 712, "z": 82.7 },
+		{ "type": "Pump", "id": "D", "label": "默认开启水泵", "x": 790, "pad": true, "bonusClay": true },
+		{ "type": "Stick", "label": "木棍2（悬空，在水流里）", "x": 790, "z": 140 },
+		{ "type": "WaterBaby", "label": "含有圆环的水宝宝", "x": 790, "z": 480, "content": "ring", "ringLabel": "圆环1" },
 
-		{ "type": "WaterBaby", "label": "奖励水宝宝B", "x": 1037, "z": 62, "r": 62, "content": "star" },
-		{ "type": "Pump", "label": "水泵按钮", "x": 1162, "w": 100 },
-		{ "type": "Seesaw", "label": "跷跷板", "x": 1334, "pivotZ": 100, "half": 125, "maxAngle": 14, "ring": true, "ringLabel": "圆环3", "launch": [-627, 590] },
-		{ "type": "Pump", "label": "水泵B", "x": 1440, "w": 100 },
+		{ "type": "WaterBaby", "label": "奖励水宝宝B", "x": 972, "z": 52.3, "content": "star" },
+		{ "type": "Stick", "label": "木棍3（悬空）", "x": 1068, "z": 82.7 },
+		{ "type": "Pump", "id": "C", "label": "水泵按钮", "x": 1140, "pad": true },
+		{ "type": "Seesaw", "label": "跷跷板", "x": 1350, "pivotZ": 160, "half": 110, "maxAngle": 14, "ring": true, "ringLabel": "圆环3", "launch": [-440, 550] },
+		{ "type": "Pump", "id": "B", "label": "水泵B", "x": 1400, "pad": true },
 
-		{ "type": "Exit", "label": "完成后升起的出口", "x": 864, "z": 600, "rise": 120 }
+		{ "type": "Exit", "label": "完成后升起的出口", "x": 1050, "z": 620, "rise": 120 }
 	]
 }

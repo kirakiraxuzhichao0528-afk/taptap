@@ -181,8 +181,21 @@ void AClayPlayer::ApplyBodySize(bool bInitial)
 	AppliedBody = Body;
 }
 
+void AClayPlayer::LaunchByProp(const FVector2D& Velocity)
+{
+	LaunchCharacter(Clay2D::To3D(Velocity), true, true);
+	PropLaunchSpeed = FMath::Abs((float)Velocity.X);
+	GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, PropLaunchSpeed);
+	GetCharacterMovement()->BrakingDecelerationFalling = 0.f;
+}
+
 void AClayPlayer::MoveInput(float Axis)
 {
+	// 很滑的斜面上走不上去：往上坡方向的输入不算（决策 R5）
+	if (SlideDownhillX != 0.f && Axis * SlideDownhillX < 0.f)
+	{
+		Axis = 0.f;
+	}
 	if (!FMath::IsNearlyZero(Axis))
 	{
 		AddMovementInput(FVector(1.f, 0.f, 0.f), Axis);
@@ -195,8 +208,9 @@ void AClayPlayer::JumpInput()
 	const FClayTuning& T = FClayTuning::Get();
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	const int32 S = Splits();
-	if (S <= 1)
+	if (S <= 1 || !T.bUnderwater)
 	{
+		// 在地面起跳；分裂越多越轻、跳得越高。不在水里时所有状态都这样跳（决策 R3）
 		if (Move->IsMovingOnGround())
 		{
 			LaunchCharacter(FVector(0.f, 0.f, T.JumpBase + T.JumpPerSplit * S), false, true);
@@ -243,9 +257,9 @@ void AClayPlayer::UpdateVertical(float DeltaSeconds)
 		return;
 	}
 
-	if (S <= 1)
+	if (S <= 1 || !T.bUnderwater)
 	{
-		// 满身粘土：只能在底部走、跳
+		// 满身粘土：只能在底部走、跳；不在水里时所有状态都是正常重力
 		Move->GravityScale = T.HeavyGravityScale;
 	}
 	else if (S == 2)
@@ -279,9 +293,36 @@ void AClayPlayer::UpdateVertical(float DeltaSeconds)
 	}
 }
 
+void AClayPlayer::LimitSlideSpeed(float DeltaSeconds)
+{
+	// 贴着很滑的斜面（向下扫一小段）：按住方向键时滑得比斜面本身快，滑出去的落点会变；限制水平速度
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ClaySlide), false, this);
+	const FVector Loc = GetActorLocation();
+	if (GetWorld()->SweepSingleByChannel(Hit, Loc, Loc - FVector(0.0, 0.0, 8.0), FQuat::Identity, ECC_Pawn, GetCapsuleComponent()->GetCollisionShape(), Params)
+		&& Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(ClayTags::Slippery))
+	{
+		SlideTimer = 0.4f;
+		// 斜面的法线指向上坡的反方向：法线朝左 = 往左是下坡
+		SlideDownhillX = FMath::Abs(Hit.ImpactNormal.X) > 0.05 ? FMath::Sign((float)Hit.ImpactNormal.X) : 0.f;
+	}
+	else
+	{
+		SlideDownhillX = 0.f;
+	}
+	if (SlideTimer > 0.f)
+	{
+		SlideTimer -= DeltaSeconds;
+		FVector& V = GetCharacterMovement()->Velocity;
+		const float Max = FClayTuning::Get().SlideMaxSpeed;
+		V.X = FMath::Clamp(V.X, -Max, Max);
+	}
+}
+
 void AClayPlayer::Tick(float DeltaSeconds)
 {
 	UpdateVertical(DeltaSeconds);
+	LimitSlideSpeed(DeltaSeconds);
 	Super::Tick(DeltaSeconds);
 
 	Time += DeltaSeconds;
@@ -289,6 +330,20 @@ void AClayPlayer::Tick(float DeltaSeconds)
 	TransformTimer = FMath::Max(0.f, TransformTimer - DeltaSeconds);
 	SquashTime = FMath::Max(0.f, SquashTime - DeltaSeconds);
 	ApplyBodySize(false);
+	if (PropLaunchSpeed > 0.f)
+	{
+		UCharacterMovementComponent* Move = GetCharacterMovement();
+		if (Move->IsMovingOnGround())
+		{
+			PropLaunchSpeed = 0.f;
+			Move->BrakingDecelerationFalling = 1400.f;
+		}
+		else
+		{
+			Move->MaxWalkSpeed = FMath::Max(Move->MaxWalkSpeed, PropLaunchSpeed);
+			Move->BrakingDecelerationFalling = 0.f;
+		}
+	}
 	PushRings();
 	UpdateVisualHover(DeltaSeconds);
 
@@ -307,7 +362,7 @@ void AClayPlayer::UpdateVisualHover(float DeltaSeconds)
 	// 分裂 2 块时画面微微上浮并轻轻起伏，提示玩家可以往上漂；头顶空间不够时自动降低，不穿进平台
 	const FClayTuning& T = FClayTuning::Get();
 	float Target = 0.f;
-	if (Splits() == 2 && GetCharacterMovement()->IsMovingOnGround())
+	if (T.bUnderwater && Splits() == 2 && GetCharacterMovement()->IsMovingOnGround())
 	{
 		const float HalfH = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 		float Room = T.SwimHover;
@@ -329,7 +384,7 @@ void AClayPlayer::TickGreyboxVisual()
 	const FClayTuning& T = FClayTuning::Get();
 	const int32 Body = GetBody();
 	const float Squash = SquashTime > 0.f ? FMath::Sin(SquashTime / 0.25f * PI) * 0.12f : 0.f;
-	const float Float = Splits() >= 2 ? 0.03f * FMath::Sin(Time * 3.f) : 0.f;
+	const float Float = (T.bUnderwater && Splits() >= 2) ? 0.03f * FMath::Sin(Time * 3.f) : 0.f;
 	const float H = T.BodyHeight(Body) * (1.f - Squash + Float);
 	const float W = T.BodyRadius(Body) * 2.f / 0.80f * (1.f + Squash - Float);
 	Sprite->SetSize(FVector2D(W, H));
@@ -388,7 +443,7 @@ void AClayPlayer::TickAnimation(float DeltaSeconds)
 	const FClayAnimSet& Anim = FClayAnimSet::Get();
 	const UCharacterMovementComponent* Move = GetCharacterMovement();
 	const bool bOnGround = Move->IsMovingOnGround();
-	const bool bFloating = Splits() >= 2;   // 水中漂浮：不动 idle、移动 move（决策 P17）
+	const bool bFloating = FClayTuning::Get().bUnderwater && Splits() >= 2; // 水中漂浮：不动 idle、移动 move（决策 P17）
 	const float Vx = Move->Velocity.X;
 	const float Vz = Move->Velocity.Z;
 	const int32 State = FMath::Clamp(GetBody(), 1, 5);
@@ -559,6 +614,10 @@ FString AClayPlayer::GetZoneText() const
 	if (bInFlow)
 	{
 		return TEXT("被水流托起");
+	}
+	if (!FClayTuning::Get().bUnderwater)
+	{
+		return FString();
 	}
 	if (S <= 1)
 	{

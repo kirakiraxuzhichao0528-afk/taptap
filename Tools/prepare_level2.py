@@ -1,0 +1,185 @@
+"""准备关卡2「录音机」的物件图：去杂点、拆分跷跷板、从图形上量出碰撞需要的尺寸。
+
+用法（在项目根目录）：
+    python Tools/prepare_level2.py
+
+输出：
+    art/关卡2切图/*.png              处理后的物件图
+    Content/Art/LevelArt_L2.json    量出来的尺寸（生成文件，请勿手改）。单位：像素 = 关卡单位；
+                                    「相对」位置以图片底边中心为原点、Y 向上（另有说明的除外）
+    Content/Art/ArtManifest.json    更新其中 key 以 "L2." 开头的条目
+
+之后运行 Tools/import_art.py 导入。依赖：pip install pillow numpy scipy
+素材来源：物件用 art/第二关png导出（10-07，专辑 / 海报是正着画的，完好的电线只有这一版）；
+         收集物、背景用 art/UI导出/第二关_2（10-12）。
+"""
+import json
+import math
+import os
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "art", "第二关png导出")
+UI2 = os.path.join(ROOT, "art", "UI导出", "第二关_2")
+OUT = os.path.join(ROOT, "art", "关卡2切图")
+METRICS_OUT = os.path.join(ROOT, "Content", "Art", "LevelArt_L2.json")
+MANIFEST = os.path.join(ROOT, "Content", "Art", "ArtManifest.json")
+
+ALPHA_MIN = 16
+MIN_AREA = 40
+entries, metrics = [], {}
+
+
+def load(path):
+    return Image.open(path).convert("RGBA")
+
+
+def clean(img, keep=None):
+    a = np.array(img)[:, :, 3] > ALPHA_MIN
+    labels, n = ndimage.label(a)
+    sizes = ndimage.sum(a, labels, range(1, n + 1)) if n else []
+    ids = [i + 1 for i in np.argsort(-np.asarray(sizes)) if sizes[i] >= MIN_AREA]
+    if keep:
+        ids = ids[:keep]
+    good = np.isin(labels, ids)
+    ys, xs = np.nonzero(good)
+    arr = np.array(img)
+    arr[~good] = (0, 0, 0, 0)
+    return Image.fromarray(arr[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
+
+
+def save(img, name):
+    os.makedirs(OUT, exist_ok=True)
+    img.save(os.path.join(OUT, name + ".png"))
+    entries.append({"key": "L2." + name, "source": f"art/关卡2切图/{name}.png", "asset": f"/Game/Art/Level2/T_L2_{name}"})
+    metrics[f"{name}.W"], metrics[f"{name}.H"] = img.size
+    return np.array(img)[:, :, 3] > ALPHA_MIN
+
+
+def body_top(mask, ratio, run=20):
+    """机身顶面离图片底边的高度：从这一行往下连续 run 行，宽度都超过最宽处 ratio 倍（提手、天线只有几行宽）。"""
+    wide = mask.sum(axis=1) >= mask.sum(axis=1).max() * ratio
+    for row in range(len(wide) - run):
+        if wide[row:row + run].all():
+            return mask.shape[0] - row
+    return mask.shape[0]
+
+
+def main():
+    # ---- 直接使用的物件 ----
+    for src, name in (("平台.png", "Platform"), ("门.png", "Door"), ("钥匙.png", "Key"),
+                      ("电源线1.png", "Cord"), ("电源线2.png", "CordCut"), ("专辑1.png", "Album"), ("海报.png", "Poster")):
+        save(clean(load(os.path.join(SRC, src))), name)
+    for src, name in (("门票.png", "Ticket"), ("拨片.png", "Pick"), ("乐队徽章.png", "Guitar")):  # 图层「乐队徽章」画的是小吉他（B1）
+        save(clean(load(os.path.join(UI2, "收集物", src))), name)
+
+    # ---- 播放器1：机身顶面、斜的天线（底端 / 顶端，相对图片底边中心） ----
+    m = save(clean(load(os.path.join(SRC, "播放器1.png"))), "Speaker1")
+    h, w = m.shape
+    top = body_top(m, 0.6)
+    metrics["Speaker1.BodyTop"] = top
+    above = m[: h - top - 30]                       # 提手以上只剩天线
+    labels, n = ndimage.label(above)
+    sizes = ndimage.sum(above, labels, range(1, n + 1))
+    ys, xs = np.nonzero(labels == int(np.argmax(sizes)) + 1)
+    tip_i, bot_i = int(np.argmin(ys)), int(np.argmax(ys))
+    metrics["Speaker1.AntennaTopX"] = round(float(xs[tip_i]) - w / 2.0, 1)
+    metrics["Speaker1.AntennaTopZ"] = h - int(ys[tip_i])
+    # 天线底端：顺着天线的方向一直延伸到机身顶面
+    x_b, y_b = float(xs[bot_i]), float(ys[bot_i])
+    x_t, y_t = float(xs[tip_i]), float(ys[tip_i])
+    t = ((h - top) - y_t) / max(y_b - y_t, 1.0)
+    metrics["Speaker1.AntennaBottomX"] = round(x_t + (x_b - x_t) * t - w / 2.0, 1)
+    metrics["Speaker1.AntennaBottomZ"] = top
+
+    # ---- 播放器2：机身顶面、黄色按钮（开关） ----
+    m = save(clean(load(os.path.join(SRC, "播放器2.png"))), "Speaker2")
+    h, w = m.shape
+    metrics["Speaker2.BodyTop"] = body_top(m, 0.85)
+    arr = np.array(load(os.path.join(OUT, "Speaker2.png"))).astype(int)
+    yellow = (arr[:, :, 0] > 200) & (arr[:, :, 1] > 180) & (arr[:, :, 2] < 140) & (arr[:, :, 3] > 200)
+    ys, xs = np.nonzero(yellow)
+    metrics["Speaker2.SwitchX"] = round((xs.min() + xs.max() + 1) / 2.0 - w / 2.0, 1)
+    metrics["Speaker2.SwitchW"] = int(xs.max() - xs.min() + 1)
+    metrics["Speaker2.SwitchTop"] = h - int(ys.min())
+
+    # ---- 跷跷板：图里有两块不相连的部分——「板 + 小刀」和三角支点。板是斜的，量出倾斜角，显示时由程序转正 ----
+    img = load(os.path.join(SRC, "跷跷板.png"))
+    a = np.array(img)[:, :, 3] > ALPHA_MIN
+    labels, n = ndimage.label(a)
+    sizes = ndimage.sum(a, labels, range(1, n + 1))
+    order = [int(i) + 1 for i in np.argsort(-sizes)[:2]]
+    spans = [np.ptp(np.nonzero(labels == i)[1]) for i in order]
+    plank_id, pivot_id = (order[0], order[1]) if spans[0] >= spans[1] else (order[1], order[0])
+    full = np.array(img)
+
+    def part(label_id):
+        ys, xs = np.nonzero(labels == label_id)
+        arr = full.copy()
+        arr[labels != label_id] = (0, 0, 0, 0)
+        return Image.fromarray(arr[ys.min():ys.max() + 1, xs.min():xs.max() + 1]), int(xs.min()), int(ys.min()), xs, ys
+
+    plank_img, px0, py0, pxs, pys = part(plank_id)
+    pivot_img, vx0, vy0, vxs, vys = part(pivot_id)
+    save(plank_img, "SeesawPlank")
+    save(pivot_img, "SeesawPivot")
+    # 板的方向：像素的主轴（Y 向上，逆时针为正）
+    pts = np.stack([pxs.astype(float), -pys.astype(float)], axis=1)
+    c = pts.mean(axis=0)
+    _, _, vt = np.linalg.svd(pts - c, full_matrices=False)
+    d = vt[0] if vt[0][0] > 0 else -vt[0]
+    angle = math.degrees(math.atan2(d[1], d[0]))
+    # 转动中心 = 支点的尖（支点最上面的像素）
+    apex_i = int(np.argmin(vys))
+    apex = np.array([float(vxs[apex_i]), -float(vys[apex_i])])
+    s = (pts - apex) @ d
+    # 板图片中心相对转动中心的位置（Y 向上）、板沿方向的两端
+    plank_center = np.array([px0 + plank_img.size[0] / 2.0, -(py0 + plank_img.size[1] / 2.0)])
+    metrics["Seesaw.Angle"] = round(angle, 2)
+    metrics["Seesaw.PlankCenterX"] = round(float(plank_center[0] - apex[0]), 1)
+    metrics["Seesaw.PlankCenterY"] = round(float(plank_center[1] - apex[1]), 1)
+    metrics["Seesaw.Left"] = round(float(s.min()), 1)      # 左端（小刀尖）离转动中心的距离（负数）
+    metrics["Seesaw.Right"] = round(float(s.max()), 1)
+    # 板的厚度：垂直方向的分布（取 90% 的像素）
+    perp = (pts - apex) @ np.array([-d[1], d[0]])
+    metrics["Seesaw.Thick"] = round(float(np.percentile(perp, 95) - np.percentile(perp, 5)), 1)
+    metrics["Seesaw.PivotHeight"] = int(vys.max() - vys.min() + 1)
+    metrics["Seesaw.PivotApexX"] = round(float(vxs[apex_i] - vx0) - pivot_img.size[0] / 2.0, 1)
+
+    # ---- 大号：喇叭口（最上面的 100 行里最宽那一行）的左右范围，相对图片底边中心 ----
+    m = save(clean(load(os.path.join(SRC, "大号.png"))), "Tuba")
+    h, w = m.shape
+    widths = m[:100].sum(axis=1)
+    row = int(np.argmax(widths))
+    xs = np.nonzero(m[row])[0]
+    metrics["Tuba.BellLeft"] = round(float(xs.min()) - w / 2.0, 1)
+    metrics["Tuba.BellRight"] = round(float(xs.max() + 1) - w / 2.0, 1)
+    metrics["Tuba.BellZ"] = h - row                        # 喇叭口（能站的面）离底边的高度
+
+    # ---- 背景：底色 + 上下两块音符图案（按第二关_2 稿的位置拼成 1920x1080） ----
+    layout = json.load(open(os.path.join(UI2, "layout.json"), encoding="utf-8"))
+    bg = Image.new("RGBA", (1920, 1080), (0, 0, 0, 0))
+    for layer in ("背景图/图层 47", "背景图/图案填充 1_2", "背景图/图案填充 1"):
+        l, t = layout[layer]["bbox"][:2]
+        bg.alpha_composite(load(os.path.join(UI2, layer + ".png")), (max(l, 0), max(t, 0)))
+    save(bg, "Background")
+
+    with open(METRICS_OUT, "w", encoding="utf-8") as f:
+        json.dump({"_comment": "由 Tools/prepare_level2.py 从关卡2 美术图量出，请勿手改。单位：像素 = 关卡单位；相对位置以图片底边中心为原点、Y 向上（跷跷板以支点的尖为原点）。", "metrics": metrics}, f, ensure_ascii=False, indent=1)
+    with open(MANIFEST, encoding="utf-8") as f:
+        manifest = json.load(f)
+    keys = {e["key"] for e in entries}
+    manifest["textures"] = [e for e in manifest.get("textures", []) if e["key"] not in keys] + entries
+    with open(MANIFEST, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent="\t")
+
+    print(f"物件图 {len(entries)} 张 → art/关卡2切图；尺寸 → Content/Art/LevelArt_L2.json")
+    for k, v in metrics.items():
+        print(f"  {k} = {v}")
+
+
+if __name__ == "__main__":
+    main()

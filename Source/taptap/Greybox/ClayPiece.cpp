@@ -56,7 +56,9 @@ void AClayPiece::Init(EClayShape InShape, float InAngle, bool bInStuck, bool bIn
 	SetActorRotation(Clay2D::AngleToRot(InAngle));
 	BuildConvex(Body, Shape, 0.f);
 
-	Sprite->SetArt(GreyArt::Clay(this, Shape));
+	float ArtRotation = 0.f;
+	Sprite->SetArt(GreyArt::ClayArt(this, Shape, ArtRotation));
+	Sprite->SetRelativeRotation(Clay2D::AngleToRot(ArtRotation));
 	Sprite->SetLayer(ClayLayer::Clay);
 	Glow->SetArt(GreyArt::ClayGlow(this, Shape));
 	Glow->SetLayer(ClayLayer::Clay - 1);
@@ -206,7 +208,7 @@ void AClayPiece::Tick(float DeltaSeconds)
 		// 掉出关卡保护
 		if (Loc.Z < -200.f)
 		{
-			SetActorLocation(FVector(FMath::Clamp(Loc.X, 50.f, T.LevelWidth - 50.f), 0.0, T.FloorZ + 80.f), false, nullptr, ETeleportType::TeleportPhysics);
+			SetActorLocation(FVector(FMath::Clamp(Loc.X, 50.f, T.LevelLength - 50.f), 0.0, T.FloorZ + 80.f), false, nullptr, ETeleportType::TeleportPhysics);
 			Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
 		}
 	}

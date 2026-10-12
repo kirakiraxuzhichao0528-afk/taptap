@@ -12,6 +12,171 @@
 			"asset": "/Game/Art/Level1/T_L1_Background"
 		},
 		{
+			"key": "Anim.S1.Split",
+			"source": "art/逐帧动画/图集/S1_Split.png",
+			"asset": "/Game/Art/Anim/T_Anim_S1_Split"
+		},
+		{
+			"key": "Anim.S1.Idle",
+			"source": "art/逐帧动画/图集/S1_Idle.png",
+			"asset": "/Game/Art/Anim/T_Anim_S1_Idle"
+		},
+		{
+			"key": "Anim.S1.Jump",
+			"source": "art/逐帧动画/图集/S1_Jump.png",
+			"asset": "/Game/Art/Anim/T_Anim_S1_Jump"
+		},
+		{
+			"key": "Anim.S1.Move",
+			"source": "art/逐帧动画/图集/S1_Move.png",
+			"asset": "/Game/Art/Anim/T_Anim_S1_Move"
+		},
+		{
+			"key": "Anim.S2.Split",
+			"source": "art/逐帧动画/图集/S2_Split.png",
+			"asset": "/Game/Art/Anim/T_Anim_S2_Split"
+		},
+		{
+			"key": "Anim.S2.Idle",
+			"source": "art/逐帧动画/图集/S2_Idle.png",
+			"asset": "/Game/Art/Anim/T_Anim_S2_Idle"
+		},
+		{
+			"key": "Anim.S2.Jump",
+			"source": "art/逐帧动画/图集/S2_Jump.png",
+			"asset": "/Game/Art/Anim/T_Anim_S2_Jump"
+		},
+		{
+			"key": "Anim.S2.Move",
+			"source": "art/逐帧动画/图集/S2_Move.png",
+			"asset": "/Game/Art/Anim/T_Anim_S2_Move"
+		},
+		{
+			"key": "Anim.S3.Split",
+			"source": "art/逐帧动画/图集/S3_Split.png",
+			"asset": "/Game/Art/Anim/T_Anim_S3_Split"
+		},
+		{
+			"key": "Anim.S3.Idle",
+			"source": "art/逐帧动画/图集/S3_Idle.png",
+			"asset": "/Game/Art/Anim/T_Anim_S3_Idle"
+		},
+		{
+			"key": "Anim.S3.Jump",
+			"source": "art/逐帧动画/图集/S3_Jump.png",
+			"asset": "/Game/Art/Anim/T_Anim_S3_Jump"
+		},
+		{
+			"key": "Anim.S3.Move",
+			"source": "art/逐帧动画/图集/S3_Move.png",
+			"asset": "/Game/Art/Anim/T_Anim_S3_Move"
+		},
+		{
+			"key": "Anim.S4.Split",
+			"source": "art/逐帧动画/图集/S4_Split.png",
+			"asset": "/Game/Art/Anim/T_Anim_S4_Split"
+		},
+		{
+			"key": "Anim.S4.Idle",
+			"source": "art/逐帧动画/图集/S4_Idle.png",
+			"asset": "/Game/Art/Anim/T_Anim_S4_Idle"
+		},
+		{
+			"key": "Anim.S4.Jump",
+			"source": "art/逐帧动画/图集/S4_Jump.png",
+			"asset": "/Game/Art/Anim/T_Anim_S4_Jump"
+		},
+		{
+			"key": "Anim.S4.Move",
+			"source": "art/逐帧动画/图集/S4_Move.png",
+			"asset": "/Game/Art/Anim/T_Anim_S4_Move"
+		},
+		{
+			"key": "Anim.S5.Idle",
+			"source": "art/逐帧动画/图集/S5_Idle.png",
+			"asset": "/Game/Art/Anim/T_Anim_S5_Idle"
+		},
+		{
+			"key": "Anim.S5.Jump",
+			"source": "art/逐帧动画/图集/S5_Jump.png",
+			"asset": "/Game/Art/Anim/T_Anim_S5_Jump"
+		},
+		{
+			"key": "Anim.S5.Move",
+			"source": "art/逐帧动画/图集/S5_Move.png",
+			"asset": "/Game/Art/Anim/T_Anim_S5_Move"
+		},
+		{
+			"key": "L1.Platform",
+			"source": "art/关卡1切图/Platform.png",
+			"asset": "/Game/Art/Level1/T_L1_Platform"
+		},
+		{
+			"key": "L1.Door",
+			"source": "art/关卡1切图/Door.png",
+			"asset": "/Game/Art/Level1/T_L1_Door"
+		},
+		{
+			"key": "L1.Nozzle",
+			"source": "art/关卡1切图/Nozzle.png",
+			"asset": "/Game/Art/Level1/T_L1_Nozzle"
+		},
+		{
+			"key": "L1.Button",
+			"source": "art/关卡1切图/Button.png",
+			"asset": "/Game/Art/Level1/T_L1_Button"
+		},
+		{
+			"key": "L1.Bubbles",
+			"source": "art/关卡1切图/Bubbles.png",
+			"asset": "/Game/Art/Level1/T_L1_Bubbles"
+		},
+		{
+			"key": "L1.Star",
+			"source": "art/关卡1切图/Star.png",
+			"asset": "/Game/Art/Level1/T_L1_Star"
+		},
+		{
+			"key": "L1.WaterBaby",
+			"source": "art/关卡1切图/WaterBaby.png",
+			"asset": "/Game/Art/Level1/T_L1_WaterBaby"
+		},
+		{
+			"key": "L1.Ring",
+			"source": "art/关卡1切图/Ring.png",
+			"asset": "/Game/Art/Level1/T_L1_Ring"
+		},
+		{
+			"key": "L1.Stake",
+			"source": "art/关卡1切图/Stake.png",
+			"asset": "/Game/Art/Level1/T_L1_Stake"
+		},
+		{
+			"key": "L1.Fish",
+			"source": "art/关卡1切图/Fish.png",
+			"asset": "/Game/Art/Level1/T_L1_Fish"
+		},
+		{
+			"key": "L1.Jelly",
+			"source": "art/关卡1切图/Jelly.png",
+			"asset": "/Game/Art/Level1/T_L1_Jelly"
+		},
+		{
+			"key": "L1.ClayBlock",
+			"source": "art/关卡1切图/ClayBlock.png",
+			"asset": "/Game/Art/Level1/T_L1_ClayBlock"
+		},
+		{
+			"key": "L1.ClayTriangle",
+			"source": "art/关卡1切图/ClayTriangle.png",
+			"asset": "/Game/Art/Level1/T_L1_ClayTriangle"
+		},
+		{
+			"key": "L1.ClayBar",
+			"source": "art/关卡1切图/ClayBar.png",
+			"asset": "/Game/Art/Level1/T_L1_ClayBar"
+		},
+		{
 			"key": "UI.TopBar",
 			"source": "art/UI切图/TopBar.png",
 			"asset": "/Game/Art/UI/T_UI_TopBar"
@@ -157,99 +322,139 @@
 			"asset": "/Game/Art/UI/T_UI_NoteBookTitle"
 		},
 		{
-			"key": "Anim.S1.Split",
-			"source": "art/逐帧动画/图集/S1_Split.png",
-			"asset": "/Game/Art/Anim/T_Anim_S1_Split"
+			"key": "UI.EnterKey",
+			"source": "art/UI切图/EnterKey.png",
+			"asset": "/Game/Art/UI/T_UI_EnterKey"
 		},
 		{
-			"key": "Anim.S1.Idle",
-			"source": "art/逐帧动画/图集/S1_Idle.png",
-			"asset": "/Game/Art/Anim/T_Anim_S1_Idle"
+			"key": "UI.Pause.Menu",
+			"source": "art/UI切图/PauseMenu.png",
+			"asset": "/Game/Art/UI/T_UI_PauseMenu"
 		},
 		{
-			"key": "Anim.S1.Jump",
-			"source": "art/逐帧动画/图集/S1_Jump.png",
-			"asset": "/Game/Art/Anim/T_Anim_S1_Jump"
+			"key": "UI.Pause.ConfirmRestart",
+			"source": "art/UI切图/ConfirmRestart.png",
+			"asset": "/Game/Art/UI/T_UI_ConfirmRestart"
 		},
 		{
-			"key": "Anim.S1.Move",
-			"source": "art/逐帧动画/图集/S1_Move.png",
-			"asset": "/Game/Art/Anim/T_Anim_S1_Move"
+			"key": "UI.Pause.ConfirmQuit",
+			"source": "art/UI切图/ConfirmQuit.png",
+			"asset": "/Game/Art/UI/T_UI_ConfirmQuit"
 		},
 		{
-			"key": "Anim.S2.Split",
-			"source": "art/逐帧动画/图集/S2_Split.png",
-			"asset": "/Game/Art/Anim/T_Anim_S2_Split"
+			"key": "UI.Settings.Base",
+			"source": "art/UI切图/SettingsBase.png",
+			"asset": "/Game/Art/UI/T_UI_SettingsBase"
 		},
 		{
-			"key": "Anim.S2.Idle",
-			"source": "art/逐帧动画/图集/S2_Idle.png",
-			"asset": "/Game/Art/Anim/T_Anim_S2_Idle"
+			"key": "UI.Settings.Track",
+			"source": "art/UI切图/SliderTrack.png",
+			"asset": "/Game/Art/UI/T_UI_SliderTrack"
 		},
 		{
-			"key": "Anim.S2.Jump",
-			"source": "art/逐帧动画/图集/S2_Jump.png",
-			"asset": "/Game/Art/Anim/T_Anim_S2_Jump"
+			"key": "UI.Settings.Knob",
+			"source": "art/UI切图/SliderKnob.png",
+			"asset": "/Game/Art/UI/T_UI_SliderKnob"
 		},
 		{
-			"key": "Anim.S2.Move",
-			"source": "art/逐帧动画/图集/S2_Move.png",
-			"asset": "/Game/Art/Anim/T_Anim_S2_Move"
+			"key": "UI.Settings.RadioOff",
+			"source": "art/UI切图/RadioOff.png",
+			"asset": "/Game/Art/UI/T_UI_RadioOff"
 		},
 		{
-			"key": "Anim.S3.Split",
-			"source": "art/逐帧动画/图集/S3_Split.png",
-			"asset": "/Game/Art/Anim/T_Anim_S3_Split"
+			"key": "UI.Settings.RadioOn",
+			"source": "art/UI切图/RadioOn.png",
+			"asset": "/Game/Art/UI/T_UI_RadioOn"
 		},
 		{
-			"key": "Anim.S3.Idle",
-			"source": "art/逐帧动画/图集/S3_Idle.png",
-			"asset": "/Game/Art/Anim/T_Anim_S3_Idle"
+			"key": "UI.Complete.L1",
+			"source": "art/UI切图/CompleteL1.png",
+			"asset": "/Game/Art/UI/T_UI_CompleteL1"
 		},
 		{
-			"key": "Anim.S3.Jump",
-			"source": "art/逐帧动画/图集/S3_Jump.png",
-			"asset": "/Game/Art/Anim/T_Anim_S3_Jump"
+			"key": "UI.Complete.L2",
+			"source": "art/UI切图/CompleteL2.png",
+			"asset": "/Game/Art/UI/T_UI_CompleteL2"
 		},
 		{
-			"key": "Anim.S3.Move",
-			"source": "art/逐帧动画/图集/S3_Move.png",
-			"asset": "/Game/Art/Anim/T_Anim_S3_Move"
+			"key": "L2.Platform",
+			"source": "art/关卡2切图/Platform.png",
+			"asset": "/Game/Art/Level2/T_L2_Platform"
 		},
 		{
-			"key": "Anim.S4.Split",
-			"source": "art/逐帧动画/图集/S4_Split.png",
-			"asset": "/Game/Art/Anim/T_Anim_S4_Split"
+			"key": "L2.Door",
+			"source": "art/关卡2切图/Door.png",
+			"asset": "/Game/Art/Level2/T_L2_Door"
 		},
 		{
-			"key": "Anim.S4.Idle",
-			"source": "art/逐帧动画/图集/S4_Idle.png",
-			"asset": "/Game/Art/Anim/T_Anim_S4_Idle"
+			"key": "L2.Key",
+			"source": "art/关卡2切图/Key.png",
+			"asset": "/Game/Art/Level2/T_L2_Key"
 		},
 		{
-			"key": "Anim.S4.Jump",
-			"source": "art/逐帧动画/图集/S4_Jump.png",
-			"asset": "/Game/Art/Anim/T_Anim_S4_Jump"
+			"key": "L2.Cord",
+			"source": "art/关卡2切图/Cord.png",
+			"asset": "/Game/Art/Level2/T_L2_Cord"
 		},
 		{
-			"key": "Anim.S4.Move",
-			"source": "art/逐帧动画/图集/S4_Move.png",
-			"asset": "/Game/Art/Anim/T_Anim_S4_Move"
+			"key": "L2.CordCut",
+			"source": "art/关卡2切图/CordCut.png",
+			"asset": "/Game/Art/Level2/T_L2_CordCut"
 		},
 		{
-			"key": "Anim.S5.Idle",
-			"source": "art/逐帧动画/图集/S5_Idle.png",
-			"asset": "/Game/Art/Anim/T_Anim_S5_Idle"
+			"key": "L2.Album",
+			"source": "art/关卡2切图/Album.png",
+			"asset": "/Game/Art/Level2/T_L2_Album"
 		},
 		{
-			"key": "Anim.S5.Jump",
-			"source": "art/逐帧动画/图集/S5_Jump.png",
-			"asset": "/Game/Art/Anim/T_Anim_S5_Jump"
+			"key": "L2.Poster",
+			"source": "art/关卡2切图/Poster.png",
+			"asset": "/Game/Art/Level2/T_L2_Poster"
 		},
 		{
-			"key": "Anim.S5.Move",
-			"source": "art/逐帧动画/图集/S5_Move.png",
-			"asset": "/Game/Art/Anim/T_Anim_S5_Move"
+			"key": "L2.Ticket",
+			"source": "art/关卡2切图/Ticket.png",
+			"asset": "/Game/Art/Level2/T_L2_Ticket"
+		},
+		{
+			"key": "L2.Pick",
+			"source": "art/关卡2切图/Pick.png",
+			"asset": "/Game/Art/Level2/T_L2_Pick"
+		},
+		{
+			"key": "L2.Guitar",
+			"source": "art/关卡2切图/Guitar.png",
+			"asset": "/Game/Art/Level2/T_L2_Guitar"
+		},
+		{
+			"key": "L2.Speaker1",
+			"source": "art/关卡2切图/Speaker1.png",
+			"asset": "/Game/Art/Level2/T_L2_Speaker1"
+		},
+		{
+			"key": "L2.Speaker2",
+			"source": "art/关卡2切图/Speaker2.png",
+			"asset": "/Game/Art/Level2/T_L2_Speaker2"
+		},
+		{
+			"key": "L2.SeesawPlank",
+			"source": "art/关卡2切图/SeesawPlank.png",
+			"asset": "/Game/Art/Level2/T_L2_SeesawPlank"
+		},
+		{
+			"key": "L2.SeesawPivot",
+			"source": "art/关卡2切图/SeesawPivot.png",
+			"asset": "/Game/Art/Level2/T_L2_SeesawPivot"
+		},
+		{
+			"key": "L2.Tuba",
+			"source": "art/关卡2切图/Tuba.png",
+			"asset": "/Game/Art/Level2/T_L2_Tuba"
+		},
+		{
+			"key": "L2.Background",
+			"source": "art/关卡2切图/Background.png",
+			"asset": "/Game/Art/Level2/T_L2_Background"
 		}
 	],
 	"fonts": [

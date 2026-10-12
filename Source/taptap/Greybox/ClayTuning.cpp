@@ -1,4 +1,5 @@
 #include "Greybox/ClayTuning.h"
+#include "Greybox/ClayLevelArt.h"
 #include "Dom/JsonObject.h"
 
 FClayTuning& FClayTuning::Get()
@@ -10,8 +11,22 @@ FClayTuning& FClayTuning::Get()
 void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 {
 	*this = FClayTuning();
+	// 物件缩放要先读：下面的圆环尺寸、各物件的美术尺寸都受它影响
+	double Scale;
+	if (Json.IsValid() && Json->TryGetNumberField(TEXT("objectScale"), Scale) && Scale > 0.05)
+	{
+		ObjectScale = (float)Scale;
+	}
+	if (Json.IsValid() && Json->TryGetNumberField(TEXT("clayScale"), Scale) && Scale > 0.05)
+	{
+		ClayScale = (float)Scale;
+	}
+	// 圆环尺寸默认取美术图（外半径 = 图宽一半，内半径 = 环的内圈），布局 JSON 的 tuning 仍可覆盖
+	RingOuter = FClayLevelArt::Get(TEXT("Ring.Outer"), RingOuter);
+	RingInner = FClayLevelArt::Get(TEXT("Ring.Inner"), RingInner);
 	if (!Json.IsValid())
 	{
+		LevelLength = LevelWidth;
 		return;
 	}
 
@@ -21,13 +36,14 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 		{ TEXT("screenWidth"), &ScreenWidth }, { TEXT("screenHeight"), &ScreenHeight },
 		{ TEXT("playLeft"), &PlayLeft }, { TEXT("playTop"), &PlayTop }, { TEXT("playRight"), &PlayRight }, { TEXT("playBottom"), &PlayBottom },
 		{ TEXT("floorZ"), &FloorZ }, { TEXT("upperLineZ"), &UpperLineZ }, { TEXT("floatTargetZ"), &FloatTargetZ },
+		{ TEXT("levelLength"), &LevelLength },
 		{ TEXT("bodyRadiusRatio"), &BodyRadiusRatio },
 		{ TEXT("walkSpeedBase"), &WalkSpeedBase }, { TEXT("walkSpeedPerBody"), &WalkSpeedPerBody },
 		{ TEXT("heavyGravityScale"), &HeavyGravityScale }, { TEXT("jumpBase"), &JumpBase }, { TEXT("jumpPerSplit"), &JumpPerSplit },
 		{ TEXT("swimGravity"), &SwimGravity }, { TEXT("swimMaxFall"), &SwimMaxFall }, { TEXT("swimKick"), &SwimKick }, { TEXT("swimHover"), &SwimHover },
 		{ TEXT("kickCooldown"), &KickCooldown }, { TEXT("floatSpring"), &FloatSpring }, { TEXT("floatDamping"), &FloatDamping },
 		{ TEXT("floatMaxSpeed"), &FloatMaxSpeed }, { TEXT("floatKick"), &FloatKick }, { TEXT("zoneSoftness"), &ZoneSoftness },
-		{ TEXT("placeRange"), &PlaceRange }, { TEXT("pushForce"), &PushForce },
+		{ TEXT("placeRange"), &PlaceRange }, { TEXT("pushForce"), &PushForce }, { TEXT("slideMaxSpeed"), &SlideMaxSpeed },
 		{ TEXT("clayGravity"), &ClayGravity }, { TEXT("clayDamping"), &ClayDamping }, { TEXT("clayMassKg"), &ClayMassKg },
 		{ TEXT("pierceSpeed"), &PierceSpeed }, { TEXT("rotateStep"), &RotateStep }, { TEXT("wheelScale"), &WheelScale }, { TEXT("recallTime"), &RecallTime }, { TEXT("splitLockTime"), &SplitLockTime },
 		{ TEXT("ringGravity"), &RingGravity }, { TEXT("ringDamping"), &RingDamping }, { TEXT("ringMassKg"), &RingMassKg },
@@ -46,6 +62,11 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 		{
 			*E.Value = static_cast<float>(V);
 		}
+	}
+	bool BoolValue;
+	if (Json->TryGetBoolField(TEXT("underwater"), BoolValue))
+	{
+		bUnderwater = BoolValue;
 	}
 	int32 IntValue;
 	if (Json->TryGetNumberField(TEXT("bodyMax"), IntValue))
@@ -66,6 +87,7 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 	}
 	LevelWidth = PlayRight - PlayLeft;
 	LevelHeight = PlayBottom - PlayTop;
+	LevelLength = FMath::Max(LevelLength, LevelWidth);
 }
 
 bool Clay2D::PointInPolygon(const FVector2D& P, const TArray<FVector2D>& Poly)

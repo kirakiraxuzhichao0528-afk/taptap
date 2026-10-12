@@ -8,6 +8,7 @@
 class AGreyboxActor;
 class AClayPiece;
 class APump;
+class APumpButton;
 class ARing;
 class AExitGate;
 class ACameraActor;
@@ -87,6 +88,35 @@ public:
 	AActor* SpawnStar(const FVector2D& Pos, const FString& Label);
 	void OnStarCollected();
 	void OnExitReached();
+	/** 通关（关卡1 由出口门触发，关卡2 由上锁的门触发） */
+	void CompleteLevel();
+	/**
+	 * 离开关卡、返回 3D 卧室（暂停目录「关机」、完成界面「确认」，决策 U12、U16）。
+	 * 3D 卧室还没接上（决策 F2）：现在只广播 OnReturnToBedroom，没有人接时先重新开始本关
+	 */
+	void ReturnToBedroom();
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FOnReturnToBedroom, int32 /*LevelIndex*/, bool /*bCompleted*/);
+	FOnReturnToBedroom OnReturnToBedroom;
+	/** 系统设置里的亮度：相机后处理的曝光补偿 */
+	void ApplyDisplaySettings();
+
+	// ---- 关卡2 ----
+	/** 按布局 JSON 的 "id" 找物件 */
+	AGreyboxActor* FindActorById(const FString& Id) const;
+	void OnSongOff();
+	void OnRockOn();
+	void OnKeyTaken();
+	bool bHasKey = false;
+	bool bSongOff = false;
+	bool bRockOn = false;
+
+	// ---- 交互（E） ----
+	/** 由可交互物件每帧调用：角色在旁边时显示提示 */
+	void SetInteractPrompt(const FString& Text, const FVector& WorldAnchor);
+	/** 本帧要显示的提示；没有时返回 false */
+	bool GetInteractPrompt(FString& OutText, FVector& OutAnchor) const;
+	/** 按 E */
+	void Interact();
 
 	// ---- 给 HUD 的状态 ----
 	int32 RingsDone = 0;
@@ -107,6 +137,10 @@ public:
 	bool GetMissionProgress(const FString& Counter, int32& Done, int32& Total) const;
 	FVector2D GetSpawnPoint() const { return SpawnPoint; }
 	FString GetLayoutPath() const;
+	/** 当前关卡编号（命令行 -GreyboxLevel=N，默认 1），决定读哪个布局文件 */
+	int32 GetLevelIndex() const { return LevelIndex; }
+	/** 横向卷轴：相机相对第一屏向右移动的距离（单屏关卡始终为 0）。边框、HUD 都要加上它才能固定在屏幕上 */
+	float GetScrollX() const { return ScrollX; }
 
 	template<typename T>
 	T* SpawnLevelActor(const FVector& Location, const FJsonObject* Json = nullptr);
@@ -119,20 +153,33 @@ private:
 	void SetupCamera();
 	void TrackActor(AActor* Actor);
 	void TickAutoTest(float DeltaSeconds);
+	void UpdateCamera(float DeltaSeconds, bool bSnap);
+	void TickAutoTestLevel2(float DeltaSeconds, float Prev);
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;
 
 	TArray<TWeakObjectPtr<AActor>> LevelActors;
 	TArray<TWeakObjectPtr<APump>> Pumps;
+	TArray<TWeakObjectPtr<APumpButton>> PumpButtons;
 	TArray<TWeakObjectPtr<AClayPiece>> Pieces;
 	TArray<FPegInfo> Pegs;
 	TWeakObjectPtr<AExitGate> ExitGate;
-	FVector2D SpawnPoint = FVector2D(420.0, 120.0);
+	FVector2D SpawnPoint = FVector2D(420.0, 0.0); // x, 脚底高度
 	bool bBuilt = false;
+	int32 LevelIndex = 1;
+	bool bLevelChosen = false;
+	float ScrollX = 0.f;
+	FString InteractText;
+	FVector InteractAnchor = FVector::ZeroVector;
+	double InteractTime = -1.0;
 
 	// 自动截图测试：命令行 -GreyboxShot=<秒>
 	float AutoShotTime = -1.f;
 	float ElapsedTime = 0.f;
 	int32 AutoShotStage = 0;
+	bool bPushReleased = false;
+	int32 L2Stage = 0;
+	TWeakObjectPtr<AClayPiece> SmashBlock;
+	float L2StageTime = 0.f;
 };

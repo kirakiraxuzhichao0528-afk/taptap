@@ -5,7 +5,8 @@
 
 输出：
     art/UI切图/*.png             HUD 用到的每一张图（已去掉杂点、按内容裁剪）
-    Content/Art/UILayout.json    每个 HUD 元素在 1920x1080 画面中的位置、轮盘每格相对圆心的位置等
+    Content/Art/UILayout.json    每个 HUD 元素在 1920x1080 画面中的位置、轮盘每格相对圆心的位置等（关卡1，在掌机边框里）
+    Content/Art/UILayout_L2.json 关卡2 的位置（全屏、没有边框，按「第二关_2」稿；图和关卡1 共用）
     Content/Art/ArtManifest.json 自动更新其中 key 以 "UI." 开头的条目（其他条目不动）
 
 之后运行 Tools/import_art.py 把图导入成 UE 贴图。
@@ -27,6 +28,8 @@ LAYOUT_OUT = os.path.join(ROOT, "Content", "Art", "UILayout.json")
 MANIFEST = os.path.join(ROOT, "Content", "Art", "ArtManifest.json")
 
 LEVEL_UI = "关卡1"          # HUD 位置以关卡1 UI 稿为准
+LEVEL2_UI = "第二关_2"      # 关卡2（全屏）的 HUD 位置
+LAYOUT_L2_OUT = os.path.join(ROOT, "Content", "Art", "UILayout_L2.json")
 PARTS = "2d房间ui部分拆分"   # UI 零件拆分图
 
 ALPHA_MIN = 16      # 低于这个透明度的像素视为杂点
@@ -79,6 +82,28 @@ def element(layout, psd, layer, name, key):
     w, h = save(img, name, key)
     l, t = layout[layer]["bbox"][:2]
     return [l + ox, t + oy, l + ox + w, t + oy + h]
+
+
+def place(layout, psd, layer):
+    """只量位置不导出：图层去杂点后在画面中的矩形 [l, t, r, b]。"""
+    img, (ox, oy) = clean(open_layer(psd, layer))
+    l, t = layout[layer]["bbox"][:2]
+    return [l + ox, t + oy, l + ox + img.size[0], t + oy + img.size[1]]
+
+
+def cell_slots(layout, psd, layer):
+    """身体碎片的整条格子图按 5 等分（格子之间没有透明缝）。"""
+    strip = open_layer(psd, layer)
+    sl, st = layout[layer]["bbox"][:2]
+    spans = split_columns(strip)
+    if len(spans) == 1:
+        x0, x1 = spans[0]
+        w = (x1 - x0) / 5.0
+        spans = [(int(round(x0 + i * w)), int(round(x0 + (i + 1) * w))) for i in range(5)]
+    a = np.array(strip)[:, :, 3] > ALPHA_MIN
+    rows = np.nonzero(a.any(axis=1))[0]
+    y0, y1 = int(rows.min()), int(rows.max()) + 1
+    return [[sl + x0, st + y0, sl + x1, st + y1] for x0, x1 in spans], (spans[0], y0, y1, strip)
 
 
 def split_columns(img):
@@ -160,6 +185,161 @@ def wheel(layout, plates_layer, prefix, key_prefix, icons_layer=None):
     return out
 
 
+# ============================================================================
+# 暂停目录、确认框、系统设置、完成界面（暂停.psd、完成.psd；关卡2 的位置按第二关_2 稿）
+# ============================================================================
+
+PAUSE_UI = "暂停"
+COMPLETE_UI = "完成"
+
+
+def compose(psd, layout, layers, rect=None):
+    """把几个图层按原位置叠成一张图。rect 不填时取这些图层的外接矩形。"""
+    boxes = [layout[l]["bbox"] for l in layers]
+    if rect is None:
+        rect = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
+    pad = 600
+    canvas = Image.new("RGBA", (1920 + pad * 2, 1080 + pad * 2), (0, 0, 0, 0))
+    for layer, b in zip(layers, boxes):
+        canvas.alpha_composite(open_layer(psd, layer), (b[0] + pad, b[1] + pad))
+    return canvas.crop((rect[0] + pad, rect[1] + pad, rect[2] + pad, rect[3] + pad)), list(rect)
+
+
+def map_rect(r, src, dst):
+    """把 src 面板里的矩形 r 按比例映射到 dst 面板（关卡2 的界面是同一套图放大摆放）。"""
+    sx = (dst[2] - dst[0]) / (src[2] - src[0])
+    sy = (dst[3] - dst[1]) / (src[3] - src[1])
+    return [round(dst[0] + (r[0] - src[0]) * sx), round(dst[1] + (r[1] - src[1]) * sy),
+            round(dst[0] + (r[2] - src[0]) * sx), round(dst[1] + (r[3] - src[1]) * sy)]
+
+
+def mask_color(psd, layer):
+    a = np.array(open_layer(psd, layer))
+    h, w = a.shape[:2]
+    r, g, b, al = a[h // 2, w // 2]
+    return [round(r / 255, 3), round(g / 255, 3), round(b / 255, 3), round(al / 255, 3)]
+
+
+def prepare_menus(data, d2):
+    P = load_layout(PAUSE_UI)
+    C = load_layout(COMPLETE_UI)
+    L2 = load_layout(LEVEL2_UI)
+    u = "UI/"
+
+    # ---- 暂停目录（系统设置 / 重启游戏 / 关机） ----
+    menu_layers = [u + "按下菜单后的界面/" + n for n in ("菜单-目录框框", "白底框", "白底框_2", "白底框_3", "系统设置", "重启游戏", "关机", "设置图标", "重启图标", "关机图标")]
+    frame_rect = P[u + "按下菜单后的界面/菜单-目录框框"]["bbox"]
+    img, menu_rect = compose(PAUSE_UI, P, menu_layers, frame_rect)
+    save(img, "PauseMenu", "UI.Pause.Menu")
+    rows = [P[u + "按下菜单后的界面/" + n]["bbox"] for n in ("白底框", "白底框_2", "白底框_3")]
+
+    # ---- 警告确认框：重启游戏 / 关机（两张图一样大，按钮位置相同） ----
+    save(open_layer(PAUSE_UI, u + "重启游戏"), "ConfirmRestart", "UI.Pause.ConfirmRestart")
+    save(open_layer(PAUSE_UI, u + "关机警告"), "ConfirmQuit", "UI.Pause.ConfirmQuit")
+    confirm_rect = P[u + "重启游戏"]["bbox"]
+    confirm_ok = P[u + "重启游戏/选择框2"]["bbox"]
+    confirm_cancel = P[u + "重启游戏/选择框1"]["bbox"]
+    confirm_question = P[u + "重启游戏/是否退出"]["bbox"]
+
+    # ---- 系统设置：底图不含会变的部分（滑条、画质的字、全屏的圆点），这些由程序画 ----
+    s = u + "设置/"
+    k = s + "内容/"
+    base_layers = [s + "深色底框", s + "白色底框", k + "白底框", k + "声音", k + "画面", k + "其他", k + "齿轮图标", k + "系统设置",
+                   k + "画质/箭头下框", k + "画质/箭头下框_2", k + "画质/左箭头", k + "画质/右箭头",
+                   k + "全屏/是否退出", k + "全屏/是否退出_2"]
+    settings_rect = P[s[:-1]]["bbox"]
+    img, _ = compose(PAUSE_UI, P, base_layers, settings_rect)
+    save(img, "SettingsBase", "UI.Settings.Base")
+    track_layers = [k + "滑索/滑索/图层 111", k + "滑索/滑索_2/图层 113", k + "滑索/滑索_3/图层 115", k + "滑索/滑索_4/图层 117", k + "滑索/滑索_5/图层 119"]
+    track = open_layer(PAUSE_UI, track_layers[0])
+    save(track, "SliderTrack", "UI.Settings.Track")
+    knob_w, knob_h = save(open_layer(PAUSE_UI, k + "滑索/滑索/图层 112"), "SliderKnob", "UI.Settings.Knob")
+    # 滑条里深色的填充区（按亮度量），和填充区外面浅色底的颜色：数值小于 1 时，用浅色盖住填充区的右边一段
+    t = np.array(track).astype(int)
+    lum = t[:, :, :3].mean(axis=2)
+    dark = (lum < 110) & (t[:, :, 3] > 200)
+    # 外圈的深色描边碰到图片边缘；里面的填充区被浅色圈隔开、不碰边缘，取其中最大的一块
+    labels, n = ndimage.label(dark)
+    best, best_area = None, 0
+    for i in range(1, n + 1):
+        ys, xs = np.nonzero(labels == i)
+        if xs.min() == 0 or ys.min() == 0 or xs.max() == track.size[0] - 1 or ys.max() == track.size[1] - 1:
+            continue
+        if len(xs) > best_area:
+            best, best_area = (xs, ys), len(xs)
+    xs, ys = best
+    fill = [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
+    light = (lum > 200) & (t[:, :, 3] > 200)
+    ly, lx = np.nonzero(light)
+    empty = [round(float(c) / 255, 3) for c in t[ly[len(ly) // 2], lx[len(lx) // 2], :3]]
+    save(open_layer(PAUSE_UI, k + "全屏/椭圆 4"), "RadioOff", "UI.Settings.RadioOff")
+    save(open_layer(PAUSE_UI, k + "全屏/椭圆 4_2"), "RadioOn", "UI.Settings.RadioOn")
+
+    by_y = sorted((P[k + "白底框/" + n]["bbox"] for n in [x for x in P if x.startswith(k + "白底框/选择框1")] for n in [n.split("/")[-1]]), key=lambda b: b[1])
+    # 12 行（从上到下）：声音标题、总音量、背景音乐、音效、互动、画面标题、亮度、画质、全屏、其他标题、恢复默认、返回游戏
+    names = ["soundHeader", "master", "music", "sfx", "interact", "screenHeader", "brightness", "quality", "fullscreen", "otherHeader", "reset", "back"]
+    row_map = {n: b for n, b in zip(names, by_y) if not n.endswith("Header")}
+
+    settings = {
+        "panel": settings_rect,
+        "rows": row_map,
+        "sliders": [P[l]["bbox"] for l in track_layers],   # 总音量、背景音乐、音效、互动、亮度
+        "trackFill": fill,                                  # 滑条图里深色填充区 [x0, y0, x1, y1]（图内像素）
+        "trackEmpty": empty,                                # 盖住未填满部分用的浅色
+        "knobSize": [knob_w, knob_h],
+        "qualityText": P[k + "画质/画质-中"]["bbox"],
+        "qualityLeft": P[k + "画质/箭头下框"]["bbox"],
+        "qualityRight": P[k + "画质/箭头下框_2"]["bbox"],
+        "radioYes": P[k + "全屏/椭圆 4"]["bbox"],
+        "radioNo": P[k + "全屏/椭圆 4_2"]["bbox"],
+    }
+    pause = {
+        "menu": menu_rect,
+        "menuRows": rows,
+        "mask": mask_color(PAUSE_UI, u + "按下菜单后的界面/黑色蒙版"),
+        "confirm": confirm_rect,
+        "confirmOk": confirm_ok,
+        "confirmCancel": confirm_cancel,
+        "confirmQuestion": confirm_question,
+    }
+
+    # ---- 完成界面：每关一张（任务完成 + Win-win.exe 弹窗 + 确认），关卡1 在掌机屏幕里，关卡2 全屏 ----
+    def complete(group, popup, name, key):
+        layers = [f"{group}/{popup}", f"{group}/完成-中文", f"{group}/完成-英文", f"{group}/确认"]
+        img, rect = compose(COMPLETE_UI, C, layers)
+        save(img, name, key)
+        return {"panel": rect, "button": C[f"{group}/{popup}/选择框"]["bbox"], "mask": mask_color(COMPLETE_UI, "黑色蒙版"), "art": key}
+    complete1 = complete("完成关卡第一关", "弹窗", "CompleteL1", "UI.Complete.L1")
+    complete2 = complete("完成关卡第二关", "旁白框", "CompleteL2", "UI.Complete.L2")
+
+    data["pause"], data["settings"], data["complete"] = pause, settings, complete1
+
+    # ---- 关卡2：同一套图放大摆放，位置按第二关_2 稿的面板换算 ----
+    q = "暂停/"
+    menu2 = L2[q + "按下菜单后的界面/菜单-目录框框"]["bbox"]
+    confirm2 = L2[q + "重启游戏"]["bbox"]
+    settings2 = L2[q + "设置"]["bbox"]
+    m = lambda r, a, b: map_rect(r, a, b)
+    d2["pause"] = {
+        "menu": menu2,
+        "menuRows": [m(r, menu_rect, menu2) for r in rows],
+        "mask": pause["mask"],
+        "confirm": confirm2,
+        "confirmOk": m(confirm_ok, confirm_rect, confirm2),
+        "confirmCancel": m(confirm_cancel, confirm_rect, confirm2),
+        "confirmQuestion": m(confirm_question, confirm_rect, confirm2),
+    }
+    d2["settings"] = dict(settings)
+    for key2 in ("qualityText", "qualityLeft", "qualityRight", "radioYes", "radioNo"):
+        d2["settings"][key2] = m(settings[key2], settings_rect, settings2)
+    d2["settings"]["panel"] = settings2
+    d2["settings"]["rows"] = {n: m(b, settings_rect, settings2) for n, b in row_map.items()}
+    d2["settings"]["sliders"] = [m(b, settings_rect, settings2) for b in settings["sliders"]]
+    sc = (settings2[2] - settings2[0]) / (settings_rect[2] - settings_rect[0])
+    d2["settings"]["knobSize"] = [round(knob_w * sc), round(knob_h * sc)]
+    d2["complete"] = complete2
+
+
 def main():
     L = load_layout(LEVEL_UI)
     P = load_layout(PARTS)
@@ -224,8 +404,38 @@ def main():
     save(clean(open_layer(PARTS, "旁白框/notebook"))[0], "NoteBookTitle", "UI.NoteBookTitle")
     data["noteBook"] = {"slice": [16, 40, 50, 40], "titleOffset": [24, 20]}
 
+    # ---- 关卡2：全屏，没有掌机边框。位置按「第二关_2」稿，图和关卡1 共用；任务面板 3 项 ----
+    L2 = load_layout(LEVEL2_UI)
+    d2 = json.loads(json.dumps(data))
+    d2["_comment"] = data["_comment"] + " 关卡2（全屏）版本，图和关卡1 共用。"
+    d2["topBar"] = place(L2, LEVEL2_UI, "上组/上组框")
+    d2["menuButton"] = place(L2, LEVEL2_UI, "上组/菜单")
+    d2["keyHints"] = place(L2, LEVEL2_UI, "上组/提示按键")
+    d2["bodyLabel"] = place(L2, LEVEL2_UI, "上组/身体碎片hud/身体碎片")
+    d2["bodyIcon"] = place(L2, LEVEL2_UI, "上组/身体碎片hud/椭圆 3")
+    d2["countBox"] = place(L2, LEVEL2_UI, "上组/身体碎片hud/矩形 5")
+    d2["cellSlots"] = cell_slots(L2, LEVEL2_UI, "上组/身体碎片hud/矩形 3 拷贝")[0]
+    d2["missionPanel"] = place(L2, LEVEL2_UI, "mission/任务面板")
+    d2["missionIcons"] = place(L2, LEVEL2_UI, "mission/图标")
+    d2["missionTitle"] = place(L2, LEVEL2_UI, "mission/mission")
+    # 第 2 项的计数和文字在同一行（任务2-2），第 3 项「抵达出口」只有一行
+    d2["missionText"] = {
+        "title": L2["mission/本关"]["bbox"],
+        "item1Line1": L2["mission/任务1-2"]["bbox"],
+        "item1Line2": L2["mission/任务1-1"]["bbox"],
+        # 计数（任务2-2）在同一行，文字框连同计数一起算
+        "item2Line1": L2["mission/任务2"]["bbox"][:2] + L2["mission/任务2-2"]["bbox"][2:],
+        "item3Line1": L2["mission/任务2_2"]["bbox"],
+        "footer": L2["mission/加油口牙"]["bbox"],
+    }
+    d2["missionChecks"] = [L2["mission/任务打钩框"]["bbox"], L2["mission/任务打钩框_2"]["bbox"], L2["mission/任务打钩框_3"]["bbox"]]
+    d2["enterKey"] = element(L2, LEVEL2_UI, "enter按键", "EnterKey", "UI.EnterKey")
+
+    prepare_menus(data, d2)
     with open(LAYOUT_OUT, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
+    with open(LAYOUT_L2_OUT, "w", encoding="utf-8") as f:
+        json.dump(d2, f, ensure_ascii=False, indent=1)
 
     # ---- 更新资源清单：替换所有 UI.* 条目 ----
     with open(MANIFEST, encoding="utf-8") as f:

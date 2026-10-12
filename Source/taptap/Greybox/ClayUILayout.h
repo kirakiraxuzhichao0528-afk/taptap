@@ -37,6 +37,40 @@ struct FClayUILayout
 	FVector4f NoteBookSlice = FVector4f(16.f, 40.f, 50.f, 40.f);
 	FVector2D NoteBookTitleOffset = FVector2D(24.0, 20.0);
 
+	/** 门前「E Enter」按键提示（关卡2 稿） */
+	FBox2D EnterKey = FBox2D(ForceInit);
+
+	// ---- 暂停目录 / 警告确认框（暂停.psd，决策 U12） ----
+	FBox2D PauseMenu = FBox2D(ForceInit);
+	TArray<FBox2D> PauseRows;           // 系统设置 / 重启游戏 / 关机
+	FLinearColor PauseMask = FLinearColor(0.f, 0.f, 0.f, 0.68f);
+	FBox2D Confirm = FBox2D(ForceInit);
+	FBox2D ConfirmOk = FBox2D(ForceInit);
+	FBox2D ConfirmCancel = FBox2D(ForceInit);
+	FBox2D ConfirmQuestion = FBox2D(ForceInit);
+
+	// ---- 系统设置（决策 U13） ----
+	FBox2D Settings = FBox2D(ForceInit);
+	/** 9 行，顺序：总音量、背景音乐、音效、互动物品音量、亮度、画质、全屏、恢复默认、返回游戏 */
+	TArray<FBox2D> SettingsRows;
+	/** 5 根滑条：总音量、背景音乐、音效、互动物品音量、亮度 */
+	TArray<FBox2D> Sliders;
+	FVector4f TrackFill = FVector4f(0.f);   // 滑条图里深色填充区（图内像素）
+	FLinearColor TrackEmpty = FLinearColor(0.93f, 0.91f, 0.86f, 1.f);
+	FVector2D KnobSize = FVector2D(25.0, 25.0);
+	FBox2D QualityText = FBox2D(ForceInit);
+	FBox2D QualityLeft = FBox2D(ForceInit);
+	FBox2D QualityRight = FBox2D(ForceInit);
+	FBox2D RadioYes = FBox2D(ForceInit);
+	FBox2D RadioNo = FBox2D(ForceInit);
+
+	// ---- 完成界面（完成.psd，决策 U16） ----
+	FBox2D Complete = FBox2D(ForceInit);
+	FBox2D CompleteButton = FBox2D(ForceInit);
+	FLinearColor CompleteMask = FLinearColor(0.f, 0.f, 0.f, 0.68f);
+	FString CompleteArt;
+
 	static const FClayUILayout& Get();
-	static void Reload();
+	/** RelPath 相对 Content 目录：关卡1 = Art/UILayout.json（掌机边框里），关卡2 = Art/UILayout_L2.json（全屏） */
+	static void Reload(const FString& RelPath = TEXT("Art/UILayout.json"));
 };

@@ -39,6 +39,11 @@ public:
 	void OnPiecePlaced(AClayPiece* Piece);
 	void OnPieceReturned(AClayPiece* Piece);
 	bool OwnsPiece(const AClayPiece* Piece) const;
+	/**
+	 * 被机关弹飞（关卡2 的跷跷板）：落地之前保持弹出时的水平速度。
+	 * 普通的空中操作会把水平速度限制在走路速度、松手时还会刹车，弹射的落点就不准了
+	 */
+	void LaunchByProp(const FVector2D& Velocity);
 
 	FVector2D GetCenter2D() const;
 	bool InRange(const FVector2D& Point) const;
@@ -48,6 +53,10 @@ public:
 	FString GetZoneText() const;
 
 private:
+	float PropLaunchSpeed = 0.f; // > 0：正在被机关弹飞
+	float SlideTimer = 0.f;      // > 0：在很滑的斜面上或刚滑出去
+	float SlideDownhillX = 0.f;  // 这一帧贴着很滑的斜面时，下坡方向（-1 / +1），否则 0
+	void LimitSlideSpeed(float DeltaSeconds);
 	void ApplyBodySize(bool bInitial);
 	/** 角色推圆环：不走物理碰撞（会被弹飞），按角色速度可控地推着走 */
 	void PushRings();

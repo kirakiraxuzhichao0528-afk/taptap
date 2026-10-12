@@ -44,6 +44,8 @@ struct FClayTuning
 	float PlayBottom = 961.f;
 	float LevelWidth = 1537.f;    // = PlayRight - PlayLeft（加载时自动推算）
 	float LevelHeight = 783.f;    // = PlayBottom - PlayTop（加载时自动推算）
+	float LevelLength = 0.f;      // 关卡总长（横向卷轴关卡大于一屏）；不填或小于一屏时 = LevelWidth（单屏关卡）
+	bool bUnderwater = true;      // 是否在水里：水里按浮力分层（关卡1），不在水里时所有状态都正常走跳（关卡2，决策 R3）
 	float FloorZ = 0.f;           // 地面顶 = 可玩区下边界（美术背景没有画海底地面）
 	float UpperLineZ = 566.f;     // 上1/3 与 下2/3 的分界（以美术背景为准），水流也只把物体推到这里
 	float FloatTargetZ = 675.f;   // 分裂>=3块时悬浮的目标高度（上1/3中部）
@@ -71,6 +73,7 @@ struct FClayTuning
 	float ZoneSoftness = 5.f;       // 区域边界软挡的强度
 	float PlaceRange = 380.f;       // 分裂 / 回收范围（半径）
 	float PushForce = 6000.f;       // 角色推动物理物体的力
+	float SlideMaxSpeed = 300.f;    // 在很滑的斜面上、以及刚滑出去的一小会儿，水平速度不超过这个值（滑出去的落点稳定）
 
 	// ---- 粘土 ----
 	float ClayGravity = 700.f;      // 水中下沉加速度
@@ -86,7 +89,7 @@ struct FClayTuning
 	float RingGravity = 450.f;
 	float RingDamping = 1.2f;
 	float RingMassKg = 2.f;
-	float RingOuter = 38.f;
+	float RingOuter = 38.f;         // 有美术图时由 LevelArt_L1.json 的 Ring.Outer / Ring.Inner 覆盖（54 / 46）
 	float RingInner = 26.f;
 	float PegCatch = 26.f;          // 木棍捕获区半宽
 	float RingPushRatio = 0.85f;    // 角色推圆环：圆环水平速度 = 角色速度 × 此比例
@@ -106,6 +109,10 @@ struct FClayTuning
 
 	// ---- 画面 ----
 	float ExposureBias = 0.f;
+	/** 关卡物件美术图的缩放（不影响主角、粘土、出口的门和平台）。1 = 美术原尺寸；碰撞、尖刺、落点一起缩放 */
+	float ObjectScale = 1.f;
+	/** 粘土（方块 / 三角 / 长条）的缩放，图和碰撞一起缩放 */
+	float ClayScale = 1.f;
 
 	static FClayTuning& Get();
 	void LoadFromJson(const TSharedPtr<FJsonObject>& Json);

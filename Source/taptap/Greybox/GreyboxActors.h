@@ -13,6 +13,7 @@ class UCapsuleComponent;
 class UFlatSpriteComponent;
 class UPrimitiveComponent;
 class AClayPiece;
+class APumpButton;
 struct FFlowSample;
 
 // 碰撞标签：放置判定与支撑判定都靠它
@@ -22,6 +23,7 @@ namespace ClayTags
 	extern const FName Sticky;  // 静态支点：粘土贴上去会黏住
 	extern const FName Support; // 活动支点：粘土贴上去会变成动态刚体（如跷跷板）
 	extern const FName Soft;    // 软体：不算支点（水宝宝）
+	extern const FName Slippery; // 很滑的斜面：角色站不住（关卡2 的专辑 / 海报）
 	extern const FName Player;
 }
 
@@ -50,6 +52,9 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "Greybox")
 	FString Label;
 
+	/** 布局 JSON 里的 "id"：其他物件用它引用这个物件（例如电线 → 音箱） */
+	FString ActorId;
+
 	static double Num(const FJsonObject& Json, const TCHAR* Key, double Default);
 	static bool Bool(const FJsonObject& Json, const TCHAR* Key, bool Default);
 
@@ -61,7 +66,10 @@ protected:
 	float LabelOffsetZ = -40.f;
 };
 
-/** 静态实体：平台、地面、墙 */
+/**
+ * 静态实体：平台、地面、墙、斜面。
+ * 布局 JSON 的 "angle"（度，逆时针为正）让它倾斜；"slippery": true 时角色站不住、会滑下去（关卡2 的专辑 / 海报，决策 R5）
+ */
 UCLASS()
 class TAPTAP_API ASolidBlock : public AGreyboxActor
 {
@@ -76,6 +84,12 @@ public:
 	TObjectPtr<UBoxComponent> Box;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UFlatSpriteComponent> Sprite;
+
+private:
+	/** "art"：资源清单 key（默认 L1.Platform）；整张图都是碰撞体（关卡2 的专辑 / 海报，决策 R13） */
+	FString ArtKey = TEXT("L1.Platform");
+	/** "artRotate": 90 / -90：图片在碰撞盒里再转 90°（竖图当横着的斜面用，例如海报的长边当滑道） */
+	float ArtRotate = 0.f;
 };
 
 /** 背景 + 地面图 + 漂浮气泡 + 游戏机边框 */
@@ -107,9 +121,16 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UFlatSpriteComponent>> Bubbles;
 	TArray<FVector4f> BubbleState; // x, 速度, 相位, 大小
+	FVector FrameBase = FVector::ZeroVector;
+	FVector TopBarBase = FVector::ZeroVector;
 };
 
-/** 水泵：顶部压板有重量（粘土或角色）就向上喷水 */
+/**
+ * 水泵：向上喷水。两种用法：
+ * - "pad": true（关卡1 现在的用法，决策 L19）：水泵就是黄色按钮，按钮上有重量（粘土或角色）时从按钮上方喷水流；
+ *   "bonusClay": true 时开局在上面放一块额外粘土。
+ * - 不带 pad：紫色喷气口，由 PumpButton 控制（"pumps": ["<id>"]，决策 L11）。两种可以同时用。
+ */
 UCLASS()
 class TAPTAP_API APump : public AGreyboxActor
 {
@@ -118,12 +139,63 @@ class TAPTAP_API APump : public AGreyboxActor
 public:
 	APump();
 	virtual void Configure(const FJsonObject& Json) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	virtual void BeginPlay() override;
+
+	bool IsActive() const { return bActive; }
+	bool SampleFlow(const FVector& Pos, const AActor* Who, FFlowSample& Out) const;
+	float GetTopZ() const;
+	const FString& GetId() const { return Id; }
+	void AddButton(APumpButton* Button);
+
+private:
+	float ColumnHeight() const;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UBoxComponent> Base;
+	/** 自带的压板（"pad": true 时启用） */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UBoxComponent> PadTrigger;
+	UPROPERTY()
+	TObjectPtr<UFlatSpriteComponent> BaseSprite;
+	/** 水流：美术是一张气泡柱，循环滚动 UV；没有美术时是灰盒光柱 + 箭头 */
+	UPROPERTY()
+	TObjectPtr<UFlatSpriteComponent> Beam;
+	UPROPERTY()
+	TArray<TObjectPtr<UFlatSpriteComponent>> Chevrons;
+
+	FString Id;
+	bool bPad = false;
+	bool bBonusClay = false;
+	float PressBlend = 0.f;
+	TArray<TWeakObjectPtr<AActor>> PadWeights;
+	float Width = 60.f;
+	float Height = 46.f;
+	float FlowWidth = 85.f;
+	bool bArtFlow = false;
+	float BeamArtHeight = 423.f;
+	bool bActive = false;
+	float ActiveBlend = 0.f;
+	float Time = 0.f;
+	TArray<TWeakObjectPtr<APumpButton>> Buttons;
+};
+
+/** 水泵按钮：上面有重量（粘土或角色）时，打开它控制的水泵 */
+UCLASS()
+class TAPTAP_API APumpButton : public AGreyboxActor
+{
+	GENERATED_BODY()
+
+public:
+	APumpButton();
+	virtual void Configure(const FJsonObject& Json) override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	bool IsActive() const { return bActive; }
+	bool IsPressed() const { return Weights.Num() > 0; }
 	bool IsPressing(const AActor* Who) const;
-	bool SampleFlow(const FVector& Pos, const AActor* Who, FFlowSample& Out) const;
+	const TArray<FString>& GetPumpIds() const { return PumpIds; }
 	float GetTopZ() const;
 
 private:
@@ -131,21 +203,19 @@ private:
 	TObjectPtr<UBoxComponent> Base;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UBoxComponent> PadTrigger;
+	/** 美术图（底座 + 按钮一张图）；灰盒时是底座 */
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> BaseSprite;
+	/** 灰盒压板（有美术图时隐藏） */
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> PadSprite;
-	UPROPERTY()
-	TObjectPtr<UFlatSpriteComponent> Beam;
-	UPROPERTY()
-	TArray<TObjectPtr<UFlatSpriteComponent>> Chevrons;
 
-	float Width = 110.f;
-	float Height = 46.f;
+	TArray<FString> PumpIds;
+	float Width = 160.f;
+	float Height = 41.f;
+	bool bArt = false;
 	bool bBonusClay = false;
-	bool bActive = false;
-	float ActiveBlend = 0.f;
-	float Time = 0.f;
+	float PressBlend = 0.f;
 	TArray<TWeakObjectPtr<AActor>> Weights;
 };
 
@@ -175,6 +245,7 @@ private:
 	TArray<TObjectPtr<UFlatSpriteComponent>> Droplets;
 
 	float Radius = 60.f;
+	FVector2D BaseSize = FVector2D(120.0, 120.0);
 	FString Content; // "star" / "ring" / ""
 	FString RingLabel;
 	bool bPopped = false;
@@ -202,6 +273,8 @@ private:
 	TObjectPtr<USphereComponent> Trigger;
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> Sprite;
+	/** "art"：资源清单 key（默认 L1.Star），关卡2 的门票 / 拨片 / 小吉他 */
+	FString ArtKey = TEXT("L1.Star");
 	float Time = 0.f;
 	bool bCollected = false;
 };
@@ -240,7 +313,10 @@ private:
 	float LaunchHold = 0.f; // 弹射后锁定速度的时间，避免跷跷板继续推动造成轨迹随帧率变化
 };
 
-/** 木棍：圆环的目标 */
+/**
+ * 木棍（美术：珊瑚桩）：圆环的目标。图是固定高度的，底部有一个球形底座，圆环套上后落在球顶。
+ * 布局 JSON："x"，"z" = 球形底座的底（默认在地面上；球下面的尖被边框挡住）。
+ */
 UCLASS()
 class TAPTAP_API AStick : public AGreyboxActor
 {
@@ -254,8 +330,8 @@ public:
 private:
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> Sprite;
-	float TopZ = 420.f;
-	float BottomZ = 40.f;
+	float TipZ = 420.f;
+	float BallTopZ = 80.f;
 };
 
 /** 漂浮的塑料鱼，背上的尖刺套着一个圆环 */
@@ -275,6 +351,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> Sprite;
 	bool bHasRing = true;
+	bool bFlip = false; // 美术里鱼头朝右；"flip": true 时朝左
 	FString RingLabel;
 };
 
@@ -294,6 +371,7 @@ private:
 	TObjectPtr<USphereComponent> Dome;
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> Sprite;
+	FVector2D BaseSize = FVector2D(90.0, 120.0);
 	float Time = 0.f;
 };
 
@@ -314,6 +392,8 @@ public:
 private:
 	FVector2D PlankDir() const;
 	float LeverOf(const FVector& Pos) const;
+	/** 板一端放圆环的槽的内宽 */
+	float CupWidth() const;
 
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Arm;

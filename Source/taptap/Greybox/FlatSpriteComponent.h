@@ -28,6 +28,10 @@ public:
 	void SetUVRect(const FVector2D& InMin, const FVector2D& InMax);
 
 	FVector2D GetSize() const { return Size; }
+	/** 图片原点（0~1，左下为 0,0） */
+	FVector2D GetPivot() const { return Pivot; }
+	/** 把图片的底边中心摆到父组件局部坐标 (X, BottomZ)，深度 Y */
+	void PlaceBottom(float X, float BottomZ, float Y = 0.f);
 	const FLinearColor& GetTint() const { return Tint; }
 
 private:

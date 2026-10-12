@@ -149,12 +149,19 @@ namespace GreyArt
 	FGreyArt WheelCell(const UObject* Ctx);
 	FGreyArt IconCancel(const UObject* Ctx);
 
-	/** 粘土形状的碰撞轮廓（局部坐标，X 右 Y 上，原点为包围盒中心） */
+	/**
+	 * 粘土的包围盒尺寸（碰撞朝向：长条横放、三角尖朝下）。
+	 * 取自美术图（LevelArt_L1.json：方块 90x90、三角 100x86、长条竖图 12x145 横放为 145x12），没有时用灰盒尺寸。
+	 */
+	FVector2D ClaySize(EClayShape Shape);
+	/** 粘土的碰撞轮廓（局部坐标，X 右 Y 上，原点为包围盒中心） */
 	void ClayOutline(EClayShape Shape, TArray<FVector2D>& Out, float Inflate = 0.f);
 	/** 三角尖端在局部坐标中的位置 */
 	FVector2D TriangleTip();
+	/**
+	 * 粘土的美术图（L1.ClayBlock / L1.ClayTriangle / L1.ClayBar），没有时用灰盒图。
+	 * OutRotation：贴图需要转的角度——美术里长条是竖着画的（转 90°）、三角尖朝上（转 180°）
+	 */
+	FGreyArt ClayArt(const UObject* Ctx, EClayShape Shape, float& OutRotation);
 
-	/** 鱼背尖刺（局部坐标，相对鱼身中心） */
-	constexpr float FishSpikeBase = 24.f;
-	constexpr float FishSpikeTip = 75.f;
 }

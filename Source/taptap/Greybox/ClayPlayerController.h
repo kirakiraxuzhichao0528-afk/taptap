@@ -92,8 +92,11 @@ class TAPTAP_API AClayPlayerController : public APlayerController
 
 public:
 	enum class EMode : uint8 { Normal, Split, Dragging };
-
-	static constexpr int32 NumMenuItems = 5;
+	/** 暂停目录的页面（决策 U12、U13） */
+	enum class EMenuPage : uint8 { Closed, Menu, Settings, ConfirmRestart, ConfirmQuit };
+	/** 设置窗口的 9 行 */
+	static constexpr int32 NumSettingsRows = 9;
+	static constexpr int32 NumSliders = 5;
 
 	AClayPlayerController();
 
@@ -108,12 +111,15 @@ public:
 	AClayPreview::EState GetPreviewState() const;
 	bool GetMouseWorld(FVector2D& Out) const;
 
-	bool IsMenuOpen() const { return bMenuOpen; }
+	bool IsMenuOpen() const { return MenuPage != EMenuPage::Closed; }
+	EMenuPage GetMenuPage() const { return MenuPage; }
+	/** 当前页面里选中的项：目录 0～2；确认框 0 确认 / 1 取消；设置 0～8（见 NumSettingsRows） */
 	int32 GetMenuIndex() const { return MenuIndex; }
-	const FString& GetMenuNote() const { return MenuNote; }
-	static const TCHAR* MenuItemName(int32 Index);
-	/** HUD 每帧把菜单项的屏幕矩形告诉控制器，用于鼠标点选 */
-	void SetMenuRects(const TArray<FBox2D>& Rects) { MenuRects = Rects; }
+	/**
+	 * HUD 每帧把可点的区域（屏幕坐标）告诉控制器：
+	 * item_<n>（当前页面的第 n 项）、sliderfill_<n>（滑条可拖动的范围）、qualityL / qualityR、radioYes / radioNo、completeOk
+	 */
+	void SetUIRects(TMap<FName, FBox2D>&& Rects) { UIRects = MoveTemp(Rects); }
 	/** HUD 每帧把顶部栏「菜单」按钮的屏幕矩形告诉控制器 */
 	void SetMenuButtonRect(const FBox2D& Rect) { MenuButtonRect = Rect; }
 
@@ -121,13 +127,20 @@ public:
 	/** Slot < 0 表示退出分裂状态 */
 	void DebugEnterSplit(int32 Slot);
 	void DebugSetMenu(bool bOpen);
+	void DebugSetMenuPage(EMenuPage Page, int32 Index = 0);
 	/** 在指定位置显示放置预览（截图用） */
 	void DebugShowPreview(const FVector2D& Pos, EClayShape Shape);
 
 private:
 	void TickMenu(float DeltaTime);
+	void TickComplete();
 	void ActivateMenuItem(int32 Index);
 	void SetMenuOpen(bool bOpen);
+	void SetMenuPage(EMenuPage Page, int32 Index);
+	int32 MenuItemCount() const;
+	/** 设置窗口：左右键 / 点箭头调整当前行 */
+	void AdjustSetting(int32 Row, int32 Dir);
+	bool MouseIn(const FName& Name, FVector2D* OutMouse = nullptr) const;
 
 	void EnterSplit(AClayPlayer* ClayPawn);
 	void ExitSplit();
@@ -144,11 +157,10 @@ private:
 	float Angles[(int32)EClayShape::Count] = { 0.f, 0.f, 0.f };
 	float RangeHintTimer = 0.f;
 
-	bool bMenuOpen = false;
+	EMenuPage MenuPage = EMenuPage::Closed;
 	int32 MenuIndex = 0;
-	FString MenuNote;
-	double MenuNoteUntil = 0.0;
-	TArray<FBox2D> MenuRects;
+	int32 DragSlider = INDEX_NONE;
+	TMap<FName, FBox2D> UIRects;
 	FBox2D MenuButtonRect = FBox2D(ForceInit);
 
 	bool ClickedMenuButton() const;

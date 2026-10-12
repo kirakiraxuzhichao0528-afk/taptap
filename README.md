@@ -104,14 +104,17 @@ git lfs unlock Content/Maps/L_Room.umap
 |---|---|
 | 灰盒代码 | `Source/taptap/Greybox/` |
 | 关卡1 布局与调参 | `Content/Greybox/Level1_Layout.json`（文本文件，可以正常合并） |
+| 关卡2 布局与调参 | `Content/Greybox/Level2_Layout.json`；启动参数加 `-GreyboxLevel=2` 进入关卡2 |
+| 关卡物件美术更新后 | 关卡1：`prepare_level.py`，关卡2：`prepare_level2.py`，然后 `import_art.py` |
 | 改完 JSON 立即生效 | 游戏里按 **F5** |
 | 显示 / 隐藏物件名称 | **F1** |
 | 导出程序绘制的素材 PNG | **F9** → `Saved/GreyboxArt/` |
 | 美术图导入成 UE 资源 | 在 `Content/Art/ArtManifest.json` 登记，然后运行 `Tools/import_art.py` |
 | UI 稿更新后 | `export_psd.py` → `prepare_ui.py` → `import_art.py`，详见 Docs/技术档案/2D关卡-HUD.md |
+| 暂停 / 完成 / 关卡2 UI 稿更新后 | `export_psd.py` → `prepare_ui.py` → `import_art.py`，详见 Docs/技术档案/2D关卡-界面改版.md |
 | 主角动画更新后 | `prepare_anim.py` → `import_art.py`；帧率、跳跃分段在 `Content/Art/AnimConfig.json` |
 
-游戏内操作：A/D 移动、空格 跳 / 蹬水、**Shift** 进入 / 退出分裂（出现轮盘）、**右键** 切换形态、**左键拖动** 放置（滚轮旋转）、左键点粘土 回收、R 显示范围、**Esc** 暂停菜单。
+游戏内操作：A/D 移动、空格 跳 / 蹬水、**E** 交互（开门）、**Shift** 进入 / 退出分裂（出现轮盘）、**右键** 切换形态、**左键拖动** 放置（滚轮旋转）、左键点粘土 回收、R 显示范围、**Esc** 暂停菜单。
 
 开发文档（系统规划、技术档案、决策记录）的总入口是 [Docs/00_索引.md](Docs/00_索引.md)。
 

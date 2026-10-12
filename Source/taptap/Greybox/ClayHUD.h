@@ -45,6 +45,15 @@ private:
 	void DrawNotice(const FString& Str, float CenterX, float Top, const FLinearColor& Color);
 	void DrawPauseMenu(AClayPlayerController* PC);
 	void DrawComplete(AClayGameMode* GM);
+	/** 半透明蒙版盖住可玩区 */
+	void DrawPlayMask(const FLinearColor& Color);
+	/** 选中 / 鼠标悬停的高亮 */
+	void Highlight(const FBox2D& RefRect, bool bStrong);
+	/** 登记一个可点区域（参考坐标），本帧结束时交给控制器 */
+	void AddHit(const FName& Name, const FBox2D& RefRect);
+
+	/** 本帧可点的区域（屏幕坐标），见 AClayPlayerController::SetUIRects */
+	TMap<FName, FBox2D> HitRects;
 
 	/** 运行时字体：IPix 像素字体（导入的 FontFace）+ DroidSansFallback 兜底 */
 	UPROPERTY(Transient)
