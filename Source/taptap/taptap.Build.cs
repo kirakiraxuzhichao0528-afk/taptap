@@ -7,6 +7,8 @@ public class taptap : ModuleRules
 	public taptap(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		// 不用合并编译：各文件匿名命名空间里有同名的小工具（GLoaded、Hex……），合并后会重定义；模块文件不多，单独编译也不慢
+		bUseUnity = false;
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "ProceduralMeshComponent" });
 

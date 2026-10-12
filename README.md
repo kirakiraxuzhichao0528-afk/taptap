@@ -105,6 +105,7 @@ git lfs unlock Content/Maps/L_Room.umap
 | 灰盒代码 | `Source/taptap/Greybox/` |
 | 关卡1 布局与调参 | `Content/Greybox/Level1_Layout.json`（文本文件，可以正常合并） |
 | 关卡2 布局与调参 | `Content/Greybox/Level2_Layout.json`；启动参数加 `-GreyboxLevel=2` 进入关卡2 |
+| 陀螺关布局与调参 | `Content/Greybox/Level3_Layout.json`；启动参数加 `-GreyboxLevel=3` 进入陀螺关（代码在 `Source/taptap/Top/`） |
 | 关卡物件美术更新后 | 关卡1：`prepare_level.py`，关卡2：`prepare_level2.py`，然后 `import_art.py` |
 | 改完 JSON 立即生效 | 游戏里按 **F5** |
 | 显示 / 隐藏物件名称 | **F1** |
