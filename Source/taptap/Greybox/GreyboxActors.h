@@ -301,10 +301,16 @@ public:
 	bool IsFree() const { return State == EState::Free; }
 
 private:
+	/** 套在桩 / 鱼刺上时：上半圈画在桩后面，下半圈画在桩前面，看起来是套进去的 */
+	void UpdateLayers();
+
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USphereComponent> Sphere;
+	/** 圆环图分成上下两半：Sprite = 下半圈，SpriteBack = 上半圈 */
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> Sprite;
+	UPROPERTY()
+	TObjectPtr<UFlatSpriteComponent> SpriteBack;
 
 	EState State = EState::Free;
 	int32 Peg = INDEX_NONE;
@@ -326,12 +332,17 @@ public:
 	AStick();
 	virtual void Configure(const FJsonObject& Json) override;
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 
 private:
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> Sprite;
+	/** 第一次碰到时闪一下的外发光 */
+	UPROPERTY()
+	TObjectPtr<UFlatSpriteComponent> Glow;
 	float TipZ = 420.f;
 	float BallTopZ = 80.f;
+	float HalfW = 20.f;
 };
 
 /** 漂浮的塑料鱼，背上的尖刺套着一个圆环 */

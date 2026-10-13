@@ -6,6 +6,7 @@
 #include "Greybox/FlatSpriteComponent.h"
 #include "Greybox/GreyboxActors.h"
 #include "Greybox/GreyboxArt.h"
+#include "Greybox/Level0Actors.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -189,8 +190,27 @@ void AClayPlayer::LaunchByProp(const FVector2D& Velocity)
 	GetCharacterMovement()->BrakingDecelerationFalling = 0.f;
 }
 
+bool AClayPlayer::IsStuckOnQuilt() const
+{
+	const UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!Move->IsMovingOnGround())
+	{
+		return false;
+	}
+	const AFurniture* F = Cast<AFurniture>(Move->CurrentFloor.HitResult.GetActor());
+	return F && F->GetStickyBody() > 0 && GetBody() >= F->GetStickyBody();
+}
+
 void AClayPlayer::MoveInput(float Axis)
 {
+	if (IsStuckOnQuilt())
+	{
+		if (!FMath::IsNearlyZero(Axis))
+		{
+			StuckTryTime = GetWorld()->GetTimeSeconds();
+		}
+		return;
+	}
 	// 很滑的斜面上走不上去：往上坡方向的输入不算（决策 R5）
 	if (SlideDownhillX != 0.f && Axis * SlideDownhillX < 0.f)
 	{
@@ -205,6 +225,11 @@ void AClayPlayer::MoveInput(float Axis)
 
 void AClayPlayer::JumpInput()
 {
+	if (IsStuckOnQuilt())
+	{
+		StuckTryTime = GetWorld()->GetTimeSeconds();
+		return;
+	}
 	const FClayTuning& T = FClayTuning::Get();
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	const int32 S = Splits();

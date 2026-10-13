@@ -41,6 +41,11 @@ const FClayUILayout& FClayUILayout::Get()
 	return GLayout;
 }
 
+void FClayUILayout::OverrideCompleteArt(const FString& Art)
+{
+	GLayout.CompleteArt = Art;
+}
+
 void FClayUILayout::Reload(const FString& RelPath)
 {
 	GLoaded = true;

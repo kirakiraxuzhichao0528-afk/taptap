@@ -137,6 +137,8 @@ namespace GreyArt
 	FGreyArt Star(const UObject* Ctx);
 	FGreyArt Ring(const UObject* Ctx);
 	FGreyArt Stick(const UObject* Ctx, float H);
+	/** 珊瑚桩外圈的发光（第一次碰到时闪一下提示玩家）：原点在桩的底边中心；BallZ / BallR = 球形底座的中心高度和半径，Pad = 发光向外扩的距离 */
+	FGreyArt StakeGlow(const UObject* Ctx, float H, float BallZ, float BallR, float Pad);
 	FGreyArt Fish(const UObject* Ctx);
 	FGreyArt Jelly(const UObject* Ctx);
 	FGreyArt SeesawPlank(const UObject* Ctx, float Half);

@@ -10,6 +10,77 @@
 #include "Misc/Paths.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Misc/FileHelper.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace
+{
+	/** Content/Art/ClayMorph.json（Tools/prepare_morph.py 生成）：每种形状的变形动画 */
+	struct FMorphInfo
+	{
+		FString Key;
+		int32 Frames = 0;
+		FVector2D Cell = FVector2D::ZeroVector;   // 每格像素
+		FVector2D FinalSize = FVector2D::ZeroVector; // 最后一帧的宽高（长条：X = 长度）
+		FVector2D FinalCenter = FVector2D::ZeroVector; // 最后一帧形状中心（格子中心为原点、Y 向上）
+		float Angle = 0.f;                         // 长条主轴的角度
+	};
+
+	struct FMorphLayout
+	{
+		float Fps = 24.f;
+		TMap<EClayShape, FMorphInfo> Shapes;
+
+		static const FMorphLayout& Get()
+		{
+			static FMorphLayout Layout;
+			static bool bLoaded = false;
+			if (!bLoaded)
+			{
+				bLoaded = true;
+				FString Text;
+				TSharedPtr<FJsonObject> Root;
+				const TSharedPtr<FJsonObject>* Shapes = nullptr;
+				if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Art/ClayMorph.json")))
+					&& FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) && Root.IsValid()
+					&& Root->TryGetObjectField(TEXT("shapes"), Shapes))
+				{
+					Layout.Fps = (float)Root->GetNumberField(TEXT("fps"));
+					const TPair<const TCHAR*, EClayShape> Names[] = { { TEXT("Block"), EClayShape::Block }, { TEXT("Bar"), EClayShape::Bar }, { TEXT("Triangle"), EClayShape::Triangle } };
+					for (const TPair<const TCHAR*, EClayShape>& N : Names)
+					{
+						const TSharedPtr<FJsonObject>* S = nullptr;
+						const TSharedPtr<FJsonObject>* Final = nullptr;
+						if (!(*Shapes)->TryGetObjectField(N.Key, S) || !(*S)->TryGetObjectField(TEXT("final"), Final))
+						{
+							continue;
+						}
+						FMorphInfo Info;
+						Info.Key = (*S)->GetStringField(TEXT("key"));
+						Info.Frames = (int32)(*S)->GetNumberField(TEXT("frames"));
+						const TArray<TSharedPtr<FJsonValue>>& Cell = (*S)->GetArrayField(TEXT("cell"));
+						Info.Cell = FVector2D(Cell[0]->AsNumber(), Cell[1]->AsNumber());
+						double Len = 0.0;
+						if ((*Final)->TryGetNumberField(TEXT("len"), Len))
+						{
+							Info.FinalSize = FVector2D(Len, 0.0);
+						}
+						else
+						{
+							Info.FinalSize = FVector2D((*Final)->GetNumberField(TEXT("w")), (*Final)->GetNumberField(TEXT("h")));
+						}
+						Info.FinalCenter = FVector2D((*Final)->GetNumberField(TEXT("cx")), (*Final)->GetNumberField(TEXT("cy")));
+						Info.Angle = (float)(*S)->GetNumberField(TEXT("angle"));
+						Layout.Shapes.Add(N.Value, Info);
+					}
+				}
+			}
+			return Layout;
+		}
+	};
+}
 
 // ============================================================================
 // AClayPreview
@@ -34,6 +105,61 @@ AClayPreview::AClayPreview()
 	Arrow->SetupAttachment(Probe);
 	Arrow->SetUsingAbsoluteRotation(true);
 	Arrow->SetUsingAbsoluteLocation(true);
+	Morph = CreateDefaultSubobject<UFlatSpriteComponent>(TEXT("Morph"));
+	Morph->SetupAttachment(Probe);
+	Morph->SetVisibility(false);
+	PrimaryActorTick.bCanEverTick = true;
+}
+
+void AClayPreview::StartMorph()
+{
+	const FMorphInfo* Info = FMorphLayout::Get().Shapes.Find(Shape);
+	if (!Info || Info->Frames <= 0 || !GreyArt::HasManifestArt(this, Info->Key) || Info->FinalSize.X <= 0.0)
+	{
+		StopMorph();
+		return;
+	}
+	// 整段动画按「最后一帧 = 碰撞体大小」缩放；方块、三角按宽度，长条按长度
+	const FVector2D Clay = GreyArt::ClaySize(Shape);
+	const double Scale = Clay.X / Info->FinalSize.X;
+	// 图的朝向 → 碰撞体朝向：三角的图尖朝上（碰撞尖朝下），长条的图是斜的
+	const float Rot = Shape == EClayShape::Triangle ? 180.f : (Shape == EClayShape::Bar ? -Info->Angle : 0.f);
+	Morph->SetArt(GreyArt::FromManifest(this, Info->Key, [this] { return GreyArt::ClayGhost(this, Shape); }), Info->Cell * Scale);
+	Morph->SetRelativeRotation(Clay2D::AngleToRot(Rot));
+	// 最后一帧的形状中心对准碰撞体中心
+	const FVector2D Offset = Clay2D::Rotate(Info->FinalCenter * Scale, Rot);
+	Morph->SetRelativeLocation(FVector(-Offset.X, 2.0, -Offset.Y));
+	Morph->SetLayer(ClayLayer::Preview);
+	Morph->SetUVRect(FVector2D(0.0, 0.0), FVector2D(1.0 / Info->Frames, 1.0));
+	Morph->SetOpacity(0.92f);
+	MorphFrames = Info->Frames;
+	MorphFps = FMath::Max(FMorphLayout::Get().Fps, 1.f);
+	MorphTime = 0.f;
+	Ghost->SetVisibility(false);
+}
+
+void AClayPreview::StopMorph()
+{
+	MorphTime = -1.f;
+	Morph->SetVisibility(false);
+	Ghost->SetVisibility(true);
+}
+
+void AClayPreview::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (MorphTime < 0.f || IsHidden())
+	{
+		return;
+	}
+	MorphTime += DeltaSeconds;
+	const int32 Frame = FMath::FloorToInt(MorphTime * MorphFps);
+	if (Frame >= MorphFrames)
+	{
+		StopMorph();
+		return;
+	}
+	Morph->SetUVRect(FVector2D((double)Frame / MorphFrames, 0.0), FVector2D((double)(Frame + 1) / MorphFrames, 1.0));
 }
 
 void AClayPreview::SetShape(EClayShape NewShape)
@@ -50,10 +176,15 @@ void AClayPreview::SetShape(EClayShape NewShape)
 	Ghost->SetLayer(ClayLayer::Preview);
 	Arrow->SetArt(GreyArt::ArrowDown(this));
 	Arrow->SetLayer(ClayLayer::Preview);
+	StartMorph();
 }
 
 void AClayPreview::Show(bool bVisible)
 {
+	if (bVisible && IsHidden())
+	{
+		StartMorph();
+	}
 	SetActorHiddenInGame(!bVisible);
 }
 
@@ -581,6 +712,11 @@ void AClayPlayerController::EnterSplit(AClayPlayer* ClayPawn)
 	{
 		Wheel->Show(true);
 	}
+	if (GM)
+	{
+		GM->NoteTutorialEvent(AClayGameMode::ETutorialEvent::EnterSplit);
+		GM->NoteTutorialShape(GetSelectedShape());
+	}
 }
 
 void AClayPlayerController::ExitSplit()
@@ -599,6 +735,7 @@ void AClayPlayerController::TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, con
 	if (WasInputKeyJustPressed(EKeys::RightMouseButton))
 	{
 		WheelSlot = (WheelSlot + 1) % AClaySplitWheel::NumSlots;
+		if (GM) { GM->NoteTutorialShape(GetSelectedShape()); }
 		if (Mode == EMode::Dragging && Preview)
 		{
 			const bool bCancel = WheelSlot == AClaySplitWheel::CancelSlot;
@@ -613,8 +750,11 @@ void AClayPlayerController::TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, con
 	const EClayShape Shape = GetSelectedShape();
 	if (Shape == EClayShape::Bar || Shape == EClayShape::Triangle)
 	{
-		if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) { Angles[(int32)Shape] += T.RotateStep; }
-		if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) { Angles[(int32)Shape] -= T.RotateStep; }
+		if (WasInputKeyJustPressed(EKeys::MouseScrollUp) || WasInputKeyJustPressed(EKeys::MouseScrollDown))
+		{
+			Angles[(int32)Shape] += WasInputKeyJustPressed(EKeys::MouseScrollUp) ? T.RotateStep : -T.RotateStep;
+			if (GM) { GM->NoteTutorialEvent(AClayGameMode::ETutorialEvent::Rotate); }
+		}
 	}
 
 	if (Mode == EMode::Split && WasInputKeyJustPressed(EKeys::LeftMouseButton))
@@ -630,6 +770,7 @@ void AClayPlayerController::TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, con
 			Preview->SetShape(Shape);
 			Preview->Show(true);
 		}
+		if (GM) { GM->NoteTutorialEvent(AClayGameMode::ETutorialEvent::StartDrag); }
 	}
 
 	if (Mode != EMode::Dragging || !Preview)
@@ -678,7 +819,12 @@ void AClayPlayerController::TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, con
 		if (AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(Clay2D::To3D(Target), Clay2D::AngleToRot(Angle), Params))
 		{
 			Piece->Init(Shape, Angle, Test.bSticky, false);
-			if (GM) { GM->RegisterPiece(Piece); }
+			if (GM)
+			{
+				GM->RegisterPiece(Piece);
+				GM->NoteTutorialEvent(AClayGameMode::ETutorialEvent::Place);
+				if (Shape == EClayShape::Block) { GM->NoteTutorialEvent(AClayGameMode::ETutorialEvent::PlaceBlock); }
+			}
 			ClayPawn->OnPiecePlaced(Piece);
 		}
 	}
@@ -784,9 +930,31 @@ void AClayPlayerController::PlayerTick(float DeltaTime)
 		GM->ResetLevel();
 		return;
 	}
+	if (WasInputKeyJustPressed(EKeys::F2))
+	{
+		ExitSplit();
+		GM->SwitchLevel();
+		return;
+	}
 	if (WasInputKeyJustPressed(EKeys::F1))
 	{
 		GM->bShowLabels = !GM->bShowLabels;
+	}
+	// ---- 引导关：剧情 / 转场时不能操作角色；点鼠标翻剧情、翻旁白（决策 F6、F7） ----
+	const bool bClick = WasInputKeyJustPressed(EKeys::LeftMouseButton) && !ClickedMenuButton();
+	if (GM->IsInputBlocked())
+	{
+		ExitSplit();
+		ClayPawn->MoveInput(0.f);
+		if (bClick || WasInputKeyJustPressed(EKeys::Enter) || WasInputKeyJustPressed(EKeys::SpaceBar))
+		{
+			GM->OnUIClick();
+		}
+		return;
+	}
+	if (bClick && Mode == EMode::Normal)
+	{
+		GM->OnUIClick();
 	}
 	if (WasInputKeyJustPressed(EKeys::F9))
 	{
@@ -846,6 +1014,7 @@ void AClayPlayerController::PlayerTick(float DeltaTime)
 				// 回收：支撑 / 重量立即消失
 				Hovered->BeginRecall(ClayPawn);
 				GM->RefreshStuckPieces();
+				GM->NoteTutorialEvent(AClayGameMode::ETutorialEvent::Recall);
 			}
 			else if (Under)
 			{

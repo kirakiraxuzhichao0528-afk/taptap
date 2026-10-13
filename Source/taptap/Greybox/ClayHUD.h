@@ -45,6 +45,12 @@ private:
 	void DrawNotice(const FString& Str, float CenterX, float Top, const FLinearColor& Color);
 	void DrawPauseMenu(AClayPlayerController* PC);
 	void DrawComplete(AClayGameMode* GM);
+	/** 引导关：文本框（顶部栏下面）、剧情漫画（灰盒）、圆形转场 */
+	void DrawDialog(AClayGameMode* GM);
+	void DrawStory(AClayGameMode* GM);
+	void DrawIris(AClayGameMode* GM, AClayPlayer* Player);
+	/** 多行文字（按换行分行），参考坐标，以 (CenterX, Top) 为第一行的中上 */
+	void RefLines(const FString& Str, float CenterX, float Top, int32 Size, const FLinearColor& Color, float LineGap = 1.1f);
 	/** 半透明蒙版盖住可玩区 */
 	void DrawPlayMask(const FLinearColor& Color);
 	/** 选中 / 鼠标悬停的高亮 */

@@ -57,7 +57,14 @@ void AClayPiece::Init(EClayShape InShape, float InAngle, bool bInStuck, bool bIn
 	BuildConvex(Body, Shape, 0.f);
 
 	float ArtRotation = 0.f;
-	Sprite->SetArt(GreyArt::ClayArt(this, Shape, ArtRotation));
+	const FGreyArt Art = GreyArt::ClayArt(this, Shape, ArtRotation);
+	// 图拉到碰撞体大小（关卡会缩放粘土，原图比碰撞大会和旁边的粘土叠在一起）；长条的图是竖着画的
+	FVector2D ArtSize = GreyArt::ClaySize(Shape);
+	if (FMath::IsNearlyEqual(FMath::Abs(ArtRotation), 90.f))
+	{
+		ArtSize = FVector2D(ArtSize.Y, ArtSize.X);
+	}
+	Sprite->SetArt(Art, ArtSize);
 	Sprite->SetRelativeRotation(Clay2D::AngleToRot(ArtRotation));
 	Sprite->SetLayer(ClayLayer::Clay);
 	Glow->SetArt(GreyArt::ClayGlow(this, Shape));

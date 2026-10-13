@@ -51,6 +51,10 @@
   "Tuba.BellLeft": -133.0,
   "Tuba.BellRight": 81.0,
   "Tuba.BellZ": 390,
+  "Tuba.LipLeftX": -134.0,
+  "Tuba.LipLeftZ": 388,
+  "Tuba.LipRightX": 120.0,
+  "Tuba.LipRightZ": 480,
   "Background.W": 1920,
   "Background.H": 1080
  }

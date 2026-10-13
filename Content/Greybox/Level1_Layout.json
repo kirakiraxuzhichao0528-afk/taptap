@@ -25,17 +25,17 @@
 		"seesawImpactSpeed": 120
 	},
 	"objects": [
-		{ "type": "Spawn", "x": 420 },
+		{ "type": "Spawn", "x": 370 },
 
 		{ "type": "Platform", "label": "低矮平台", "x": 215, "z": 113.15 },
 		{ "type": "Star", "label": "奖励①", "x": 150, "z": 32 },
 		{ "type": "WaterBaby", "label": "奖励水宝宝A", "x": 180, "z": 172.6, "content": "star" },
 
-		{ "type": "Pump", "id": "A", "label": "水泵A", "x": 520, "pad": true },
-		{ "type": "Fish", "label": "带圆环的塑料鱼", "x": 509.3, "z": 430, "ring": true, "ringLabel": "圆环2" },
-		{ "type": "Jelly", "label": "水母", "x": 636, "z": 380 },
+		{ "type": "Pump", "id": "A", "label": "水泵A", "x": 480, "pad": true },
+		{ "type": "Fish", "label": "带圆环的塑料鱼", "x": 469.3, "z": 430, "ring": true, "ringLabel": "圆环2" },
+		{ "type": "Jelly", "label": "水母", "x": 596, "z": 380 },
 
-		{ "type": "Stick", "label": "木棍1（悬空）", "x": 712, "z": 82.7 },
+		{ "type": "Stick", "label": "木棍1（悬空）", "x": 672, "z": 82.7 },
 		{ "type": "Pump", "id": "D", "label": "默认开启水泵", "x": 790, "pad": true, "bonusClay": true },
 		{ "type": "Stick", "label": "木棍2（悬空，在水流里）", "x": 790, "z": 140 },
 		{ "type": "WaterBaby", "label": "含有圆环的水宝宝", "x": 790, "z": 480, "content": "ring", "ringLabel": "圆环1" },

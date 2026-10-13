@@ -1,0 +1,53 @@
+{
+ "_comment": "由 Tools/prepare_morph.py 生成，请勿手改。",
+ "fps": 24,
+ "shapes": {
+  "Block": {
+   "key": "Clay.Morph.Block",
+   "frames": 12,
+   "cell": [
+    205,
+    216
+   ],
+   "final": {
+    "w": 181.0,
+    "h": 182.0,
+    "cx": -1.0,
+    "cy": -1.0
+   },
+   "angle": 0.0,
+   "source": "球变方"
+  },
+  "Bar": {
+   "key": "Clay.Morph.Bar",
+   "frames": 10,
+   "cell": [
+    262,
+    321
+   ],
+   "final": {
+    "len": 357.2,
+    "cx": -0.4,
+    "cy": -3.3
+   },
+   "angle": 57.8,
+   "source": "球变棍"
+  },
+  "Triangle": {
+   "key": "Clay.Morph.Triangle",
+   "frames": 9,
+   "cell": [
+    74,
+    67
+   ],
+   "final": {
+    "w": 69.0,
+    "h": 60.0,
+    "cx": 0.5,
+    "cy": 1.5
+   },
+   "angle": 0.0,
+   "source": "球变角"
+  }
+ }
+}

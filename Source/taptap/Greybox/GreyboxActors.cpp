@@ -800,6 +800,7 @@ ARing::ARing()
 	Sphere->BodyInstance.bLockRotation = true;
 	Sphere->BodyInstance.DOFMode = EDOFMode::XZPlane;
 	Sprite = CreateSprite(TEXT("Sprite"), Sphere);
+	SpriteBack = CreateSprite(TEXT("SpriteBack"), Sphere);
 	LabelOffsetZ = -(FClayTuning::Get().RingOuter + 14.f);
 }
 
@@ -808,9 +809,27 @@ void ARing::BeginPlay()
 	Super::BeginPlay();
 	const float Ro = FClayTuning::Get().RingOuter;
 	Sphere->SetSphereRadius(Ro);
-	Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Ring"), [this] { return GreyArt::Ring(this); }), FVector2D(Ro * 2.f, Ro * 2.f));
-	Sprite->SetLayer(ClayLayer::Ring);
+	const FGreyArt Art = GreyArt::FromManifest(this, TEXT("L1.Ring"), [this] { return GreyArt::Ring(this); });
+	// 同一张图按上下两半显示（UV 左上为原点）
+	Sprite->SetArt(Art, FVector2D(Ro * 2.f, Ro));
+	Sprite->SetUVRect(FVector2D(0.0, 0.5), FVector2D(1.0, 1.0));
+	Sprite->SetRelativeLocation(FVector(0.0, 0.0, -Ro * 0.5f));
+	SpriteBack->SetArt(Art, FVector2D(Ro * 2.f, Ro));
+	SpriteBack->SetUVRect(FVector2D(0.0, 0.0), FVector2D(1.0, 0.5));
+	SpriteBack->SetRelativeLocation(FVector(0.0, 0.0, Ro * 0.5f));
+	UpdateLayers();
 	LabelOffsetZ = -(Ro + 14.f);
+}
+
+void ARing::UpdateLayers()
+{
+	const bool bThreaded = State != EState::Free;
+	Sprite->SetLayer(ClayLayer::Ring);
+	SpriteBack->SetLayer(bThreaded ? ClayLayer::Stick - 2 : ClayLayer::Ring);
+	// 深度也放到桩（-60）后面，排序优先级相同的物件之间不会穿插
+	FVector Rel = SpriteBack->GetRelativeLocation();
+	Rel.Y = bThreaded ? -70.0 : 0.0;
+	SpriteBack->SetRelativeLocation(Rel);
 }
 
 void ARing::SetFree(const FVector2D& Velocity)
@@ -818,6 +837,7 @@ void ARing::SetFree(const FVector2D& Velocity)
 	const FClayTuning& T = FClayTuning::Get();
 	State = EState::Free;
 	Peg = INDEX_NONE;
+	UpdateLayers();
 	Sphere->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	Sphere->SetSimulatePhysics(true);
 	Sphere->SetEnableGravity(false);
@@ -840,6 +860,7 @@ void ARing::AttachToPeg(int32 PegIndex, bool bSnap)
 	Info.Occupant = this;
 	Peg = PegIndex;
 	State = Info.bGoal ? EState::OnStick : EState::OnSpike;
+	UpdateLayers();
 
 	Sphere->SetSimulatePhysics(false);
 	Sphere->SetCollisionEnabled(Info.bGoal ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
@@ -963,8 +984,10 @@ void ARing::Tick(float DeltaSeconds)
 
 AStick::AStick()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	USceneComponent* Root = CreateRoot();
 	Sprite = CreateSprite(TEXT("Sprite"), Root);
+	Glow = CreateSprite(TEXT("Glow"), Root);
 	LabelOffsetZ = 30.f;
 }
 
@@ -991,6 +1014,49 @@ void AStick::Configure(const FJsonObject& Json)
 		Sprite->PlaceBottom(0.f, 0.f, -60.f);
 	}
 	Sprite->SetLayer(ClayLayer::Stick);
+
+	// 外发光：原点 = 桩的底边（图片底边）；平时看不见
+	const float BallR = FMath::Max((BallTop - BallBottom) * 0.5f, 8.f);
+	const float Pad = 18.f;
+	const float Bottom = GreyArt::HasManifestArt(this, TEXT("L1.Stake")) ? -BallBottom : 0.f;
+	Glow->SetArt(GreyArt::StakeGlow(this, TipZ - Z - Bottom, (BallTop + BallBottom) * 0.5f, BallR, Pad));
+	Glow->PlaceBottom(0.f, Bottom - Pad, -61.f);
+	Glow->SetLayer(ClayLayer::Stick - 1);
+	Glow->SetOpacity(0.f);
+	HalfW = BallR;
+}
+
+void AStick::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	AClayGameMode* GM = AClayGameMode::Get(this);
+	if (!GM)
+	{
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (GM->StakeFlashTime < 0.0)
+	{
+		// 角色（胶囊）碰到桩的范围：横向 = 球形底座的宽，纵向 = 球底到尖端
+		const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+		const AClayPlayer* P = PC ? Cast<AClayPlayer>(PC->GetPawn()) : nullptr;
+		if (P)
+		{
+			float Radius = 0.f, HalfHeight = 0.f;
+			P->GetCapsuleComponent()->GetScaledCapsuleSize(Radius, HalfHeight);
+			const FVector L = P->GetActorLocation();
+			const FVector S = GetActorLocation();
+			if (FMath::Abs(L.X - S.X) < HalfW + Radius && L.Z + HalfHeight > S.Z && L.Z - HalfHeight < TipZ)
+			{
+				GM->StakeFlashTime = Now;
+				UE_LOG(LogTemp, Display, TEXT("[Stake] 第一次碰到珊瑚桩（%s），所有珊瑚桩闪一次"), *Label);
+			}
+		}
+		return;
+	}
+	// 闪一次：0.9 秒内亮起再熄灭
+	const float T = (float)(Now - GM->StakeFlashTime) / 0.9f;
+	Glow->SetOpacity(T < 1.f ? FMath::Sin(T * PI) : 0.f);
 }
 
 void AStick::BeginPlay()

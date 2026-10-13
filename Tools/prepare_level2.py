@@ -158,6 +158,14 @@ def main():
     metrics["Tuba.BellLeft"] = round(float(xs.min()) - w / 2.0, 1)
     metrics["Tuba.BellRight"] = round(float(xs.max() + 1) - w / 2.0, 1)
     metrics["Tuba.BellZ"] = h - row                        # 喇叭口（能站的面）离底边的高度
+    # 喇叭口的斜边：每一列最上面的像素连成的线，取最左一列和最高的一列为两端（相对底边中心，Y 向上）
+    tops = [(x, int(np.nonzero(m[:, x])[0].min())) for x in range(w) if m[:, x].any()]
+    lx, ly = tops[0]
+    rx, ry = min(tops, key=lambda t: t[1])
+    metrics["Tuba.LipLeftX"] = round(float(lx) - w / 2.0, 1)
+    metrics["Tuba.LipLeftZ"] = h - ly
+    metrics["Tuba.LipRightX"] = round(float(rx) - w / 2.0, 1)
+    metrics["Tuba.LipRightZ"] = h - ry
 
     # ---- 背景：底色 + 上下两块音符图案（按第二关_2 稿的位置拼成 1920x1080） ----
     layout = json.load(open(os.path.join(UI2, "layout.json"), encoding="utf-8"))

@@ -457,15 +457,17 @@ namespace
 
 FVector2D GreyArt::ClaySize(EClayShape Shape)
 {
+	// 默认值 = 粘土美术图的原尺寸（关卡尺寸文件里没写时也和图一致），再乘本关的 clayScale
+	const float Scale = FClayTuning::Get().ClayScale;
 	switch (Shape)
 	{
 	case EClayShape::Bar:
 	{
-		const FVector2D Art = FClayLevelArt::Size(TEXT("ClayBar"), FVector2D(24.0, 180.0));
+		const FVector2D Art = FClayLevelArt::SizeRaw(TEXT("ClayBar"), FVector2D(12.0, 145.0)) * Scale;
 		return FVector2D(Art.Y, Art.X); // 美术是竖图，碰撞横放
 	}
-	case EClayShape::Triangle: return FClayLevelArt::Size(TEXT("ClayTriangle"), FVector2D(80.0, 80.0));
-	default: return FClayLevelArt::Size(TEXT("ClayBlock"), FVector2D(60.0, 60.0));
+	case EClayShape::Triangle: return FClayLevelArt::SizeRaw(TEXT("ClayTriangle"), FVector2D(100.0, 86.0)) * Scale;
+	default: return FClayLevelArt::SizeRaw(TEXT("ClayBlock"), FVector2D(90.0, 90.0)) * Scale;
 	}
 }
 
@@ -818,6 +820,26 @@ FGreyArt GreyArt::Stick(const UObject* Ctx, float H)
 		auto Sdf = [&](const FVector2f& P) { return ArtSdf::Box(P, FVector2f(W * 0.5f, H * 0.5f), FVector2f(W * 0.5f - 0.5f, H * 0.5f - 0.5f), 6.5f); };
 		C.FillFn(Sdf, [&](const FVector2f& P) { return P.X < W * 0.4f ? Pal::StickLight : Pal::Stick; });
 		C.Stroke(Sdf, Hex(0x5F585C), 1.5f);
+	});
+}
+
+FGreyArt GreyArt::StakeGlow(const UObject* Ctx, float H, float BallZ, float BallR, float Pad)
+{
+	const float W = BallR * 2.f + Pad * 2.f;
+	const float TotalH = H + Pad * 2.f;
+	return MakeArt(Ctx, FString::Printf(TEXT("stake_glow_%d_%d_%d"), (int32)H, (int32)BallZ, (int32)BallR), W, TotalH, 1.f, FVector2D(0.5, Pad / TotalH), [&](FArtCanvas& C)
+	{
+		const float Cx = W * 0.5f;
+		const FVector2f Ball(Cx, Pad + BallZ);
+		C.Paint([&](const FVector2f& P)
+		{
+			// 尖刺（越往上越细）+ 球形底座
+			const float T = FMath::Clamp((P.Y - Ball.Y) / FMath::Max(H - BallZ, 1.f), 0.f, 1.f);
+			const float Spike = ArtSdf::Segment(P, Ball, FVector2f(Cx, Pad + H), FMath::Lerp(BallR * 0.35f, 1.5f, T));
+			const float D = FMath::Min(Spike, ArtSdf::Circle(P, Ball, BallR));
+			const float A = D < 0.f ? 0.85f : FMath::Pow(FMath::Clamp(1.f - D / Pad, 0.f, 1.f), 1.6f);
+			return FLinearColor(1.f, 0.97f, 0.72f, A);
+		});
 	});
 }
 

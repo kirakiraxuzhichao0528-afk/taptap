@@ -455,6 +455,66 @@
 			"key": "L2.Background",
 			"source": "art/关卡2切图/Background.png",
 			"asset": "/Game/Art/Level2/T_L2_Background"
+		},
+		{
+			"key": "Clay.Morph.Block",
+			"source": "art/粘土变形/图集/Morph_Block.png",
+			"asset": "/Game/Art/Clay/T_ClayMorph_Block"
+		},
+		{
+			"key": "Clay.Morph.Bar",
+			"source": "art/粘土变形/图集/Morph_Bar.png",
+			"asset": "/Game/Art/Clay/T_ClayMorph_Bar"
+		},
+		{
+			"key": "Clay.Morph.Triangle",
+			"source": "art/粘土变形/图集/Morph_Triangle.png",
+			"asset": "/Game/Art/Clay/T_ClayMorph_Triangle"
+		},
+		{
+			"key": "L0.Table",
+			"source": "art/引导关切图/Table.png",
+			"asset": "/Game/Art/Level0/T_L0_Table"
+		},
+		{
+			"key": "L0.Sofa",
+			"source": "art/引导关切图/Sofa.png",
+			"asset": "/Game/Art/Level0/T_L0_Sofa"
+		},
+		{
+			"key": "L0.Bed",
+			"source": "art/引导关切图/Bed.png",
+			"asset": "/Game/Art/Level0/T_L0_Bed"
+		},
+		{
+			"key": "L0.Cabinet",
+			"source": "art/引导关切图/Cabinet.png",
+			"asset": "/Game/Art/Level0/T_L0_Cabinet"
+		},
+		{
+			"key": "L0.Bear",
+			"source": "art/引导关切图/Bear.png",
+			"asset": "/Game/Art/Level0/T_L0_Bear"
+		},
+		{
+			"key": "L0.Console",
+			"source": "art/引导关切图/Console.png",
+			"asset": "/Game/Art/Level0/T_L0_Console"
+		},
+		{
+			"key": "L0.Window",
+			"source": "art/引导关切图/Window.png",
+			"asset": "/Game/Art/Level0/T_L0_Window"
+		},
+		{
+			"key": "L0.Lamp",
+			"source": "art/引导关切图/Lamp.png",
+			"asset": "/Game/Art/Level0/T_L0_Lamp"
+		},
+		{
+			"key": "L0.Background",
+			"source": "art/引导关切图/Background.png",
+			"asset": "/Game/Art/Level0/T_L0_Background"
 		}
 	],
 	"fonts": [

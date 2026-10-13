@@ -174,6 +174,11 @@ ASpeaker::ASpeaker()
 	Antenna->SetupAttachment(Body);
 	ClayCollision::MakeSolid(Antenna, ClayTags::Sticky);
 
+	AntennaWall = CreateDefaultSubobject<UBoxComponent>(TEXT("AntennaWall"));
+	AntennaWall->SetupAttachment(Body);
+	ClayCollision::MakeSolid(AntennaWall, ClayTags::Solid);
+	AntennaWall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
 	BodySprite = CreateSprite(TEXT("BodySprite"), Body);
 	AntennaSprite = CreateSprite(TEXT("AntennaSprite"), Body);
 }
@@ -235,6 +240,13 @@ void ASpeaker::Configure(const FJsonObject& Json)
 		Antenna->SetRelativeLocation(Clay2D::To3D((A + B) * 0.5));
 		Antenna->SetRelativeRotation(Clay2D::AngleToRot(FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X))));
 		AntennaSprite->SetVisibility(false);
+		const float WallH = Num(Json, TEXT("antennaWall"), 0.0);
+		if (WallH > 0.f)
+		{
+			AntennaWall->SetBoxExtent(FVector(6.0, 60.0, WallH * 0.5f));
+			AntennaWall->SetRelativeLocation(Clay2D::To3D(B + FVector2D(0.0, WallH * 0.5f)));
+			AntennaWall->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		}
 	}
 	else if (ReadVec2(Json, TEXT("antenna"), AntennaDef))
 	{
@@ -792,14 +804,26 @@ void ATuba::Configure(const FJsonObject& Json)
 		SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), FClayTuning::Get().FloorZ)));
 		BodyBox->SetBoxExtent(FVector(Size.X * 0.5f, 60.0, BellZ * 0.5f));
 		BodyBox->SetRelativeLocation(FVector(0.0, 0.0, BellZ * 0.5f));
-		RimLeft->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		// 喇叭口是斜的（左低右高）：斜边下面补一块转过的碰撞（借用灰盒的左边沿），触发区也沿斜边放
+		const FVector2D LipL(FClayLevelArt::Get(TEXT("Tuba.LipLeftX"), BellL), FClayLevelArt::Get(TEXT("Tuba.LipLeftZ"), BellZ));
+		const FVector2D LipR(FClayLevelArt::Get(TEXT("Tuba.LipRightX"), BellR), FClayLevelArt::Get(TEXT("Tuba.LipRightZ"), BellZ));
+		const FVector2D LipDir = (LipR - LipL).GetSafeNormal();
+		const FVector2D LipUp(-LipDir.Y, LipDir.X);
+		const float LipLen = (LipR - LipL).Size();
+		const float LipAngle = FMath::RadiansToDegrees(FMath::Atan2(LipDir.Y, LipDir.X));
+		const float LipThick = 80.f;
+		const FVector2D LipMid = (LipL + LipR) * 0.5;
+		RimLeft->SetBoxExtent(FVector(LipLen * 0.5f, 60.0, LipThick * 0.5f));
+		RimLeft->SetRelativeLocation(Clay2D::To3D(LipMid - LipUp * (LipThick * 0.5f)));
+		RimLeft->SetRelativeRotation(Clay2D::AngleToRot(LipAngle));
 		RimRight->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		EnterTrigger->SetBoxExtent(FVector((BellR - BellL) * 0.5f, 50.0, 14.0));
-		EnterTrigger->SetRelativeLocation(FVector((BellL + BellR) * 0.5f, 0.0, BellZ + 12.f));
+		EnterTrigger->SetBoxExtent(FVector(LipLen * 0.5f, 50.0, 14.0));
+		EnterTrigger->SetRelativeLocation(Clay2D::To3D(LipMid + LipUp * 12.f));
+		EnterTrigger->SetRelativeRotation(Clay2D::AngleToRot(LipAngle));
 		BodySprite->SetArt(GreyArt::FromManifest(this, TEXT("L2.Tuba"), [&] { return TubaArt(this, Size.X, Size.Y); }), Size);
 		BodySprite->PlaceBottom(0.f, 0.f);
 		BodySprite->SetLayer(ClayLayer::Prop);
-		PathStart = Clay2D::To2D(GetActorLocation()) + FVector2D((BellL + BellR) * 0.5f, BellZ);
+		PathStart = Clay2D::To2D(GetActorLocation()) + LipMid;
 		LabelOffsetZ = Size.Y + 30.f;
 		return;
 	}
@@ -901,6 +925,7 @@ void ATuba::StartRide(AClayPlayer* Player)
 	Player->GetCharacterMovement()->DisableMovement();
 	Player->GetCharacterMovement()->Velocity = FVector::ZeroVector;
 	Player->SetActorEnableCollision(false);
+	Player->SetActorHiddenInGame(true); // 在管子里面，看不到
 	UE_LOG(LogTemp, Display, TEXT("[Tuba] 钻进大号"));
 	if (AClayGameMode* GM = AClayGameMode::Get(this))
 	{
@@ -917,6 +942,7 @@ void ATuba::FinishRide()
 		return;
 	}
 	Player->SetActorEnableCollision(true);
+	Player->SetActorHiddenInGame(false);
 	UCharacterMovementComponent* Move = Player->GetCharacterMovement();
 	Move->SetMovementMode(MOVE_Falling);
 	Move->Velocity = Clay2D::To3D(ExitVelocity);

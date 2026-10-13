@@ -52,6 +52,11 @@ public:
 	/** 水中状态描述（HUD 用） */
 	FString GetZoneText() const;
 
+	/** 站在「被子」上（引导关的床，家具的 stickyBody）且本体太重：不能走、不能跳 */
+	bool IsStuckOnQuilt() const;
+	/** 动不了时上一次按方向键 / 跳跃的时间（引导关 3 秒后出提示），没按过时 < 0 */
+	double StuckTryTime = -1.0;
+
 private:
 	float PropLaunchSpeed = 0.f; // > 0：正在被机关弹飞
 	float SlideTimer = 0.f;      // > 0：在很滑的斜面上或刚滑出去

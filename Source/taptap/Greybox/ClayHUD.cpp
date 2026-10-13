@@ -492,6 +492,124 @@ void AClayHUD::DrawComplete(AClayGameMode* GM)
 }
 
 // ============================================================================
+// 引导关：文本框、剧情漫画（灰盒）、圆形转场（决策 F6～F8）
+// ============================================================================
+
+void AClayHUD::RefLines(const FString& Str, float CenterX, float Top, int32 Size, const FLinearColor& Color, float LineGap)
+{
+	TArray<FString> Lines;
+	Str.ParseIntoArray(Lines, TEXT("\n"), false);
+	for (int32 i = 0; i < Lines.Num(); ++i)
+	{
+		const FVector2D P = Ref(CenterX, Top + i * RefTextSize(TEXT("国"), Size).Y * LineGap);
+		Text(Lines[i], P.X, P.Y, Size, Color, 0.5f);
+	}
+}
+
+void AClayHUD::DrawDialog(AClayGameMode* GM)
+{
+	if (GM->DialogText.IsEmpty() || GM->IsStoryActive())
+	{
+		return;
+	}
+	// 设计文档写的是「下方文本框」，但引导关的家具都贴着地板，放在下面会挡住角色，所以放在顶部栏下面（Mission 面板左边）
+	const FBox2D Win(FVector2D(300.f, 84.f), FVector2D(1300.f, 224.f));
+	DrawNoteBook(Win);
+	RefLines(GM->DialogText, 800.f, 132.f, 22, Ink);
+	if (!GM->bDialogWaitAction)
+	{
+		const FVector2D P = Ref(1260.f, 194.f);
+		Text(TEXT("点击继续 >"), P.X, P.Y, 14, FLinearColor(Ink.R, Ink.G, Ink.B, 0.55f), 1.f);
+	}
+}
+
+void AClayHUD::DrawStory(AClayGameMode* GM)
+{
+	// 灰盒：深色底 + 下方主角坐在窗边 + 上方 4 个气泡从左往右依次出现（设计文档「引导关」的剧情草图）
+	Box(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, FLinearColor(0.10f, 0.11f, 0.20f, 1.f));
+	const FLinearColor Line(0.86f, 0.80f, 0.92f, 1.f);
+	auto RefRect = [this](const FBox2D& R, const FLinearColor& Fill, const FLinearColor& Edge)
+	{
+		const FBox2D S = RefBox(R);
+		Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Fill);
+		Frame(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Edge, 3.f);
+	};
+	// 窗户 + 窗台 + 主角
+	RefRect(FBox2D(FVector2D(700.f, 640.f), FVector2D(1220.f, 1000.f)), FLinearColor(0.16f, 0.18f, 0.32f, 1.f), Line);
+	RefRect(FBox2D(FVector2D(640.f, 1000.f), FVector2D(1280.f, 1030.f)), FLinearColor(0.30f, 0.27f, 0.40f, 1.f), Line);
+	RefRect(FBox2D(FVector2D(905.f, 820.f), FVector2D(1015.f, 1000.f)), FLinearColor(0.40f, 0.62f, 0.86f, 1.f), Line);
+	RefLines(GM->StoryFigure.IsEmpty() ? FString(TEXT("主角坐在窗边")) : GM->StoryFigure, 960.f, 690.f, 20, Line);
+	// 想象的小圆点
+	for (int32 i = 0; i < 3; ++i)
+	{
+		const FVector2D P = Ref(900.f - i * 50.f, 600.f - i * 50.f);
+		const float R = (6.f + i * 3.f) * UIScale;
+		Box(P.X - R, P.Y - R, R * 2.f, R * 2.f, Line);
+	}
+	// 气泡
+	static const FBox2D Bubbles[4] = {
+		FBox2D(FVector2D(80.f, 80.f), FVector2D(520.f, 440.f)),
+		FBox2D(FVector2D(560.f, 60.f), FVector2D(1000.f, 440.f)),
+		FBox2D(FVector2D(1040.f, 60.f), FVector2D(1480.f, 440.f)),
+		FBox2D(FVector2D(1520.f, 80.f), FVector2D(1860.f, 640.f)) };
+	const int32 Shown = FMath::Min(GM->StoryStage, GM->StoryBubbles.Num());
+	for (int32 i = 0; i < Shown && i < 4; ++i)
+	{
+		RefRect(Bubbles[i], FLinearColor(0.96f, 0.93f, 0.86f, 1.f), Ink);
+		const FVector2D N = Ref(Bubbles[i].Min.X + 36.f, Bubbles[i].Min.Y + 30.f);
+		Text(FString::FromInt(i + 1), N.X, N.Y, 28, Accent);
+		RefLines(GM->StoryBubbles[i], Bubbles[i].GetCenter().X, Bubbles[i].Min.Y + 110.f, 20, Ink);
+		const FVector2D G = Ref(Bubbles[i].GetCenter().X, Bubbles[i].Max.Y - 60.f);
+		Text(TEXT("（剧情插画，待美术）"), G.X, G.Y, 14, FLinearColor(Ink.R, Ink.G, Ink.B, 0.45f), 0.5f);
+	}
+	const FVector2D Hint = Ref(1860.f, 1040.f);
+	Text(Shown < GM->StoryBubbles.Num() ? TEXT("点击继续 >") : TEXT("点击进入关卡 >"), Hint.X, Hint.Y, 16, Line, 1.f);
+}
+
+void AClayHUD::DrawIris(AClayGameMode* GM, AClayPlayer* Player)
+{
+	if (GM->IrisRadius >= 0.999f)
+	{
+		return;
+	}
+	const FLinearColor Black(0.f, 0.f, 0.f, 1.f);
+	FVector2D C(Canvas->ClipX * 0.5f, Canvas->ClipY * 0.5f);
+	if (GM->bIrisOnPlayer && Player)
+	{
+		C = WorldToScreen(Player->GetActorLocation());
+	}
+	// 半径 1 = 圆心到最远的角，整屏都看得见
+	const float Far = FMath::Max(FMath::Max(C.Size(), FVector2D(Canvas->ClipX - C.X, C.Y).Size()),
+		FMath::Max(FVector2D(C.X, Canvas->ClipY - C.Y).Size(), FVector2D(Canvas->ClipX - C.X, Canvas->ClipY - C.Y).Size()));
+	const float R = GM->IrisRadius * Far;
+	if (R < 1.f)
+	{
+		Box(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, Black);
+		return;
+	}
+	// 中间一张「黑底透明圆洞」的图，四周补黑块
+	UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(this);
+	UTexture2D* Hole = Sub ? Sub->GetOrPaint(TEXT("ui_iris_hole"), 256.f, 256.f, 1.f, [](FArtCanvas& Cv)
+	{
+		Cv.Paint([](const FVector2f& P)
+		{
+			const float D = (P - FVector2f(128.f, 128.f)).Size();
+			return FLinearColor(0.f, 0.f, 0.f, FMath::Clamp((D - 126.f) / 2.f, 0.f, 1.f));
+		});
+	}) : nullptr;
+	if (Hole)
+	{
+		FCanvasTileItem Tile(C - FVector2D(R, R), Hole->GetResource(), FVector2D(R * 2.f, R * 2.f), FLinearColor::White);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	}
+	Box(0.f, 0.f, Canvas->ClipX, FMath::Max(C.Y - R, 0.f), Black);
+	Box(0.f, C.Y + R, Canvas->ClipX, FMath::Max(Canvas->ClipY - C.Y - R, 0.f), Black);
+	Box(0.f, C.Y - R, FMath::Max(C.X - R, 0.f), R * 2.f, Black);
+	Box(C.X + R, C.Y - R, FMath::Max(Canvas->ClipX - C.X - R, 0.f), R * 2.f, Black);
+}
+
+// ============================================================================
 // DrawHUD
 // ============================================================================
 
@@ -520,8 +638,25 @@ void AClayHUD::DrawHUD()
 		}
 	}
 
+	if (GM->IsStoryActive())
+	{
+		// 剧情漫画盖住整个画面（暂停菜单仍可打开）
+		DrawStory(GM);
+		DrawIris(GM, Player);
+		if (PC && PC->IsMenuOpen())
+		{
+			DrawPauseMenu(PC);
+		}
+		if (PC)
+		{
+			PC->SetUIRects(MoveTemp(HitRects));
+		}
+		return;
+	}
+	DrawIris(GM, Player);
 	DrawTopBar(GM, PC, Player);
 	DrawMission(GM, Player);
+	DrawDialog(GM);
 
 	// ---- 放置状态 ----
 	if (PC && PC->IsPlacing())

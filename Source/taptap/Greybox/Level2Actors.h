@@ -37,6 +37,9 @@ private:
 	TObjectPtr<UBoxComponent> TopTrigger;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UBoxComponent> Antenna;
+	/** 天线顶上的空气墙（布局 antennaWall = 往上加的高度），不让角色直接跳过天线 */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UBoxComponent> AntennaWall;
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> BodySprite;
 	UPROPERTY()

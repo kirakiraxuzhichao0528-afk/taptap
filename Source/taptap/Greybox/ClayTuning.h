@@ -81,7 +81,7 @@ struct FClayTuning
 	float ClayMassKg = 10.f;
 	float PierceSpeed = 90.f;       // 三角尖端刺破所需速度
 	float RotateStep = 15.f;        // 滚轮每格旋转角度
-	float WheelScale = 1.0f;        // 分裂轮盘美术图的缩放
+	float WheelScale = 0.75f;       // 分裂轮盘美术图的缩放（试玩反馈：1.0 太大）
 	float RecallTime = 0.25f;
 	float SplitLockTime = 0.6f;     // 分裂/回收转换动画时长，期间不能再次分裂
 

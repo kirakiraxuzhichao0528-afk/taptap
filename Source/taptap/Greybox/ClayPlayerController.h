@@ -4,7 +4,7 @@
 //  分裂状态下：右键切换轮盘选项；左键按住拖动预览，松开放置（放置后自动退出）；滚轮旋转长条/三角
 //  普通状态下：左键点击范围内的粘土回收      R：高亮回收范围与可回收粘土
 //  Esc：暂停菜单（继续 / 重新开始 / 返回卧室 / 设置 / 退出）
-//  F1 名称标签   F5 重置关卡（重新读取 JSON）   F9 导出程序素材 PNG
+//  F1 名称标签   F2 切换关卡1 / 关卡2（调试）   F5 重置关卡（重新读取 JSON）   F9 导出程序素材 PNG
 #pragma once
 
 #include "CoreMinimal.h"
@@ -28,8 +28,11 @@ public:
 	enum class EState : uint8 { Green, Yellow, Red };
 
 	AClayPreview();
+	virtual void Tick(float DeltaSeconds) override;
+	/** 换形状时播一次「球变成该形状」的变形动画 */
 	void SetShape(EClayShape NewShape);
 	AClayPiece::FPlacementTest Evaluate(const FVector2D& Pos, float Angle, const TArray<const AActor*>& Ignore);
+	/** 从隐藏变成显示时也播一次变形动画 */
 	void Show(bool bVisible);
 	EState GetState() const { return State; }
 
@@ -40,13 +43,22 @@ private:
 	TObjectPtr<UFlatSpriteComponent> Ghost;
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> Arrow;
+	/** 变形动画（播放时代替虚影）：图集来自 Tools/prepare_morph.py */
+	UPROPERTY()
+	TObjectPtr<UFlatSpriteComponent> Morph;
 
 	/** 用 UI 切图显示预览（黄 / 绿两套图，红色 = 黄图染红）；没有切图时返回 false，继续用灰盒虚影 */
 	bool ApplyArt();
+	void StartMorph();
+	void StopMorph();
 
 	EClayShape Shape = EClayShape::Count;
 	EState State = EState::Yellow;
 	FString AppliedArtKey;
+	/** 变形动画已播放的时间；< 0 表示没在播 */
+	float MorphTime = -1.f;
+	int32 MorphFrames = 0;
+	float MorphFps = 24.f;
 };
 
 /** 分裂轮盘：角色右上方的一段弧形，4 格依次为 长条 / 方块 / 三角 / × */

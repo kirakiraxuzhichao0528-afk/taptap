@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "Greybox/ClayTuning.h"
 #include "ClayGameMode.generated.h"
 
 class AGreyboxActor;
@@ -13,6 +14,7 @@ class ARing;
 class AExitGate;
 class ACameraActor;
 class FJsonObject;
+class ATutorialDirector;
 
 struct FFlowSample
 {
@@ -64,6 +66,8 @@ public:
 
 	/** F5：重新读取 JSON 并重建关卡 */
 	void ResetLevel();
+	/** F2（调试）：在引导关（0）、关卡1、关卡2 之间循环切换，重新读取布局 */
+	void SwitchLevel();
 
 	// ---- 水流 ----
 	FFlowSample SampleFlow(const FVector& Pos, const AActor* Who) const;
@@ -99,6 +103,39 @@ public:
 	FOnReturnToBedroom OnReturnToBedroom;
 	/** 系统设置里的亮度：相机后处理的曝光补偿 */
 	void ApplyDisplaySettings();
+
+	// ---- 引导关（关卡 0，决策 F4～F8） ----
+	/** 玩家的操作，引导流程按「做过没有」判断（控制器在发生时调用） */
+	enum class ETutorialEvent : uint8 { EnterSplit, StartDrag, Rotate, Place, PlaceBlock, Recall, Count };
+	void NoteTutorialEvent(ETutorialEvent Event);
+	/** 轮盘选到过的形状 */
+	void NoteTutorialShape(EClayShape Shape);
+	int32 GetTutorialEventCount(ETutorialEvent Event) const { return TutorialEvents[(int32)Event]; }
+	/** 选到过的形状（按位：1 << 形状） */
+	uint8 TutorialShapesSeen = 0;
+	/** 下方文本框（引导流程写入，HUD 显示）；空 = 不显示。bDialogWaitAction：这句在等玩家操作 */
+	FString DialogText;
+	bool bDialogWaitAction = false;
+	ATutorialDirector* GetTutorialDirector() const;
+	/** 点鼠标左键：剧情翻下一格（用掉这次点击，返回 true）/ 旁白翻下一句（不用掉，照常当成游戏操作） */
+	bool OnUIClick();
+	/** 剧情漫画（灰盒，决策 F6）：-1 = 不显示；0～4 = 已经出现的气泡数。文字来自布局 JSON 的 "story" */
+	int32 StoryStage = -1;
+	FString StoryFigure;
+	TArray<FString> StoryBubbles;
+	bool IsStoryActive() const { return StoryStage >= 0; }
+	/** 圆形转场：可视圆的大小，1 = 全开（不画），0 = 全黑。bIrisOnPlayer：圆心在角色身上，否则在画面中心 */
+	float IrisRadius = 1.f;
+	bool bIrisOnPlayer = false;
+	/** 剧情、转场、关灯演出时不能操作角色 */
+	bool IsInputBlocked() const;
+	/** 台灯：碰到就关灯 → 圆形收缩 → 通关 */
+	bool bLampOff = false;
+	void OnLampOff();
+
+	// ---- 关卡1 ----
+	/** 角色第一次碰到珊瑚桩的时间：所有珊瑚桩一起闪一次提示（整关只闪一次）；还没碰到时 < 0 */
+	double StakeFlashTime = -1.0;
 
 	// ---- 关卡2 ----
 	/** 按布局 JSON 的 "id" 找物件 */
@@ -155,6 +192,18 @@ private:
 	void TickAutoTest(float DeltaSeconds);
 	void UpdateCamera(float DeltaSeconds, bool bSnap);
 	void TickAutoTestLevel2(float DeltaSeconds, float Prev);
+	void TickAutoTestLevel0(float DeltaSeconds, float Prev);
+	void TickIris(float DeltaSeconds);
+
+	int32 TutorialEvents[(int32)ETutorialEvent::Count] = {};
+	TWeakObjectPtr<ATutorialDirector> Tutorial;
+	/** 剧情只在第一次进引导关时播（F5 / 重启游戏不再播） */
+	bool bStoryShown = false;
+	enum class EIrisPhase : uint8 { None, StoryClose, StoryHold, StoryOpen, LampClose, LampHold, LampFinal, Black };
+	EIrisPhase IrisPhase = EIrisPhase::None;
+	float IrisTime = 0.f;
+	int32 L0Stage = 0;
+	float L0StageTime = 0.f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;
