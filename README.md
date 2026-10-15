@@ -106,11 +106,12 @@ git lfs unlock Content/Maps/L_Room.umap
 | 关卡1 布局与调参 | `Content/Greybox/Level1_Layout.json`（文本文件，可以正常合并） |
 | 引导关布局与调参 | `Content/Greybox/Level0_Layout.json`；启动参数加 `-GreyboxLevel=0` 进入引导关（床铺），旁白、教学步骤的文字也在这个文件里 |
 | 关卡2 布局与调参 | `Content/Greybox/Level2_Layout.json`；启动参数加 `-GreyboxLevel=2` 进入关卡2 |
-| 陀螺关布局与调参 | `Content/Greybox/Level3_Layout.json`；启动参数加 `-GreyboxLevel=3` 进入陀螺关（代码在 `Source/taptap/Top/`） |
+| 陀螺关布局与调参 | `Content/Greybox/Level3_Layout.json`；启动参数加 `-GreyboxLevel=3` 进入陀螺关，或在关卡2 按 **F2**（代码在 `Source/taptap/Top/`） |
+| 陀螺关操作 | WASD 移动、空格 冲刺、Shift 稳住、Esc 暂停菜单（和 2D 关卡同一套）、H 重看教学、R 重来；第一次进关会弹操作教学（看过的记录在 `Saved/Config/<平台>/GameUserSettings.ini` 的 `[TopLevel] TutorialSeen`，删掉这一行会重新弹） |
 | 关卡物件美术更新后 | 引导关：`prepare_level0.py`，关卡1：`prepare_level.py`，关卡2：`prepare_level2.py`，然后 `import_art.py` |
 | 粘土变形动画更新后 | `prepare_morph.py` → `import_art.py`，详见 Docs/技术档案/2D关卡-粘土变形动画.md |
 | 改完 JSON 立即生效 | 游戏里按 **F5** |
-| 切换关卡（调试：引导关 → 关卡1 → 关卡2 → 引导关） | 游戏里按 **F2** |
+| 切换关卡（调试：引导关 → 关卡1 → 关卡2 → 陀螺关 → 引导关） | 游戏里按 **F2**（进出陀螺关会重新加载场景，闪一下） |
 | 显示 / 隐藏物件名称 | **F1** |
 | 导出程序绘制的素材 PNG | **F9** → `Saved/GreyboxArt/` |
 | 美术图导入成 UE 资源 | 在 `Content/Art/ArtManifest.json` 登记，然后运行 `Tools/import_art.py` |

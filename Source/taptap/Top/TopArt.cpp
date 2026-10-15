@@ -28,11 +28,13 @@ namespace
 	const FLinearColor Cream(0.97f, 0.93f, 0.84f, 1.f);
 }
 
-FGreyArt TopArt::Body(const UObject* Ctx, float Radius, const FLinearColor& Color)
+FGreyArt TopArt::Body(const UObject* Ctx, float Radius, const FLinearColor& Color, const FLinearColor& RingColor)
 {
 	const float R = Radius;
 	const float Size = R * 2.f + 6.f;
-	const FString Key = FString::Printf(TEXT("top_body_%d_%s"), FMath::RoundToInt(R), *Color.ToFColor(false).ToHex());
+	// 攻击环：装了配件就用配件的颜色，没装是灰色金属
+	const FLinearColor RingBase = RingColor.A > 0.f ? RingColor : Mix(Color, FLinearColor(0.55f, 0.55f, 0.58f, 1.f), 0.55f);
+	const FString Key = FString::Printf(TEXT("top_body_%d_%s_%s"), FMath::RoundToInt(R), *Color.ToFColor(false).ToHex(), *RingBase.ToFColor(false).ToHex());
 	return Make(Ctx, Key, Size, Size, R < 60.f ? 3.f : 2.f, [&](FArtCanvas& C)
 	{
 		const FVector2f O(Size * 0.5f, Size * 0.5f);
@@ -57,7 +59,7 @@ FGreyArt TopArt::Body(const UObject* Ctx, float Radius, const FLinearColor& Colo
 		{
 			const FVector2f D = (P - O) / R;
 			const float Light = FMath::Clamp(-D.X * 0.6f + D.Y * 0.8f, -1.f, 1.f);
-			return Shade(Mix(Color, FLinearColor(0.55f, 0.55f, 0.58f, 1.f), 0.55f), 0.75f + Light * 0.25f);
+			return Shade(RingBase, 0.75f + Light * 0.25f);
 		});
 		C.Stroke(RingSdf, Ink, FMath::Max(2.f, R * 0.05f));
 		// 齿上的高光，转起来能看出方向
@@ -178,5 +180,243 @@ FGreyArt TopArt::Solid(const UObject* Ctx)
 	return Make(Ctx, TEXT("top_solid"), 8.f, 8.f, 1.f, [&](FArtCanvas& C)
 	{
 		C.Paint([](const FVector2f&) { return FLinearColor::White; });
+	});
+}
+
+FGreyArt TopArt::Shard(const UObject* Ctx)
+{
+	const float S = 22.f;
+	return Make(Ctx, TEXT("top_shard"), S, S, 3.f, [&](FArtCanvas& C)
+	{
+		const FVector2f O(S * 0.5f, S * 0.5f);
+		const TArray<FVector2f> Pts = { O + FVector2f(0.f, 9.f), O + FVector2f(6.f, 0.f), O + FVector2f(0.f, -9.f), O + FVector2f(-6.f, 0.f) };
+		auto Sdf = [&](const FVector2f& P) { return ArtSdf::Polygon(P, Pts); };
+		C.Shape(Sdf, FLinearColor(1.f, 0.82f, 0.3f, 1.f), FLinearColor(0.55f, 0.32f, 0.08f, 1.f), 1.5f);
+		C.Fill([&](const FVector2f& P) { return ArtSdf::Segment(P, O + FVector2f(-1.f, 5.f), O + FVector2f(2.f, 1.f), 1.2f); }, FLinearColor(1.f, 1.f, 0.9f, 0.9f));
+	});
+}
+
+FGreyArt TopArt::Blade(const UObject* Ctx)
+{
+	const float S = 34.f;
+	return Make(Ctx, TEXT("top_blade"), S, S, 3.f, [&](FArtCanvas& C)
+	{
+		const FVector2f O(S * 0.5f, S * 0.5f);
+		// 弯月形刀片：尖朝 +X
+		const TArray<FVector2f> Pts = { O + FVector2f(15.f, 0.f), O + FVector2f(-8.f, 10.f), O + FVector2f(-4.f, 0.f), O + FVector2f(-8.f, -10.f) };
+		auto Sdf = [&](const FVector2f& P) { return ArtSdf::Polygon(P, Pts) - 0.5f; };
+		C.Shape(Sdf, FLinearColor(0.86f, 0.9f, 0.95f, 1.f), FLinearColor(0.2f, 0.24f, 0.3f, 1.f), 2.f);
+		C.Fill([&](const FVector2f& P) { return ArtSdf::Segment(P, O + FVector2f(-4.f, 5.f), O + FVector2f(10.f, 0.5f), 1.f); }, FLinearColor(1.f, 1.f, 1.f, 0.9f));
+	});
+}
+
+FGreyArt TopArt::WindPuff(const UObject* Ctx)
+{
+	const float S = 48.f;
+	return Make(Ctx, TEXT("top_wind"), S, S, 1.5f, [&](FArtCanvas& C)
+	{
+		const FVector2f O(S * 0.5f, S * 0.5f);
+		C.Paint([&](const FVector2f& P)
+		{
+			const float D = (P - O).Size() / (S * 0.5f);
+			const float A = FMath::Clamp(1.f - D, 0.f, 1.f);
+			return FLinearColor(0.75f, 0.95f, 0.7f, FMath::SmoothStep(0.f, 0.6f, A) * 0.7f);
+		});
+	});
+}
+
+FGreyArt TopArt::PartIcon(const UObject* Ctx, ETopPart Part)
+{
+	const float S = 96.f;
+	const FLinearColor Col = TopParts::Color(Part);
+	return Make(Ctx, FString::Printf(TEXT("top_icon_%d"), (int32)Part), S, S, 1.f, [&](FArtCanvas& C)
+	{
+		const FVector2f O(S * 0.5f, S * 0.5f);
+		C.Fill([&](const FVector2f& P) { return ArtSdf::Circle(P, O, 46.f); }, FLinearColor(0.12f, 0.1f, 0.09f, 0.55f));
+		switch (TopParts::SlotOf(Part))
+		{
+		case ETopSlot::Ring:
+		{
+			// 攻击环：带齿的圆环
+			auto Sdf = [&](const FVector2f& P)
+			{
+				const FVector2f D = P - O;
+				const float Ang = FMath::Atan2(D.Y, D.X);
+				const float Teeth = Part == ETopPart::Saw ? FMath::Max(0.f, FMath::Sin(Ang * 8.f)) * 7.f : 0.f;
+				return FMath::Abs(D.Size() - 28.f) - (8.f + Teeth * 0.5f) - Teeth * 0.5f;
+			};
+			C.Shape(Sdf, Col, Ink, 2.5f);
+			if (Part == ETopPart::Blade)
+			{
+				for (int32 i = 0; i < 3; ++i)
+				{
+					const float A = FMath::DegreesToRadians(30.f + i * 120.f);
+					const FVector2f Dir(FMath::Cos(A), FMath::Sin(A));
+					const FVector2f Side(-Dir.Y, Dir.X);
+					const TArray<FVector2f> Pts = { O + Dir * 44.f, O + Dir * 26.f + Side * 9.f, O + Dir * 30.f };
+					C.Shape([&](const FVector2f& P) { return ArtSdf::Polygon(P, Pts); }, FLinearColor(0.95f, 0.97f, 1.f, 1.f), Ink, 2.f);
+				}
+			}
+			if (Part == ETopPart::Magnet)
+			{
+				C.Fill([&](const FVector2f& P) { return ArtSdf::Box(P, O + FVector2f(0.f, 28.f), FVector2f(7.f, 9.f)); }, FLinearColor(0.9f, 0.3f, 0.3f, 1.f));
+				C.Fill([&](const FVector2f& P) { return ArtSdf::Box(P, O + FVector2f(0.f, -28.f), FVector2f(7.f, 9.f)); }, FLinearColor(0.35f, 0.5f, 0.95f, 1.f));
+			}
+			break;
+		}
+		case ETopSlot::Disc:
+		{
+			// 配重盘：实心圆盘，偏心盘的重心画在一边
+			C.Shape([&](const FVector2f& P) { return ArtSdf::Circle(P, O, 34.f); }, Col, Ink, 2.5f);
+			const FVector2f W = Part == ETopPart::Eccentric ? O + FVector2f(13.f, 8.f) : O;
+			const float WR = Part == ETopPart::Heavy ? 18.f : Part == ETopPart::Wide ? 8.f : 11.f;
+			C.Shape([&](const FVector2f& P) { return ArtSdf::Circle(P, W, WR); }, Shade(Col, 0.6f), Ink, 2.f);
+			if (Part == ETopPart::Wide)
+			{
+				C.Stroke([&](const FVector2f& P) { return ArtSdf::Circle(P, O, 43.f); }, Col, 3.f);
+			}
+			break;
+		}
+		case ETopSlot::Tip:
+		{
+			// 轴尖：从侧面看的尖头
+			const float Half = Part == ETopPart::Flat ? 16.f : Part == ETopPart::Sharp ? 7.f : 12.f;
+			const TArray<FVector2f> Pts = { O + FVector2f(-24.f, 26.f), O + FVector2f(24.f, 26.f), O + FVector2f(Half, -22.f), O + FVector2f(-Half, -22.f) };
+			C.Shape([&](const FVector2f& P) { return ArtSdf::Polygon(P, Pts); }, Col, Ink, 2.5f);
+			if (Part == ETopPart::Ball)
+			{
+				C.Shape([&](const FVector2f& P) { return ArtSdf::Circle(P, O + FVector2f(0.f, -26.f), 12.f); }, Shade(Col, 1.2f), Ink, 2.f);
+			}
+			if (Part == ETopPart::Rubber)
+			{
+				C.Fill([&](const FVector2f& P) { return ArtSdf::Box(P, O + FVector2f(0.f, -24.f), FVector2f(14.f, 6.f), 4.f); }, FLinearColor(0.75f, 0.3f, 0.25f, 1.f));
+			}
+			break;
+		}
+		default:
+		{
+			// 核心：发光的圆
+			C.Paint([&](const FVector2f& P)
+			{
+				const float D = (P - O).Size() / 42.f;
+				const float A = FMath::Clamp(1.f - D, 0.f, 1.f);
+				return FLinearColor(Col.R, Col.G, Col.B, A * 0.6f);
+			});
+			C.Shape([&](const FVector2f& P) { return ArtSdf::Circle(P, O, 20.f); }, Col, Ink, 2.5f);
+			if (Part == ETopPart::Shield)
+			{
+				C.Stroke([&](const FVector2f& P) { return ArtSdf::Circle(P, O, 34.f); }, Col, 4.f);
+			}
+			if (Part == ETopPart::Dash)
+			{
+				const TArray<FVector2f> Pts = { O + FVector2f(-8.f, 10.f), O + FVector2f(10.f, 0.f), O + FVector2f(-8.f, -10.f) };
+				C.Fill([&](const FVector2f& P) { return ArtSdf::Polygon(P, Pts); }, Cream);
+			}
+			if (Part == ETopPart::Regen)
+			{
+				C.Stroke([&](const FVector2f& P) { return FMath::Abs((P - O).Size() - 10.f) - 2.f; }, Cream, 3.f);
+			}
+			break;
+		}
+		}
+	});
+}
+
+FGreyArt TopArt::EnemyBullet(const UObject* Ctx)
+{
+	const float S = 28.f;
+	return Make(Ctx, TEXT("top_enemy_bullet"), S, S, 3.f, [&](FArtCanvas& C)
+	{
+		const FVector2f O(S * 0.5f, S * 0.5f);
+		// 外圈淡红光晕 + 深红描边的亮球 + 白色高光
+		C.Paint([&](const FVector2f& P)
+		{
+			const float D = (P - O).Size() / (S * 0.5f);
+			return FLinearColor(1.f, 0.3f, 0.25f, FMath::Clamp(1.f - D, 0.f, 1.f) * 0.5f);
+		});
+		C.Shape([&](const FVector2f& P) { return ArtSdf::Circle(P, O, 8.f); }, FLinearColor(1.f, 0.42f, 0.32f, 1.f), FLinearColor(0.45f, 0.06f, 0.05f, 1.f), 2.f);
+		C.Fill([&](const FVector2f& P) { return ArtSdf::Circle(P, O + FVector2f(-2.f, 2.5f), 2.8f); }, FLinearColor(1.f, 0.95f, 0.9f, 0.95f));
+	});
+}
+
+// ============================================================================
+// G-4 场地区块
+// ============================================================================
+
+FGreyArt TopArt::Vinyl(const UObject* Ctx, float Radius)
+{
+	const float R = Radius, Size = R * 2.f + 4.f;
+	return Make(Ctx, FString::Printf(TEXT("top_vinyl_%d"), FMath::RoundToInt(R)), Size, Size, FMath::Clamp(500.f / R, 0.5f, 1.5f), [&](FArtCanvas& C)
+	{
+		const FVector2f O(Size * 0.5f, Size * 0.5f);
+		auto Sdf = [&](const FVector2f& P) { return ArtSdf::Circle(P, O, R); };
+		// 黑胶：一圈圈细纹 + 一道斜着的反光（转起来能看出在转）
+		C.FillFn(Sdf, [&](const FVector2f& P)
+		{
+			const FVector2f D = P - O;
+			const float Dist = D.Size() / R;
+			const float Groove = 0.5f + 0.5f * FMath::Sin(Dist * 180.f);
+			const float Ang = FMath::Atan2(D.Y, D.X);
+			const float Shine = FMath::Pow(FMath::Abs(FMath::Cos(Ang - 0.8f)), 12.f) * 0.18f;
+			const float V = 0.1f + Groove * 0.035f + Shine;
+			return FLinearColor(V, V, V * 1.05f, 1.f);
+		});
+		C.Stroke(Sdf, FLinearColor(0.05f, 0.04f, 0.04f, 1.f), 4.f);
+		C.Stroke([&](const FVector2f& P) { return ArtSdf::Circle(P, O, R * 0.97f); }, FLinearColor(0.3f, 0.3f, 0.32f, 0.6f), 2.f);
+	});
+}
+
+FGreyArt TopArt::Bowl(const UObject* Ctx, float Radius)
+{
+	const float R = Radius, Size = R * 2.f + 4.f;
+	return Make(Ctx, FString::Printf(TEXT("top_bowl_%d"), FMath::RoundToInt(R)), Size, Size, FMath::Clamp(400.f / R, 0.4f, 1.f), [&](FArtCanvas& C)
+	{
+		const FVector2f O(Size * 0.5f, Size * 0.5f);
+		// 凹下去：越往中心越暗，加几圈等高线，左上边缘受光
+		C.Paint([&](const FVector2f& P)
+		{
+			const FVector2f D = (P - O) / R;
+			const float Dist = D.Size();
+			if (Dist > 1.f)
+			{
+				return FLinearColor(0.f, 0.f, 0.f, 0.f);
+			}
+			const float Depth = 1.f - Dist;
+			const float Ring = FMath::Frac(Dist * 6.f) < 0.06f ? 0.08f : 0.f;
+			const float Rim = FMath::Clamp(-(D.X * -0.6f + D.Y * 0.8f), 0.f, 1.f) * FMath::SmoothStep(0.8f, 1.f, Dist) * 0.25f;
+			return FLinearColor(0.25f, 0.16f, 0.1f, FMath::Clamp(Depth * 0.45f + Ring + Rim, 0.f, 0.6f));
+		});
+		C.Stroke([&](const FVector2f& P) { return ArtSdf::Circle(P, O, R); }, FLinearColor(0.35f, 0.22f, 0.14f, 0.7f), 4.f);
+	});
+}
+
+FGreyArt TopArt::Plank(const UObject* Ctx, float Length, float Width)
+{
+	const float L = Length, W = Width;
+	return Make(Ctx, FString::Printf(TEXT("top_plank_%d_%d"), FMath::RoundToInt(L), FMath::RoundToInt(W)), L, W, FMath::Clamp(600.f / L, 0.4f, 1.f), [&](FArtCanvas& C)
+	{
+		const FVector2f Ctr(L * 0.5f, W * 0.5f);
+		auto Sdf = [&](const FVector2f& P) { return ArtSdf::Box(P, Ctr, FVector2f(L * 0.5f - 3.f, W * 0.5f - 3.f), 12.f); };
+		C.FillFn(Sdf, [&](const FVector2f& P)
+		{
+			const float Grain = 0.5f + 0.5f * FMath::Sin(P.Y * 0.35f + FMath::Sin(P.X * 0.01f) * 3.f);
+			const float Board = FMath::Frac(P.Y / (W / 3.f)) < 0.03f ? 0.75f : 1.f;
+			return FLinearColor((0.62f + Grain * 0.06f) * Board, (0.44f + Grain * 0.05f) * Board, (0.28f + Grain * 0.03f) * Board, 1.f);
+		});
+		C.Stroke(Sdf, Ink, 4.f);
+	});
+}
+
+FGreyArt TopArt::SoftDisc(const UObject* Ctx)
+{
+	const float S = 128.f;
+	return Make(Ctx, TEXT("top_softdisc"), S, S, 1.f, [&](FArtCanvas& C)
+	{
+		const FVector2f O(S * 0.5f, S * 0.5f);
+		C.Paint([&](const FVector2f& P)
+		{
+			const float D = (P - O).Size() / (S * 0.5f);
+			return FLinearColor(1.f, 1.f, 1.f, FMath::SmoothStep(0.f, 0.25f, FMath::Clamp(1.f - D, 0.f, 1.f)));
+		});
 	});
 }

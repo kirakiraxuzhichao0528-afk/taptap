@@ -465,213 +465,28 @@ void AClayPlayerController::SetMenuOpen(bool bOpen)
 			ClayPawn->SetRangeVisible(false);
 		}
 	}
-	SetMenuPage(bOpen ? EMenuPage::Menu : EMenuPage::Closed, 0);
+	PauseMenu.SetPage(bOpen ? EMenuPage::Menu : EMenuPage::Closed, 0);
 	SetPause(bOpen);
 }
 
-void AClayPlayerController::SetMenuPage(EMenuPage Page, int32 Index)
+FGreyboxPauseMenu::FHooks AClayPlayerController::MenuHooks()
 {
-	MenuPage = Page;
-	MenuIndex = Index;
-	DragSlider = INDEX_NONE;
-}
-
-int32 AClayPlayerController::MenuItemCount() const
-{
-	switch (MenuPage)
-	{
-	case EMenuPage::Menu: return 3;
-	case EMenuPage::Settings: return NumSettingsRows;
-	case EMenuPage::ConfirmRestart:
-	case EMenuPage::ConfirmQuit: return 2;
-	default: return 0;
-	}
-}
-
-void AClayPlayerController::ActivateMenuItem(int32 Index)
-{
-	AClayGameMode* GM = AClayGameMode::Get(this);
-	switch (MenuPage)
-	{
-	case EMenuPage::Menu:
-		// 确认框默认选中「取消」，避免误操作
-		SetMenuPage(Index == 0 ? EMenuPage::Settings : (Index == 1 ? EMenuPage::ConfirmRestart : EMenuPage::ConfirmQuit), Index == 0 ? 0 : 1);
-		break;
-	case EMenuPage::ConfirmRestart:
-	case EMenuPage::ConfirmQuit:
-		if (Index == 1)
-		{
-			SetMenuPage(EMenuPage::Menu, MenuPage == EMenuPage::ConfirmRestart ? 1 : 2);
-			break;
-		}
-		{
-			const bool bRestart = MenuPage == EMenuPage::ConfirmRestart;
-			SetMenuOpen(false);
-			if (GM)
-			{
-				bRestart ? GM->ResetLevel() : GM->ReturnToBedroom();
-			}
-		}
-		break;
-	case EMenuPage::Settings:
-		if (Index == 7)
-		{
-			FClaySettings::Get().ResetToDefaults();
-			if (GM)
-			{
-				GM->ApplyDisplaySettings();
-			}
-		}
-		else if (Index == 8)
-		{
-			SetMenuPage(EMenuPage::Menu, 0);
-		}
-		else if (Index >= 5)
-		{
-			AdjustSetting(Index, 1);
-		}
-		break;
-	default:
-		break;
-	}
-}
-
-void AClayPlayerController::AdjustSetting(int32 Row, int32 Dir)
-{
-	FClaySettings& S = FClaySettings::Get();
-	if (Row < NumSliders)
-	{
-		S.SetSlider(Row, S.GetSlider(Row) + 0.1f * Dir);
-		S.Save();
-	}
-	else if (Row == 5)
-	{
-		FClaySettings::SetQuality((FClaySettings::GetQuality() + Dir + 3) % 3);
-	}
-	else if (Row == 6)
-	{
-		FClaySettings::SetFullscreen(!FClaySettings::IsFullscreen());
-	}
-	if (AClayGameMode* GM = AClayGameMode::Get(this))
-	{
-		GM->ApplyDisplaySettings();
-	}
+	FGreyboxPauseMenu::FHooks H;
+	H.SetOpen = [this](bool bOpen) { SetMenuOpen(bOpen); };
+	H.Restart = [this]() { if (AClayGameMode* GM = AClayGameMode::Get(this)) { GM->ResetLevel(); } };
+	H.Quit = [this]() { if (AClayGameMode* GM = AClayGameMode::Get(this)) { GM->ReturnToBedroom(); } };
+	H.DisplayChanged = [this]() { if (AClayGameMode* GM = AClayGameMode::Get(this)) { GM->ApplyDisplaySettings(); } };
+	return H;
 }
 
 bool AClayPlayerController::MouseIn(const FName& Name, FVector2D* OutMouse) const
 {
-	float X = 0.f, Y = 0.f;
-	const FBox2D* R = UIRects.Find(Name);
-	if (!R || !GetMousePosition(X, Y))
-	{
-		return false;
-	}
-	if (OutMouse)
-	{
-		*OutMouse = FVector2D(X, Y);
-	}
-	return R->IsInside(FVector2D(X, Y));
+	return PauseMenu.MouseIn(*this, Name, OutMouse);
 }
 
 bool AClayPlayerController::ClickedMenuButton() const
 {
-	float MouseX = 0.f, MouseY = 0.f;
-	return WasInputKeyJustPressed(EKeys::LeftMouseButton) && MenuButtonRect.bIsValid
-		&& GetMousePosition(MouseX, MouseY) && MenuButtonRect.IsInside(FVector2D(MouseX, MouseY));
-}
-
-void AClayPlayerController::TickMenu(float DeltaTime)
-{
-	// Esc / 菜单按钮：子页面回到目录，目录关掉
-	if (WasInputKeyJustPressed(EKeys::Escape) || ClickedMenuButton())
-	{
-		if (MenuPage == EMenuPage::Menu)
-		{
-			SetMenuOpen(false);
-		}
-		else
-		{
-			SetMenuPage(EMenuPage::Menu, MenuPage == EMenuPage::Settings ? 0 : (MenuPage == EMenuPage::ConfirmRestart ? 1 : 2));
-		}
-		return;
-	}
-	const int32 Count = MenuItemCount();
-	if (Count > 0 && (WasInputKeyJustPressed(EKeys::Up) || WasInputKeyJustPressed(EKeys::W)))
-	{
-		MenuIndex = (MenuIndex + Count - 1) % Count;
-	}
-	if (Count > 0 && (WasInputKeyJustPressed(EKeys::Down) || WasInputKeyJustPressed(EKeys::S)))
-	{
-		MenuIndex = (MenuIndex + 1) % Count;
-	}
-	if (MenuPage == EMenuPage::Settings)
-	{
-		if (WasInputKeyJustPressed(EKeys::Left) || WasInputKeyJustPressed(EKeys::A))
-		{
-			AdjustSetting(MenuIndex, -1);
-		}
-		if (WasInputKeyJustPressed(EKeys::Right) || WasInputKeyJustPressed(EKeys::D))
-		{
-			AdjustSetting(MenuIndex, 1);
-		}
-	}
-
-	// ---- 鼠标 ----
-	const bool bClick = WasInputKeyJustPressed(EKeys::LeftMouseButton);
-	for (int32 i = 0; i < Count; ++i)
-	{
-		if (MouseIn(*FString::Printf(TEXT("item_%d"), i)))
-		{
-			MenuIndex = i;
-			// 设置窗口里点滑条 / 箭头 / 圆点由下面单独处理，点这一行的其他地方只选中
-			if (bClick && (MenuPage != EMenuPage::Settings || i >= 7))
-			{
-				ActivateMenuItem(i);
-				return;
-			}
-		}
-	}
-	if (MenuPage == EMenuPage::Settings)
-	{
-		if (bClick)
-		{
-			for (int32 k = 0; k < NumSliders; ++k)
-			{
-				if (MouseIn(*FString::Printf(TEXT("slider_%d"), k)))
-				{
-					DragSlider = k;
-					MenuIndex = k;
-				}
-			}
-			if (MouseIn(TEXT("qualityL"))) { MenuIndex = 5; AdjustSetting(5, -1); }
-			if (MouseIn(TEXT("qualityR"))) { MenuIndex = 5; AdjustSetting(5, 1); }
-			if (MouseIn(TEXT("radioYes")) && !FClaySettings::IsFullscreen()) { MenuIndex = 6; AdjustSetting(6, 1); }
-			if (MouseIn(TEXT("radioNo")) && FClaySettings::IsFullscreen()) { MenuIndex = 6; AdjustSetting(6, 1); }
-		}
-		// 拖动滑条：鼠标在滑条可拖范围里的横向位置 = 数值
-		if (DragSlider != INDEX_NONE)
-		{
-			float X = 0.f, Y = 0.f;
-			const FBox2D* Fill = UIRects.Find(*FString::Printf(TEXT("sliderfill_%d"), DragSlider));
-			if (Fill && GetMousePosition(X, Y) && Fill->GetSize().X > 1.0)
-			{
-				FClaySettings::Get().SetSlider(DragSlider, (X - Fill->Min.X) / Fill->GetSize().X);
-				if (AClayGameMode* GM = AClayGameMode::Get(this))
-				{
-					GM->ApplyDisplaySettings();
-				}
-			}
-			if (!IsInputKeyDown(EKeys::LeftMouseButton))
-			{
-				FClaySettings::Get().Save();
-				DragSlider = INDEX_NONE;
-			}
-		}
-	}
-	if (WasInputKeyJustPressed(EKeys::Enter) || WasInputKeyJustPressed(EKeys::SpaceBar))
-	{
-		ActivateMenuItem(MenuIndex);
-	}
+	return PauseMenu.ClickedMenuButton(*this);
 }
 
 void AClayPlayerController::TickComplete()
@@ -883,7 +698,7 @@ void AClayPlayerController::DebugSetMenuPage(EMenuPage Page, int32 Index)
 	{
 		SetMenuOpen(true);
 	}
-	SetMenuPage(Page, Index);
+	PauseMenu.SetPage(Page, Index);
 }
 
 void AClayPlayerController::DebugShowPreview(const FVector2D& Pos, EClayShape Shape)
@@ -909,7 +724,7 @@ void AClayPlayerController::PlayerTick(float DeltaTime)
 
 	if (IsMenuOpen())
 	{
-		TickMenu(DeltaTime);
+		PauseMenu.Tick(*this, MenuHooks());
 		return;
 	}
 	if (GM->bComplete)

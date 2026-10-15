@@ -1,4 +1,5 @@
 #include "Greybox/ClayGameMode.h"
+#include "TaptapGameInstance.h"
 #include "Greybox/ClayHUD.h"
 #include "Greybox/ClayPiece.h"
 #include "Greybox/ClayPlayer.h"
@@ -132,8 +133,8 @@ void AClayGameMode::BuildLevel()
 	if (!bLevelChosen)
 	{
 		bLevelChosen = true;
-		FParse::Value(FCommandLine::Get(), TEXT("GreyboxLevel="), LevelIndex);
-		LevelIndex = FMath::Max(LevelIndex, 0); // 0 = 引导关
+		// F2 从陀螺关切回来时，关卡号在打开场景的选项里（UTaptapGameInstance::OpenGreyboxLevel），优先于命令行
+		LevelIndex = FMath::Max(UTaptapGameInstance::ResolveLevelIndex(OptionsString, LevelIndex), 0); // 0 = 引导关
 	}
 	bBuilt = true;
 	RingsDone = RingsTotal = StarsGot = StarsTotal = 0;
@@ -376,6 +377,13 @@ void AClayGameMode::ResetLevel()
 
 void AClayGameMode::SwitchLevel()
 {
+	// 关卡2 的下一关是陀螺关：要换 GameMode，只能重新打开场景
+	if (LevelIndex == 2)
+	{
+		UE_LOG(LogClayGreybox, Display, TEXT("[Level] 切换到陀螺关"));
+		UTaptapGameInstance::OpenGreyboxLevel(this, UTaptapGameInstance::TopLevelIndex);
+		return;
+	}
 	LevelIndex = (LevelIndex + 1) % 3;
 	bLevelChosen = true; // 不再读命令行的 -GreyboxLevel
 	UE_LOG(LogClayGreybox, Display, TEXT("[Level] 切换到关卡 %d"), LevelIndex);

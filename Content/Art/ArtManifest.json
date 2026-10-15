@@ -515,6 +515,21 @@
 			"key": "L0.Background",
 			"source": "art/引导关切图/Background.png",
 			"asset": "/Game/Art/Level0/T_L0_Background"
+		},
+		{
+			"key": "Top.Staff",
+			"source": "art/陀螺关切图/Staff.png",
+			"asset": "/Game/Art/Top/T_Top_Staff"
+		},
+		{
+			"key": "Top.Clef",
+			"source": "art/陀螺关切图/Clef.png",
+			"asset": "/Game/Art/Top/T_Top_Clef"
+		},
+		{
+			"key": "Top.Piano",
+			"source": "art/陀螺关切图/Piano.png",
+			"asset": "/Game/Art/Top/T_Top_Piano"
 		}
 	],
 	"fonts": [

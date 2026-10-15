@@ -32,7 +32,24 @@ void FTopTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 	TOP_READ(Restitution); TOP_READ(SpinRepel); TOP_READ(SpinKick); TOP_READ(HitDamage); TOP_READ(HitMinSpeed);
 	TOP_READ(WallRestitution); TOP_READ(WallDamage);
 	TOP_READ(ToppleTime); TOP_READ(DummyRespawn); TOP_READ(DummyHomeSpring);
-	TOP_READ(SpinVisualRate); TOP_READ(WobbleAmount); TOP_READ(CamLookAhead); TOP_READ(CamSmooth); TOP_READ(CamWidth);
+	TOP_READ(SpinVisualRate); TOP_READ(WobbleAmount); TOP_READ(CamLookAhead); TOP_READ(CamSmooth); TOP_READ(CamWidth); TOP_READ(CamZoomPerGrowth);
 	TOP_READ(ShakePerSpeed); TOP_READ(ShakeMax);
+	double Lv = MaxLevel;
+	if (Json->TryGetNumberField(TEXT("MaxLevel"), Lv)) { MaxLevel = FMath::Max(1, (int32)Lv); }
+	TOP_READ(GrowthPerLevel); TOP_READ(SizeDamageExp); TOP_READ(XpBase); TOP_READ(XpPerLevel);
+	TOP_READ(ShardBase); TOP_READ(ShardPerMass); TOP_READ(ShardMax); TOP_READ(ShardLife); TOP_READ(ShardBlink);
+	TOP_READ(PickupRadius); TOP_READ(ShardFlySpeed); TOP_READ(ShardSpin);
+	TOP_READ(FoodMinDist); TOP_READ(FoodMaxDist); TOP_READ(DummySpinPerMass);
+	TOP_READ(BladeDamage); TOP_READ(BladeSpeed); TOP_READ(BladeLife); TOP_READ(BladeRadius);
+	TOP_READ(OrbitPad); TOP_READ(OrbitSpeed); TOP_READ(OrbitDamage); TOP_READ(OrbitHitInterval);
+	TOP_READ(SawShockRadius); TOP_READ(SawShockPush); TOP_READ(MagnetPull); TOP_READ(BlackHoleDrain); TOP_READ(BlackHoleRatio);
+	TOP_READ(WindSpeed); TOP_READ(WindLife); TOP_READ(WindDrain); TOP_READ(ShieldMinDamage); TOP_READ(DoubleDashWindow);
+	TOP_READ(TierSeconds); TOP_READ(MaxTier); TOP_READ(PopBase); TOP_READ(PopPerTier); TOP_READ(SpinPerTier); TOP_READ(SpeedPerTier); TOP_READ(FirePerTier); TOP_READ(DespawnDist);
+	TOP_READ(WanderAccel); TOP_READ(FleeRange); TOP_READ(ChaserAccel); TOP_READ(ChaseRange); TOP_READ(ChargeRange); TOP_READ(WindUpTime); TOP_READ(ChargeSpeed); TOP_READ(ChargeCooldown);
+	TOP_READ(ShooterAccel); TOP_READ(ShooterNear); TOP_READ(ShooterFar); TOP_READ(FireInterval); TOP_READ(BruteAccel);
+	TOP_READ(EnemyBulletDamage); TOP_READ(EnemyBulletSpeed); TOP_READ(EnemyBulletLife); TOP_READ(EnemyBulletRadius);
+	TOP_READ(BossRadiusMul); TOP_READ(BossSpin); TOP_READ(BossMinSpinFrac); TOP_READ(BossSpawnDist); TOP_READ(BossAccel); TOP_READ(BossWindUp); TOP_READ(BossChargeCooldown); TOP_READ(BossFireInterval);
+	TOP_READ(DuelPlayerAttack); TOP_READ(DuelBossAttack); TOP_READ(DuelSurge); TOP_READ(DuelSurgeInterval); TOP_READ(DuelBurstInterval); TOP_READ(DuelRegenPerStar); TOP_READ(DuelMashRange);
+	TOP_READ(DuelZoom); TOP_READ(DuelIntroTime); TOP_READ(DuelIntroScale);
 #undef TOP_READ
 }
