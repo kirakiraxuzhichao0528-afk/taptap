@@ -11,7 +11,7 @@
 
 之后运行 Tools/import_art.py 导入。依赖：pip install pillow numpy scipy
 素材来源：物件用 art/第二关png导出（10-07，专辑 / 海报是正着画的，完好的电线只有这一版）；
-         收集物、背景用 art/UI导出/第二关_2（10-12）。
+         收集物、背景用 art/UI导出/第二关_2（10-12）；门票用 art/第二关更新素材/更小的门票.png（10-15，由 art/第二关更新素材.zip 解压）。
 """
 import json
 import math
@@ -24,6 +24,7 @@ from scipy import ndimage
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "art", "第二关png导出")
 UI2 = os.path.join(ROOT, "art", "UI导出", "第二关_2")
+UPDATE = os.path.join(ROOT, "art", "第二关更新素材")
 OUT = os.path.join(ROOT, "art", "关卡2切图")
 METRICS_OUT = os.path.join(ROOT, "Content", "Art", "LevelArt_L2.json")
 MANIFEST = os.path.join(ROOT, "Content", "Art", "ArtManifest.json")
@@ -74,7 +75,10 @@ def main():
                       ("电源线1.png", "Cord"), ("电源线2.png", "CordCut"), ("专辑1.png", "Album"), ("海报.png", "Poster")):
         save(clean(load(os.path.join(SRC, src))), name)
     for src, name in (("门票.png", "Ticket"), ("拨片.png", "Pick"), ("乐队徽章.png", "Guitar")):  # 图层「乐队徽章」画的是小吉他（B1）
-        save(clean(load(os.path.join(UI2, "收集物", src))), name)
+        path = os.path.join(UI2, "收集物", src)
+        if name == "Ticket" and os.path.isfile(os.path.join(UPDATE, "更小的门票.png")):
+            path = os.path.join(UPDATE, "更小的门票.png")  # 10-15 美术换了一张更小的门票
+        save(clean(load(path)), name)
 
     # ---- 播放器1：机身顶面、斜的天线（底端 / 顶端，相对图片底边中心） ----
     m = save(clean(load(os.path.join(SRC, "播放器1.png"))), "Speaker1")

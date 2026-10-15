@@ -68,6 +68,10 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 	{
 		bUnderwater = BoolValue;
 	}
+	if (Json->TryGetBoolField(TEXT("fallReset"), BoolValue))
+	{
+		bFallReset = BoolValue;
+	}
 	int32 IntValue;
 	if (Json->TryGetNumberField(TEXT("bodyMax"), IntValue))
 	{

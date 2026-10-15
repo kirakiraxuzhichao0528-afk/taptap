@@ -1,0 +1,177 @@
+# 音乐关02 / 03 的初始布局：从设计文档草图量出的坐标换算成 Content/Greybox/Level4_Layout.json、Level5_Layout.json。
+# 注意：会覆盖这两个文件（包括之后手调的数值）。只在草图大改、要重新生成时用；平时直接改 JSON。
+# 用法：py -3 -I Tools/prepare_music_layout.py   详见 Docs/技术档案/2D关卡-音乐关02-03.md
+import json, collections, os
+
+def r1(v):
+    return round(v, 1)
+
+def plat(label, x0, x1, top, art="L2.Platform", h=14, extra=None):
+    o = collections.OrderedDict(type="Platform", label=label, art=art, x=r1((x0 + x1) / 2), z=r1(top - h / 2), w=r1(x1 - x0), h=h)
+    if extra: o.update(extra)
+    return o
+
+def star(label, art, x, z):
+    return collections.OrderedDict(type="Star", label=label, art=art, x=r1(x), z=r1(z))
+
+ALBUM = (212, 188); POSTER = (181, 269); PIANO = (227, 45)
+
+# ============================== 音乐关02 ==============================
+S = 1.25; X0 = 70; FLOOR = 1416
+gx = lambda x: (x - X0) * S
+gz = lambda y: (FLOOR - y) * S
+o = []
+o.append(collections.OrderedDict(type="Spawn", x=r1(gx((114 + 217) / 2)), z=r1(gz(1008))))
+o.append(plat("出生平台", gx(114), gx(217), gz(1008)))
+# 左右移动的专辑
+aw, ah = ALBUM[0] * 0.42, ALBUM[1] * 0.42
+o.append(collections.OrderedDict(type="Mover", label="唱片（左右移动）", art="L2.Album", scale=0.42,
+    **{"from": [r1(gx(269) + aw / 2), r1(gz(1007) - ah / 2)], "to": [r1(gx(481) - aw / 2), r1(gz(1007) - ah / 2)]}, speed=90))
+P = [(535, 638, 966), (697, 786, 1017), (837, 923, 951), (973, 1076, 1065), (1167, 1270, 982), (1367, 1470, 1026), (1529, 1632, 1088)]
+for i, (a, b, t) in enumerate(P):
+    o.append(plat("平台%d" % (i + 1), gx(a), gx(b), gz(t)))
+o.append(star("奖励1：拨片", "L2.Pick", gx(880), gz(951) + 45))
+# 上下移动的海报
+pw, ph = POSTER[0] * 0.47, POSTER[1] * 0.47
+cx = gx((1679 + 1747) / 2)
+o.append(collections.OrderedDict(type="Mover", label="海报（上下移动）", art="L2.Poster", scale=0.47,
+    **{"from": [r1(cx), r1(gz(1212) + ph / 2)], "to": [r1(cx), r1(gz(981) - ph / 2)]}, speed=80))
+# 五线谱摆锤
+RAIL = 760; ROPE = 110
+o.append(collections.OrderedDict(type="Staff", label="五线谱摆锤", path=[[r1(gx(1870)), RAIL], [r1(gx(2364)), RAIL]],
+    rope=ROPE, amplitude=35, period=1.8, speed=200, release=[1.4, 380], grab=24, artCenter=[r1(gx(2117)), RAIL + 10], artWidth=r1(gx(2420) - gx(1820))))
+o.append(star("奖励2：小吉他（挂在摆锤上滑过去时拿到）", "L2.Guitar", gx(2073), RAIL - ROPE - 70))
+ew, eh = gx(2444) - gx(2361), (gx(2444) - gx(2361)) * ALBUM[1] / ALBUM[0]
+o.append(collections.OrderedDict(type="Platform", label="摆锤终点旁的专辑", art="L2.Album", scale=r1(ew / ALBUM[0] * 100) / 100, x=r1(gx(2402.5)), z=r1(gz(1017) - eh / 2)))
+for i, (a, b, t) in enumerate([(2539, 2642, 1052), (2716, 2819, 991), (2889, 2992, 1079)]):
+    o.append(plat("平台%d" % (i + 8), gx(a), gx(b), gz(t)))
+# 音箱（开关 + 粘土）
+sp = 0.7; sx = gx(3191.5); sb = gz(1241)
+o.append(collections.OrderedDict(type="Speaker", id="S1", label="音箱（放粘土到黄色开关上启动）", art="Speaker2", scale=sp, x=r1(sx), z=r1(sb), playing=False, rock=True, beat=0.8, bounce=[300, 340, 380, 420]))
+o.append(collections.OrderedDict(type="Switch", label="开关（音箱顶上的黄色按钮）", invisible=True, x=r1(sx + 72 * sp), z=r1(sb + 210 * sp), w=r1(53 * sp), h=r1(15 * sp), speaker="S1"))
+aw2, ah2 = ALBUM[0] * 0.43, ALBUM[1] * 0.43
+o.append(collections.OrderedDict(type="Mover", label="唱片（左右移动）", art="L2.Album", scale=0.43,
+    **{"from": [r1(gx(3300) + aw2 / 2), r1(gz(951) - ah2 / 2)], "to": [r1(gx(3512) - aw2 / 2), r1(gz(951) - ah2 / 2)]}, speed=90))
+for i, (a, b, t) in enumerate([(3611, 3714, 975), (3797, 3900, 1001), (4137, 4240, 1001)]):
+    o.append(plat("平台%d" % (i + 11), gx(a), gx(b), gz(t)))
+o.append(star("奖励3：门票", "L2.Ticket", gx(3849), gz(1001) + 45))
+bs = 0.45
+o.append(collections.OrderedDict(type="Speaker", id="S2", label="第二台收音机（一直在放，当跳板）", art="Speaker1", scale=bs, antennaSolid=False, x=r1(gx(4014)), z=0, playing=True, beat=0.8, bounce=[480, 520, 560, 600]))
+o.append(collections.OrderedDict(type="Platform", label="斜放的海报（很滑，向右下滑）", art="L2.Poster", scale=0.51, artRotate=-90, x=r1(gx(4318)), z=r1(gz(1109)), angle=-45, slippery=True))
+o.append(collections.OrderedDict(type="Platform", label="斜放的专辑（很滑，向右下滑）", art="L2.Album", scale=0.45, x=r1(gx(4452)), z=r1(gz(1238)), angle=-35, slippery=True))
+mw = gx(4443) - gx(4340)
+o.append(collections.OrderedDict(type="Mover", label="平台（在浅灰范围内左右移动）", art="L2.Platform", w=r1(mw), h=14,
+    **{"from": [r1(gx(4296) + mw / 2), r1(gz(1370) - 7)], "to": [r1(gx(4727) - mw / 2), r1(gz(1370) - 7)]}, speed=110))
+pivot = gx(4985)
+o.append(collections.OrderedDict(type="WeighSeesaw", label="称重跷跷板（小刀那头压下去戳破泡泡）", art=True, x=r1(pivot), pivotZ=88, maxAngle=14, block=2, launch=[0, 0], target="B1"))
+o.append(collections.OrderedDict(type="WaterBaby", id="B1", label="泡泡（里面是钥匙）", content="key", x=r1(pivot - 229), z=32, r=32, keyScale=0.55, keyRise=75))
+SH = 40
+pw2, ph2 = POSTER[0] * 0.5, POSTER[1] * 0.5
+cx2 = gx((5144 + 5213) / 2) + SH
+o.append(collections.OrderedDict(type="Mover", label="海报（上下移动）", art="L2.Poster", scale=0.5,
+    **{"from": [r1(cx2), r1(ph2 / 2 + 3)], "to": [r1(cx2), r1(gz(947) - ph2 / 2)]}, speed=100))
+o.append(plat("门下的台子（离海报 125）", gx(5340) + SH - 30, gx(5475) + SH - 30, gz(1052)))
+o.append(collections.OrderedDict(type="LockedDoor", label="上锁的门（出口）", x=r1(gx(5407) + SH - 30), z=r1(gz(1052)), scale=0.71))
+L4 = collections.OrderedDict()
+L4["_comment"] = "音乐关02（关卡 4）灰盒布局：横向卷轴，按草图比例（高清草图 art/聚光灯游戏设计文档/图片和附件/1015_music02_hd.png 的像素 × 1.25，原点 = 草图边框左下角）。单位同关卡2；Platform 的 z 是中心。改完按 F5 重载。设计见 Docs/系统设计/2D关卡-音乐关02-03.md。"
+L4["background"] = "L2.Background"; L4["levelArt"] = "Art/LevelArt_L2.json"; L4["frame"] = ""; L4["uiLayout"] = "Art/UILayout_L2.json"
+L4["mission"] = collections.OrderedDict(title="本关：音乐关02", items=[{"line1": "集齐全部收集物{count}", "counter": "stars"}, {"line1": "抵达出口", "counter": "exit"}], footer="加油口牙^_—☆")
+L4["tuning"] = collections.OrderedDict(underwater=False, fallReset=True, playLeft=0, playTop=0, playRight=1920, playBottom=1080, upperLineZ=2000, levelLength=6900,
+    placeRange=600, clayScale=0.666667, jumpBase=600, jumpPerSplit=40, clayGravity=1400, clayDamping=0.5)
+L4["objects"] = o
+
+# ============================== 音乐关03 ==============================
+S = 3.0; X0 = 24; FLOOR = 255
+o = []
+SHIFT = -12  # 长条桥的间隔从草图的 252 改成 240（决策 M8），后面整体左移 12
+def gx(x, shift=True):
+    v = (x - X0) * S
+    return v + (SHIFT if (shift and x > 800) else 0)
+gz = lambda y: (FLOOR - y) * S
+sp = 0.6
+o.append(collections.OrderedDict(type="Spawn", x=138, z=round(210 * sp, 1)))
+o.append(collections.OrderedDict(type="Speaker", id="S1", label="出生的音箱（一直在放；分裂 4 块被震到高空）", art="Speaker2", scale=sp, x=138, z=0, playing=True, rock=True, beat=0.8, bounce=[60, 140, 220, 760]))
+RAIL1 = 740; ROPE1 = 130
+o.append(collections.OrderedDict(type="Staff", label="五线谱摆锤1", path=[[270, RAIL1], [r1(gx(420)), RAIL1]], rope=ROPE1, amplitude=35, period=2.0, speed=220,
+    release=[1.4, 380], grab=26, artCenter=[r1((270 + gx(420)) / 2), RAIL1 + 10], artWidth=r1(gx(420) - 270 + 300)))
+def piano(label, a, b, top, dz=0, extra=None):
+    w = (b - a) * S
+    o.append(collections.OrderedDict(type="Platform", label=label, art="Top.Piano", x=r1((gx(a) + gx(b)) / 2), z=r1(top + dz - 22.5), w=r1(w), h=45, **(extra or {})))
+piano("钢琴键A", 442, 522, gz(104))
+piano("钢琴键B（比草图低 15，状态 5 跳得上）", 555, 635, gz(68), -15)
+piano("钢琴键C", 669, 749, gz(104))
+piano("钢琴键D（和 C 隔 240、高 60：状态 5 / 分裂 1 块跳不过，用长条搭桥）", 833, 899, gz(104) + 60)
+o.append(star("奖励1：拨片", "L2.Pick", (gx(833) + gx(899)) / 2, gz(104) + 60 + 50))
+# 海报的上端在 D 右边 30、低 60（太近会在 D 和海报之间卡住）；下端滑出去正好落到专辑上
+dRight = gx(899); dTop = gz(104) + 60
+o.append(collections.OrderedDict(type="Platform", label="斜放的海报（很滑，向右下滑）", art="L2.Poster", scale=0.6, artRotate=-90, x=r1(dRight + 30 + 18), z=r1(dTop - 60 - 95), angle=-45, slippery=True))
+ALB = 0.72; albw, albh = ALBUM[0] * ALB, ALBUM[1] * ALB
+albx = dRight + 320  # 海报滑出去的落点（草图里专辑在海报右下方）
+o.append(collections.OrderedDict(type="Platform", label="专辑（上面有开关）", art="L2.Album", scale=ALB, x=r1(albx), z=r1(albh / 2)))
+o.append(collections.OrderedDict(type="Switch", id="SW1", label="开关（压住 3 秒，右边的钢琴键开往目的地）", latch=False, x=r1(albx - albw / 2 + 28), z=r1(albh), w=50, h=14))
+ex = albx + albw / 2 + PIANO[0] / 2 + 6
+fx = (gx(1339) + gx(1405)) / 2
+o.append(collections.OrderedDict(type="Mover", label="钢琴键（开关控制，开往目的地）", art="Top.Piano", switch="SW1", delay=3,
+    **{"from": [r1(ex), r1(albh - 22.5)], "to": [r1(fx), r1(gz(75) - 22.5)]}, speed=170))
+piano("钢琴键G", 1434, 1500, gz(100))
+o.append(star("奖励2：小吉他", "L2.Guitar", (gx(1434) + gx(1500)) / 2, gz(100) + 55))
+piano("钢琴键H", 1525, 1591, gz(115))
+piano("钢琴键I", 1622, 1688, gz(90))
+piano("钢琴键J（圆环在上面）", 1719, 1785, gz(119))
+o.append(collections.OrderedDict(type="Ring", label="圆环", x=r1(gx(1762)), z=r1(gz(119) + 42)))
+piano("钢琴键K（下面的平台）", 1813, 1878, gz(148))
+o.append(collections.OrderedDict(type="Stick", label="针（圆环从 K 的右边推下去套中）", x=r1(gx(1894)), z=0, scale=0.6))
+piano("钢琴键L（钥匙出现在这里）", 1927, 1992, gz(148))
+o.append(collections.OrderedDict(type="Key", label="钥匙（套中后出现）", x=r1(gx(1960)), z=r1(gz(148) + 40), scale=0.6, appearOn="rings"))
+aw3, ah3 = ALBUM[0] * 0.5, ALBUM[1] * 0.5
+o.append(collections.OrderedDict(type="Mover", label="唱片（左右移动）", art="L2.Album", scale=0.5,
+    **{"from": [r1(gx(2025) + aw3 / 2), r1(gz(146) - ah3 / 2)], "to": [r1(gx(2138) - aw3 / 2), r1(gz(146) - ah3 / 2)]}, speed=90))
+piano("钢琴键M", 2154, 2219, gz(127))
+piano("钢琴键N", 2252, 2317, gz(156))
+piano("钢琴键O（比草图低 15）", 2348, 2414, gz(119), -15)
+pw3, ph3 = POSTER[0] * 0.56, POSTER[1] * 0.56
+cx3 = (gx(2455) + gx(2489)) / 2
+o.append(collections.OrderedDict(type="Mover", label="海报（上下移动）", art="L2.Poster", scale=0.56,
+    **{"from": [r1(cx3), r1(gz(251) + ph3 / 2)], "to": [r1(cx3), r1(gz(43) - ph3 / 2)]}, speed=110))
+RAIL2 = 820; ROPE2 = 130
+o.append(collections.OrderedDict(type="Staff", label="五线谱摆锤2", path=[[r1(gx(2524)), RAIL2], [r1(gx(2850)), RAIL2]], rope=ROPE2, amplitude=35, period=2.0, speed=220,
+    release=[1.4, 380], grab=26, artCenter=[r1((gx(2524) + gx(2850)) / 2), RAIL2 + 10], artWidth=r1(gx(2850) - gx(2524) + 300)))
+piano("钢琴键P", 2879, 2945, gz(109))
+piano("钢琴键Q", 2973, 3039, gz(151))
+piano("钢琴键R", 3073, 3139, gz(193))
+o.append(collections.OrderedDict(type="Speaker", id="S2", label="收音机（一直在放，当跳板）", art="Speaker1", scale=0.4, antennaSolid=False, x=r1(gx(3239)), z=0, playing=True, beat=0.8, bounce=[520, 560, 600, 640]))
+piano("钢琴键S", 3271, 3337, gz(79))
+piano("钢琴键T（门在上面）", 3383, 3460, gz(103))
+o.append(collections.OrderedDict(type="LockedDoor", label="上锁的门（出口）", x=r1(gx(3440)), z=r1(gz(103)), scale=0.55))
+L5 = collections.OrderedDict()
+L5["_comment"] = "音乐关03（关卡 5）灰盒布局：横向卷轴，按草图比例（草图 art/聚光灯游戏设计文档/图片和附件/1015_p19_32.png 的像素 × 3，原点 = 草图边框左下角；长条桥以后整体左移 12）。单位同关卡2；Platform 的 z 是中心。改完按 F5 重载。设计见 Docs/系统设计/2D关卡-音乐关02-03.md。"
+L5["background"] = "L2.Background"; L5["levelArt"] = "Art/LevelArt_L2.json"; L5["frame"] = ""; L5["uiLayout"] = "Art/UILayout_L2.json"
+L5["levelArtOverride"] = collections.OrderedDict([("_comment", "长条加长到 260（决策 M8）；木棍 / 圆环借用关卡1 的尺寸"), ("ClayBar.W", 18), ("ClayBar.H", 390),
+    ("Stake.W", 112), ("Stake.H", 445), ("Stake.BallTop", 137), ("Stake.BallBottom", 58)])
+L5["mission"] = collections.OrderedDict(title="本关：音乐关03", items=[{"line1": "集齐全部收集物{count}", "counter": "stars"}, {"line1": "抵达出口", "counter": "exit"}], footer="加油口牙^_—☆")
+L5["tuning"] = collections.OrderedDict(underwater=False, fallReset=True, playLeft=0, playTop=0, playRight=1920, playBottom=1080, upperLineZ=2000, levelLength=10500,
+    placeRange=600, clayScale=0.666667, jumpBase=600, jumpPerSplit=40, clayGravity=1400, clayDamping=0.5,
+    ringGravity=1400, ringDamping=0.3, ringOuter=40, ringInner=34, pegCatch=40)
+L5["objects"] = o
+
+def dump(path, d):
+    # 物件一行一个，好读好改
+    lines = ["{"]
+    keys = list(d.keys())
+    for i, k in enumerate(keys):
+        comma = "," if i < len(keys) - 1 else ""
+        if k == "objects":
+            lines.append('\t"objects": [')
+            for j, ob in enumerate(d[k]):
+                lines.append("\t\t" + json.dumps(ob, ensure_ascii=False) + ("," if j < len(d[k]) - 1 else ""))
+            lines.append("\t]" + comma)
+        elif isinstance(d[k], dict):
+            lines.append('\t"%s": %s%s' % (k, json.dumps(d[k], ensure_ascii=False), comma))
+        else:
+            lines.append('\t"%s": %s%s' % (k, json.dumps(d[k], ensure_ascii=False), comma))
+    lines.append("}")
+    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
+
+dump(os.path.join(os.path.dirname(__file__), "..", "Content", "Greybox", "Level4_Layout.json"), L4)
+dump(os.path.join(os.path.dirname(__file__), "..", "Content", "Greybox", "Level5_Layout.json"), L5)
+print("ok")

@@ -11,7 +11,8 @@ class AClayPlayer;
 /**
  * 音箱（播放器）：播放音乐时按节拍震动，站在上面的角色按分裂块数被弹起（决策 R4）。
  * 布局 JSON：x（中心）、z（底边，默认地面）、w、h、playing、beat（秒）、
- * bounce（分裂 1～4 块时弹起的高度，相对音箱顶面）、antenna [相对中心的 x, 顶端高度]（不可通行的天线）、rock（是不是摇滚乐那台）
+ * bounce（分裂 1～4 块时弹起的高度，相对音箱顶面）、antenna [相对中心的 x, 顶端高度]（不可通行的天线）、rock（是不是摇滚乐那台）、
+ * scale（美术图整体缩放，音乐关的收音机比关卡2 小）、antennaSolid（false = 天线不挡人）
  */
 UCLASS()
 class TAPTAP_API ASpeaker : public AGreyboxActor
@@ -63,7 +64,8 @@ private:
  * 称重跷跷板（决策 R6）：左端是小刀，右端是重块。
  * 左端重量 = 站在左半边的角色本体块数 + 左半边的粘土；右端 = 重块 + 右半边的粘土。重的一端落下，相等时保持不动。
  * 左端落下时小刀切断电线；从「左端落下」翻回「右端落下」时，把站在左边的角色弹出去。
- * 布局 JSON：x、pivotZ、half、maxAngle、block（重块重量）、launch [vx, vz]、cord（电线的 id）
+ * 布局 JSON：x、pivotZ、half、maxAngle、block（重块重量）、launch [vx, vz]（[0, 0] = 不弹）、cord（电线的 id）、
+ * target（小刀戳破的水宝宝 id，音乐关02 的钥匙泡泡，决策 M5）
  */
 UCLASS()
 class TAPTAP_API AWeighSeesaw : public AGreyboxActor
@@ -109,6 +111,7 @@ private:
 	float BlockSize = 60.f;
 	FVector2D LaunchVelocity = FVector2D(500.0, 900.0);
 	FString CordId;
+	FString TargetId;
 	float Angle = 0.f;
 	bool bLeftDown = false;
 	bool bCutDone = false;
@@ -152,7 +155,7 @@ private:
 
 /**
  * 开关：放上粘土就打开它控制的音箱，拿走后保持打开（决策 R7）。
- * 布局 JSON：x、z（底边）、w、h、speaker（音箱的 id）
+ * 布局 JSON：x、z（底边）、w、h、speaker（音箱的 id）、invisible、latch（false = 拿走就关，平台读 IsPressed，决策 M9）
  */
 UCLASS()
 class TAPTAP_API ASwitchButton : public AGreyboxActor
@@ -165,6 +168,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	bool IsOn() const { return bOn; }
+	/** 这一帧开关上有没有粘土（不锁定的开关用它，决策 M9） */
+	bool IsPressed() const { return bPressed; }
 
 private:
 	UPROPERTY(VisibleAnywhere)
@@ -179,9 +184,15 @@ private:
 	FString SpeakerId;
 	bool bOn = false;
 	bool bInvisible = false;            // 开关画在音箱图里（播放器2 顶上的黄色按钮），只要碰撞
+	bool bLatch = true;                 // "latch": false 时粘土拿走就关（音乐关03 控制平台的开关，决策 M9）
+	bool bPressed = false;
+	void SetLook(bool bLookOn);
 };
 
-/** 钥匙：碰到就拿到（开上锁的门用） */
+/**
+ * 钥匙：碰到就拿到（开上锁的门用）。
+ * 布局 JSON：x、z、scale、appearOn（"rings" = 所有圆环套中后才出现，音乐关03，决策 M10）
+ */
 UCLASS()
 class TAPTAP_API AKeyItem : public AGreyboxActor
 {
@@ -193,7 +204,16 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** 运行时生成（泡泡破了，决策 M5）：慢慢浮到 RiseToZ */
+	void InitFloating(float InScale, float RiseToZ);
+	bool IsAvailable() const { return !bTaken && !bWaitRings; }
+
 private:
+	void ApplyArt();
+	float Scale = 1.f;
+	bool bWaitRings = false;
+	float RiseTo = -1.f;
+
 	UFUNCTION()
 	void OnOverlap(UPrimitiveComponent* OverlappedComp, AActor* Other, UPrimitiveComponent* OtherComp, int32 BodyIndex, bool bFromSweep, const FHitResult& Sweep);
 
@@ -257,7 +277,7 @@ private:
 	float RideDistance = 0.f;
 };
 
-/** 上锁的门（出口）：靠近显示「按 E」提示，有钥匙时按 E 通关（设计文档草图） */
+/** 上锁的门（出口）：靠近显示「按 E」提示，有钥匙时按 E 通关（设计文档草图）。布局 JSON：x、z（底边）、size、scale */
 UCLASS()
 class TAPTAP_API ALockedDoor : public AGreyboxActor
 {

@@ -246,8 +246,10 @@ private:
 
 	float Radius = 60.f;
 	FVector2D BaseSize = FVector2D(120.0, 120.0);
-	FString Content; // "star" / "ring" / ""
+	FString Content; // "star" / "ring" / "key" / ""
 	FString RingLabel;
+	float KeyScale = 0.6f; // "key"：钥匙的缩放、破了以后往上浮多高（音乐关02，决策 M5）
+	float KeyRise = 120.f;
 	bool bPopped = false;
 	float PopTime = 0.f;
 	float Time = 0.f;
@@ -317,11 +319,14 @@ private:
 	float ReleaseGrace = 0.f;
 	FVector2D LaunchVelocity = FVector2D::ZeroVector;
 	float LaunchHold = 0.f; // 弹射后锁定速度的时间，避免跷跷板继续推动造成轨迹随帧率变化
+	/** 生成时的位置：掉到地面 1 秒后回到这里（tuning.fallReset，决策 M10） */
+	FVector Home = FVector::ZeroVector;
+	float FloorTime = 0.f;
 };
 
 /**
  * 木棍（美术：珊瑚桩）：圆环的目标。图是固定高度的，底部有一个球形底座，圆环套上后落在球顶。
- * 布局 JSON："x"，"z" = 球形底座的底（默认在地面上；球下面的尖被边框挡住）。
+ * 布局 JSON："x"，"z" = 球形底座的底（默认在地面上；球下面的尖被边框挡住），"scale"（整体缩放，音乐关03 的针更短）。
  */
 UCLASS()
 class TAPTAP_API AStick : public AGreyboxActor

@@ -377,6 +377,151 @@
 			"asset": "/Game/Art/UI/T_UI_CompleteL2"
 		},
 		{
+			"key": "Clay.Morph.Block",
+			"source": "art/粘土变形/图集/Morph_Block.png",
+			"asset": "/Game/Art/Clay/T_ClayMorph_Block"
+		},
+		{
+			"key": "Clay.Morph.Bar",
+			"source": "art/粘土变形/图集/Morph_Bar.png",
+			"asset": "/Game/Art/Clay/T_ClayMorph_Bar"
+		},
+		{
+			"key": "Clay.Morph.Triangle",
+			"source": "art/粘土变形/图集/Morph_Triangle.png",
+			"asset": "/Game/Art/Clay/T_ClayMorph_Triangle"
+		},
+		{
+			"key": "L0.Table",
+			"source": "art/引导关切图/Table.png",
+			"asset": "/Game/Art/Level0/T_L0_Table"
+		},
+		{
+			"key": "L0.Sofa",
+			"source": "art/引导关切图/Sofa.png",
+			"asset": "/Game/Art/Level0/T_L0_Sofa"
+		},
+		{
+			"key": "L0.Bed",
+			"source": "art/引导关切图/Bed.png",
+			"asset": "/Game/Art/Level0/T_L0_Bed"
+		},
+		{
+			"key": "L0.Cabinet",
+			"source": "art/引导关切图/Cabinet.png",
+			"asset": "/Game/Art/Level0/T_L0_Cabinet"
+		},
+		{
+			"key": "L0.Bear",
+			"source": "art/引导关切图/Bear.png",
+			"asset": "/Game/Art/Level0/T_L0_Bear"
+		},
+		{
+			"key": "L0.Console",
+			"source": "art/引导关切图/Console.png",
+			"asset": "/Game/Art/Level0/T_L0_Console"
+		},
+		{
+			"key": "L0.Window",
+			"source": "art/引导关切图/Window.png",
+			"asset": "/Game/Art/Level0/T_L0_Window"
+		},
+		{
+			"key": "L0.Lamp",
+			"source": "art/引导关切图/Lamp.png",
+			"asset": "/Game/Art/Level0/T_L0_Lamp"
+		},
+		{
+			"key": "L0.Background",
+			"source": "art/引导关切图/Background.png",
+			"asset": "/Game/Art/Level0/T_L0_Background"
+		},
+		{
+			"key": "Top.Staff",
+			"source": "art/陀螺关切图/Staff.png",
+			"asset": "/Game/Art/Top/T_Top_Staff"
+		},
+		{
+			"key": "Top.Clef",
+			"source": "art/陀螺关切图/Clef.png",
+			"asset": "/Game/Art/Top/T_Top_Clef"
+		},
+		{
+			"key": "Top.Piano",
+			"source": "art/陀螺关切图/Piano.png",
+			"asset": "/Game/Art/Top/T_Top_Piano"
+		},
+		{
+			"key": "Story.L0.Panel1",
+			"source": "art/剧情切图/L0_Panel1.png",
+			"asset": "/Game/Art/Story/T_Story_L0_Panel1"
+		},
+		{
+			"key": "Story.L0.Panel2",
+			"source": "art/剧情切图/L0_Panel2.png",
+			"asset": "/Game/Art/Story/T_Story_L0_Panel2"
+		},
+		{
+			"key": "Story.L0.Panel3",
+			"source": "art/剧情切图/L0_Panel3.png",
+			"asset": "/Game/Art/Story/T_Story_L0_Panel3"
+		},
+		{
+			"key": "Story.L0.Panel4",
+			"source": "art/剧情切图/L0_Panel4.png",
+			"asset": "/Game/Art/Story/T_Story_L0_Panel4"
+		},
+		{
+			"key": "Story.L0.Figure",
+			"source": "art/剧情切图/L0_Figure.png",
+			"asset": "/Game/Art/Story/T_Story_L0_Figure"
+		},
+		{
+			"key": "Story.Background",
+			"source": "art/剧情切图/Background.png",
+			"asset": "/Game/Art/Story/T_Story_Background"
+		},
+		{
+			"key": "Story.L2.Panel1",
+			"source": "art/剧情切图/L2_Panel1.png",
+			"asset": "/Game/Art/Story/T_Story_L2_Panel1"
+		},
+		{
+			"key": "Story.L2.Panel2",
+			"source": "art/剧情切图/L2_Panel2.png",
+			"asset": "/Game/Art/Story/T_Story_L2_Panel2"
+		},
+		{
+			"key": "Story.L2.Panel3",
+			"source": "art/剧情切图/L2_Panel3.png",
+			"asset": "/Game/Art/Story/T_Story_L2_Panel3"
+		},
+		{
+			"key": "Story.L2.Memory1",
+			"source": "art/剧情切图/L2_Memory1.png",
+			"asset": "/Game/Art/Story/T_Story_L2_Memory1"
+		},
+		{
+			"key": "Story.L2.Memory2",
+			"source": "art/剧情切图/L2_Memory2.png",
+			"asset": "/Game/Art/Story/T_Story_L2_Memory2"
+		},
+		{
+			"key": "Story.L2.Memory3",
+			"source": "art/剧情切图/L2_Memory3.png",
+			"asset": "/Game/Art/Story/T_Story_L2_Memory3"
+		},
+		{
+			"key": "Story.L2.MemoryFrame",
+			"source": "art/剧情切图/L2_MemoryFrame.png",
+			"asset": "/Game/Art/Story/T_Story_L2_MemoryFrame"
+		},
+		{
+			"key": "Story.L2.Sneaky",
+			"source": "art/剧情切图/L2_Sneaky.png",
+			"asset": "/Game/Art/Story/T_Story_L2_Sneaky"
+		},
+		{
 			"key": "L2.Platform",
 			"source": "art/关卡2切图/Platform.png",
 			"asset": "/Game/Art/Level2/T_L2_Platform"
@@ -455,81 +600,6 @@
 			"key": "L2.Background",
 			"source": "art/关卡2切图/Background.png",
 			"asset": "/Game/Art/Level2/T_L2_Background"
-		},
-		{
-			"key": "Clay.Morph.Block",
-			"source": "art/粘土变形/图集/Morph_Block.png",
-			"asset": "/Game/Art/Clay/T_ClayMorph_Block"
-		},
-		{
-			"key": "Clay.Morph.Bar",
-			"source": "art/粘土变形/图集/Morph_Bar.png",
-			"asset": "/Game/Art/Clay/T_ClayMorph_Bar"
-		},
-		{
-			"key": "Clay.Morph.Triangle",
-			"source": "art/粘土变形/图集/Morph_Triangle.png",
-			"asset": "/Game/Art/Clay/T_ClayMorph_Triangle"
-		},
-		{
-			"key": "L0.Table",
-			"source": "art/引导关切图/Table.png",
-			"asset": "/Game/Art/Level0/T_L0_Table"
-		},
-		{
-			"key": "L0.Sofa",
-			"source": "art/引导关切图/Sofa.png",
-			"asset": "/Game/Art/Level0/T_L0_Sofa"
-		},
-		{
-			"key": "L0.Bed",
-			"source": "art/引导关切图/Bed.png",
-			"asset": "/Game/Art/Level0/T_L0_Bed"
-		},
-		{
-			"key": "L0.Cabinet",
-			"source": "art/引导关切图/Cabinet.png",
-			"asset": "/Game/Art/Level0/T_L0_Cabinet"
-		},
-		{
-			"key": "L0.Bear",
-			"source": "art/引导关切图/Bear.png",
-			"asset": "/Game/Art/Level0/T_L0_Bear"
-		},
-		{
-			"key": "L0.Console",
-			"source": "art/引导关切图/Console.png",
-			"asset": "/Game/Art/Level0/T_L0_Console"
-		},
-		{
-			"key": "L0.Window",
-			"source": "art/引导关切图/Window.png",
-			"asset": "/Game/Art/Level0/T_L0_Window"
-		},
-		{
-			"key": "L0.Lamp",
-			"source": "art/引导关切图/Lamp.png",
-			"asset": "/Game/Art/Level0/T_L0_Lamp"
-		},
-		{
-			"key": "L0.Background",
-			"source": "art/引导关切图/Background.png",
-			"asset": "/Game/Art/Level0/T_L0_Background"
-		},
-		{
-			"key": "Top.Staff",
-			"source": "art/陀螺关切图/Staff.png",
-			"asset": "/Game/Art/Top/T_Top_Staff"
-		},
-		{
-			"key": "Top.Clef",
-			"source": "art/陀螺关切图/Clef.png",
-			"asset": "/Game/Art/Top/T_Top_Clef"
-		},
-		{
-			"key": "Top.Piano",
-			"source": "art/陀螺关切图/Piano.png",
-			"asset": "/Game/Art/Top/T_Top_Piano"
 		}
 	],
 	"fonts": [

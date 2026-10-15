@@ -7,6 +7,7 @@
 #include "Greybox/GreyboxActors.h"
 #include "Greybox/GreyboxArt.h"
 #include "Greybox/Level0Actors.h"
+#include "Greybox/MusicActors.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -203,6 +204,10 @@ bool AClayPlayer::IsStuckOnQuilt() const
 
 void AClayPlayer::MoveInput(float Axis)
 {
+	if (IsHanging())
+	{
+		return;
+	}
 	if (IsStuckOnQuilt())
 	{
 		if (!FMath::IsNearlyZero(Axis))
@@ -225,6 +230,11 @@ void AClayPlayer::MoveInput(float Axis)
 
 void AClayPlayer::JumpInput()
 {
+	if (AStaffRail* Rail = Cast<AStaffRail>(HangingOn.Get()))
+	{
+		Rail->Release();
+		return;
+	}
 	if (IsStuckOnQuilt())
 	{
 		StuckTryTime = GetWorld()->GetTimeSeconds();

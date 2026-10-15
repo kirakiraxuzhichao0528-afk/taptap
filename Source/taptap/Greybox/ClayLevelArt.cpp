@@ -37,6 +37,15 @@ void FClayLevelArt::Reload(const FString& RelPath)
 	}
 }
 
+void FClayLevelArt::Override(const FString& Key, float Value)
+{
+	if (!GLoaded)
+	{
+		Reload();
+	}
+	GMetrics.Add(Key, Value);
+}
+
 float FClayLevelArt::GetRaw(const TCHAR* Key, float Default)
 {
 	if (!GLoaded)

@@ -114,6 +114,10 @@ struct FClayTuning
 	/** 粘土（方块 / 三角 / 长条）的缩放，图和碰撞一起缩放 */
 	float ClayScale = 1.f;
 
+	// ---- 关卡规则 ----
+	/** 掉到地面：角色回出生点、放下的粘土全部收回，自由的圆环回原位（音乐关02 / 03，决策 M4、M10） */
+	bool bFallReset = false;
+
 	static FClayTuning& Get();
 	void LoadFromJson(const TSharedPtr<FJsonObject>& Json);
 

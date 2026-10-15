@@ -14,12 +14,16 @@
 		"footer": "晚安口牙~"
 	},
 	"story": {
+		"_comment": "剧情漫画（决策 F6、S1）：background 整屏背景，figureArt / figureRect 下方的主角，panels 按顺序一格一格出现；rect = [左, 上, 右, 下]（1920x1080 参考坐标），caption = 格子下面的字（引导关不写）。图由 Tools/prepare_story.py 准备",
 		"figure": "长大后的主角坐在窗边，想起小时候……",
-		"bubbles": [
-			"小时候的主角抱着小熊睡觉，\n妈妈温柔地看着",
-			"趁妈妈出去，\n偷偷玩游戏机",
-			"啪！妈妈推门开灯，\n主角一脸惊恐",
-			"妈妈拿走游戏机，\n关灯"
+		"background": "Story.Background",
+		"figureArt": "Story.L0.Figure",
+		"figureRect": [641, 560, 1279, 1016],
+		"panels": [
+			{ "art": "Story.L0.Panel1", "rect": [62, 120, 478, 411], "_note": "小时候的主角抱着小熊睡觉，妈妈温柔地看着" },
+			{ "art": "Story.L0.Panel2", "rect": [518, 80, 937, 374], "_note": "趁妈妈出去，偷偷玩游戏机" },
+			{ "art": "Story.L0.Panel3", "rect": [977, 80, 1394, 371], "_note": "啪！妈妈推门开灯，主角一脸惊恐" },
+			{ "art": "Story.L0.Panel4", "rect": [1434, 120, 1848, 411], "_note": "妈妈拿走游戏机，关灯" }
 		]
 	},
 	"tuning": {

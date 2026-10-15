@@ -15,6 +15,7 @@ class AExitGate;
 class ACameraActor;
 class FJsonObject;
 class ATutorialDirector;
+class AClayPlayer;
 
 struct FFlowSample
 {
@@ -37,6 +38,14 @@ struct FMissionInfo
 	FString Title;
 	TArray<FMissionItem> Items;
 	FString Footer;
+};
+
+/** 剧情漫画的一格（布局 JSON "story" 的 "panels"，参考坐标 1920x1080） */
+struct FStoryPanel
+{
+	FString Art;
+	FBox2D Rect = FBox2D(ForceInit);
+	FString Caption;   // 格子下面的台词，空 = 不写字
 };
 
 /** 圆环可以套的位置：木棍（目标）或鱼背尖刺 */
@@ -66,8 +75,15 @@ public:
 
 	/** F5：重新读取 JSON 并重建关卡 */
 	void ResetLevel();
-	/** F2（调试）：在引导关（0）、关卡1、关卡2 之间循环切换，重新读取布局 */
+	/** F2（调试）：引导关（0）→ 关卡1 → 关卡2 → 音乐关02（4）→ 音乐关03（5）→ 陀螺关 → 引导关（决策 M1） */
 	void SwitchLevel();
+	/** 关卡名（提示文字用） */
+	static FString LevelDisplayName(int32 Index);
+	/**
+	 * 把角色送回某处（脚底位置）：放下的粘土全部自动收回。
+	 * 引导关掉到地板回检查点（决策 F5）、音乐关掉到地面回起点（决策 M4）共用
+	 */
+	void SendPlayerTo(AClayPlayer* Player, const FVector2D& Feet);
 
 	// ---- 水流 ----
 	FFlowSample SampleFlow(const FVector& Pos, const AActor* Who) const;
@@ -90,6 +106,8 @@ public:
 
 	// ---- 奖励 / 出口 ----
 	AActor* SpawnStar(const FVector2D& Pos, const FString& Label);
+	/** 生成一把慢慢浮到 RiseToZ 的钥匙（音乐关02 泡泡破了，决策 M5） */
+	AActor* SpawnKey(const FVector2D& Pos, float Scale, float RiseToZ);
 	void OnStarCollected();
 	void OnExitReached();
 	/** 通关（关卡1 由出口门触发，关卡2 由上锁的门触发） */
@@ -119,11 +137,34 @@ public:
 	ATutorialDirector* GetTutorialDirector() const;
 	/** 点鼠标左键：剧情翻下一格（用掉这次点击，返回 true）/ 旁白翻下一句（不用掉，照常当成游戏操作） */
 	bool OnUIClick();
-	/** 剧情漫画（灰盒，决策 F6）：-1 = 不显示；0～4 = 已经出现的气泡数。文字来自布局 JSON 的 "story" */
+	/**
+	 * 剧情漫画（决策 F6、S1～S3）：-1 = 不显示；0～N = 已经出现的格数。来自布局 JSON 的 "story"：
+	 * 有 "panels"（美术图）时按图画，否则按 "bubbles" 画灰盒气泡。每关只在第一次进关时播（F5 / 重启不再播）
+	 */
 	int32 StoryStage = -1;
 	FString StoryFigure;
 	TArray<FString> StoryBubbles;
+	TArray<FStoryPanel> StoryPanels;
+	FString StoryBackground;          // 整屏背景图
+	FString StoryFigureArt;           // 坐在下面的主角
+	FBox2D StoryFigureRect = FBox2D(ForceInit);
+	FString StoryFinaleArt;           // 最后一下：这张特写放大盖满画面，转场进关卡（关卡2 的阴险脸）
+	float StoryFinaleTime = -1.f;     // >= 0：特写正在放大
+	float StoryStageTime = 0.f;       // 最新的一格出现了多久（淡入用）
+	static constexpr float StoryFinaleDuration = 1.4f;
 	bool IsStoryActive() const { return StoryStage >= 0; }
+	int32 GetStoryCount() const { return StoryPanels.Num() > 0 ? StoryPanels.Num() : StoryBubbles.Num(); }
+	/**
+	 * 进关气泡（决策 S2）：剧情播完（或没有剧情时进关）后，屏幕中间弹出装着文字的气泡，
+	 * IntroDuration 秒后缩到右上角的 Mission 面板。布局 JSON 的 "intro"：art、text、time
+	 */
+	FString IntroArt;
+	FString IntroText;
+	float IntroDuration = 5.f;
+	float IntroTimer = -1.f;          // < 0：不显示；0～IntroDuration：在中间；之后 0.6 秒缩小
+	static constexpr float IntroShrinkTime = 0.6f;
+	/** 气泡在中间时挡住操作（点一下 / 空格跳过） */
+	bool IsIntroBlocking() const { return IntroTimer >= 0.f && IntroTimer < IntroDuration; }
 	/** 圆形转场：可视圆的大小，1 = 全开（不画），0 = 全黑。bIrisOnPlayer：圆心在角色身上，否则在画面中心 */
 	float IrisRadius = 1.f;
 	bool bIrisOnPlayer = false;
@@ -193,12 +234,16 @@ private:
 	void UpdateCamera(float DeltaSeconds, bool bSnap);
 	void TickAutoTestLevel2(float DeltaSeconds, float Prev);
 	void TickAutoTestLevel0(float DeltaSeconds, float Prev);
+	void TickAutoTestMusic(float DeltaSeconds, float Prev);
+	/** 掉到地面回起点（决策 M4） */
+	void TickFallReset();
 	void TickIris(float DeltaSeconds);
 
 	int32 TutorialEvents[(int32)ETutorialEvent::Count] = {};
 	TWeakObjectPtr<ATutorialDirector> Tutorial;
-	/** 剧情只在第一次进引导关时播（F5 / 重启游戏不再播） */
-	bool bStoryShown = false;
+	/** 播过剧情的关卡（F5 / 重启游戏不再播） */
+	TSet<int32> StoryShownLevels;
+	void StartIntro();
 	enum class EIrisPhase : uint8 { None, StoryClose, StoryHold, StoryOpen, LampClose, LampHold, LampFinal, Black };
 	EIrisPhase IrisPhase = EIrisPhase::None;
 	float IrisTime = 0.f;
@@ -231,4 +276,7 @@ private:
 	int32 L2Stage = 0;
 	TWeakObjectPtr<AClayPiece> SmashBlock;
 	float L2StageTime = 0.f;
+	int32 MusicStage = 0;
+	float MusicStageTime = 0.f;
+	int32 FallCount = 0;
 };

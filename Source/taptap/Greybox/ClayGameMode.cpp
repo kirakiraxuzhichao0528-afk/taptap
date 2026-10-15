@@ -12,6 +12,7 @@
 #include "Greybox/GreyboxActors.h"
 #include "Greybox/Level2Actors.h"
 #include "Greybox/Level0Actors.h"
+#include "Greybox/MusicActors.h"
 #include "Greybox/GreyboxArt.h"
 #include "ProceduralMeshComponent.h"
 #include "Camera/CameraActor.h"
@@ -140,6 +141,7 @@ void AClayGameMode::BuildLevel()
 	RingsDone = RingsTotal = StarsGot = StarsTotal = 0;
 	bExitOpen = bComplete = false;
 	bHasKey = bSongOff = bRockOn = false;
+	FallCount = 0;
 	StakeFlashTime = -1.0;
 	InteractTime = -1.0;
 	FMemory::Memzero(TutorialEvents);
@@ -150,8 +152,10 @@ void AClayGameMode::BuildLevel()
 	bLampOff = false;
 	IrisPhase = EIrisPhase::None;
 	IrisRadius = 1.f;
-	// 剧情漫画：第一次进引导关时播（决策 F6）
-	StoryStage = LevelIndex == 0 && !bStoryShown ? 0 : -1;
+	StoryStage = -1;
+	StoryFinaleTime = -1.f;
+	StoryStageTime = 0.f;
+	IntroTimer = -1.f;
 	Pegs.Reset();
 	Pumps.Reset();
 	PumpButtons.Reset();
@@ -181,26 +185,88 @@ void AClayGameMode::BuildLevel()
 		Root->TryGetStringField(TEXT("levelArt"), LevelArtPath);
 	}
 	FClayLevelArt::Reload(LevelArtPath);
+	// 本关覆盖的尺寸（音乐关03 的长条加长、木棍和圆环借用关卡1 的尺寸，决策 M8）
+	const TSharedPtr<FJsonObject>* ArtOverride = nullptr;
+	if (Root.IsValid() && Root->TryGetObjectField(TEXT("levelArtOverride"), ArtOverride))
+	{
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*ArtOverride)->Values)
+		{
+			double V;
+			if (Pair.Value.IsValid() && Pair.Value->TryGetNumber(V))
+			{
+				FClayLevelArt::Override(Pair.Key, (float)V);
+			}
+		}
+	}
 
-	// 剧情漫画的说明文字（引导关）
+	// 剧情漫画（引导关、关卡2）：美术图的格子 / 灰盒气泡的说明文字
 	StoryFigure.Reset();
 	StoryBubbles.Reset();
+	StoryPanels.Reset();
+	StoryBackground.Reset();
+	StoryFigureArt.Reset();
+	StoryFigureRect = FBox2D(ForceInit);
+	StoryFinaleArt.Reset();
+	auto ReadRect = [](const FJsonObject& Json, const TCHAR* Key, FBox2D& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+		if (Json.TryGetArrayField(Key, Arr) && Arr->Num() == 4)
+		{
+			Out = FBox2D(FVector2D((*Arr)[0]->AsNumber(), (*Arr)[1]->AsNumber()), FVector2D((*Arr)[2]->AsNumber(), (*Arr)[3]->AsNumber()));
+		}
+	};
 	const TSharedPtr<FJsonObject>* StoryJson = nullptr;
 	if (Root.IsValid() && Root->TryGetObjectField(TEXT("story"), StoryJson))
 	{
-		(*StoryJson)->TryGetStringField(TEXT("figure"), StoryFigure);
+		const FJsonObject& SJ = **StoryJson;
+		SJ.TryGetStringField(TEXT("figure"), StoryFigure);
+		SJ.TryGetStringField(TEXT("background"), StoryBackground);
+		SJ.TryGetStringField(TEXT("figureArt"), StoryFigureArt);
+		ReadRect(SJ, TEXT("figureRect"), StoryFigureRect);
+		SJ.TryGetStringField(TEXT("finale"), StoryFinaleArt);
 		const TArray<TSharedPtr<FJsonValue>>* Bubbles = nullptr;
-		if ((*StoryJson)->TryGetArrayField(TEXT("bubbles"), Bubbles))
+		if (SJ.TryGetArrayField(TEXT("bubbles"), Bubbles))
 		{
 			for (const TSharedPtr<FJsonValue>& V : *Bubbles)
 			{
 				StoryBubbles.Add(V->AsString());
 			}
 		}
+		const TArray<TSharedPtr<FJsonValue>>* Panels = nullptr;
+		if (SJ.TryGetArrayField(TEXT("panels"), Panels))
+		{
+			for (const TSharedPtr<FJsonValue>& V : *Panels)
+			{
+				const TSharedPtr<FJsonObject>* PJ = nullptr;
+				if (V->TryGetObject(PJ))
+				{
+					FStoryPanel Panel;
+					(*PJ)->TryGetStringField(TEXT("art"), Panel.Art);
+					(*PJ)->TryGetStringField(TEXT("caption"), Panel.Caption);
+					ReadRect(**PJ, TEXT("rect"), Panel.Rect);
+					StoryPanels.Add(Panel);
+				}
+			}
+		}
 	}
-	if (StoryBubbles.Num() == 0)
+	// 每关只在第一次进关时播（决策 F6、S1）；自动测试（-GreyboxTest）只在引导关播，免得挡住其他关的流程
+	const bool bTestRun = FParse::Param(FCommandLine::Get(), TEXT("GreyboxTest"));
+	StoryStage = GetStoryCount() > 0 && !StoryShownLevels.Contains(LevelIndex) && (!bTestRun || LevelIndex == 0) ? 0 : -1;
+
+	// 进关气泡（决策 S2）
+	IntroArt.Reset();
+	IntroText.Reset();
+	IntroDuration = 5.f;
+	const TSharedPtr<FJsonObject>* IntroJson = nullptr;
+	if (Root.IsValid() && Root->TryGetObjectField(TEXT("intro"), IntroJson))
 	{
-		StoryStage = -1;
+		(*IntroJson)->TryGetStringField(TEXT("art"), IntroArt);
+		(*IntroJson)->TryGetStringField(TEXT("text"), IntroText);
+		IntroDuration = AGreyboxActor::Num(**IntroJson, TEXT("time"), 5.0);
+	}
+	if (StoryStage < 0)
+	{
+		StartIntro();
 	}
 
 	// Mission 面板内容
@@ -302,6 +368,15 @@ void AClayGameMode::SpawnFromJson(const FJsonObject& Obj)
 	else if (Type == TEXT("Key")) { SpawnLevelActor<AKeyItem>(FVector::ZeroVector, &Obj); }
 	else if (Type == TEXT("Tuba")) { SpawnLevelActor<ATuba>(FVector::ZeroVector, &Obj); }
 	else if (Type == TEXT("LockedDoor")) { SpawnLevelActor<ALockedDoor>(FVector::ZeroVector, &Obj); }
+	// ---- 音乐关02 / 03 ----
+	else if (Type == TEXT("Mover")) { SpawnLevelActor<AMovingPlatform>(FVector::ZeroVector, &Obj); }
+	else if (Type == TEXT("Staff")) { SpawnLevelActor<AStaffRail>(FVector::ZeroVector, &Obj); }
+	else if (Type == TEXT("Ring"))
+	{
+		FString RingLabel = TEXT("圆环");
+		Obj.TryGetStringField(TEXT("label"), RingLabel);
+		SpawnRing(FVector2D(AGreyboxActor::Num(Obj, TEXT("x"), 0.0), AGreyboxActor::Num(Obj, TEXT("z"), 0.0)), RingLabel);
+	}
 	else if (Type == TEXT("Pump"))
 	{
 		Pumps.Add(SpawnLevelActor<APump>(FVector::ZeroVector, &Obj));
@@ -375,20 +450,80 @@ void AClayGameMode::ResetLevel()
 	ShowMessage(TEXT("关卡已重置（已重新读取布局 JSON）"), 2.f);
 }
 
+FString AClayGameMode::LevelDisplayName(int32 Index)
+{
+	switch (Index)
+	{
+	case 0: return TEXT("引导关");
+	case 4: return TEXT("音乐关02");
+	case 5: return TEXT("音乐关03");
+	default: return FString::Printf(TEXT("关卡 %d"), Index);
+	}
+}
+
 void AClayGameMode::SwitchLevel()
 {
-	// 关卡2 的下一关是陀螺关：要换 GameMode，只能重新打开场景
-	if (LevelIndex == 2)
+	// 剧情顺序（决策 M1）：0 → 1 → 2 → 4 → 5 → 陀螺关（3）→ 0
+	static const int32 Order[] = { 0, 1, 2, 4, 5 };
+	constexpr int32 Count = UE_ARRAY_COUNT(Order);
+	int32 Pos = INDEX_NONE;
+	for (int32 i = 0; i < Count; ++i)
+	{
+		Pos = Order[i] == LevelIndex ? i : Pos;
+	}
+	// 最后一关的下一关是陀螺关：要换 GameMode，只能重新打开场景
+	if (Pos == Count - 1)
 	{
 		UE_LOG(LogClayGreybox, Display, TEXT("[Level] 切换到陀螺关"));
 		UTaptapGameInstance::OpenGreyboxLevel(this, UTaptapGameInstance::TopLevelIndex);
 		return;
 	}
-	LevelIndex = (LevelIndex + 1) % 3;
+	LevelIndex = Order[Pos + 1]; // 不在表里（Pos = -1）时回到引导关
 	bLevelChosen = true; // 不再读命令行的 -GreyboxLevel
 	UE_LOG(LogClayGreybox, Display, TEXT("[Level] 切换到关卡 %d"), LevelIndex);
 	ResetLevel();
-	ShowMessage(LevelIndex == 0 ? FString(TEXT("切换到引导关（F2 切到下一关）")) : FString::Printf(TEXT("切换到关卡 %d（F2 切到下一关）"), LevelIndex), 2.f);
+	ShowMessage(FString::Printf(TEXT("切换到%s（F2 切到下一关）"), *LevelDisplayName(LevelIndex)), 2.f);
+}
+
+void AClayGameMode::SendPlayerTo(AClayPlayer* P, const FVector2D& Feet)
+{
+	// 已放下的粘土自动收回（决策 F5、M4）
+	for (const TWeakObjectPtr<AClayPiece>& Piece : Pieces)
+	{
+		if (Piece.IsValid() && P->OwnsPiece(Piece.Get()) && !Piece->IsRecalling())
+		{
+			Piece->BeginRecall(P);
+		}
+	}
+	RefreshStuckPieces();
+	const float Half = P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	P->SetActorLocation(FVector(Feet.X, 0.0, Feet.Y + Half + 2.f), false, nullptr, ETeleportType::TeleportPhysics);
+	P->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+}
+
+void AClayGameMode::TickFallReset()
+{
+	const FClayTuning& T = FClayTuning::Get();
+	if (!T.bFallReset || bComplete || GetWorld()->IsPaused())
+	{
+		return;
+	}
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	AClayPlayer* P = PC ? Cast<AClayPlayer>(PC->GetPawn()) : nullptr;
+	if (!P || P->IsHanging())
+	{
+		return;
+	}
+	const UCharacterMovementComponent* Move = P->GetCharacterMovement();
+	const float Feet = P->GetActorLocation().Z - P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	if (Move->IsMovingOnGround() && Feet < T.FloorZ + 4.f)
+	{
+		++FallCount;
+		UE_LOG(LogClayGreybox, Display, TEXT("[Level] 掉到地面（第 %d 次，x=%.0f），回到起点"), FallCount, P->GetActorLocation().X);
+		SendPlayerTo(P, SpawnPoint);
+		UpdateCamera(0.f, true);
+		ShowMessage(TEXT("掉到地上了，回到起点（粘土都收回来了）"), 2.5f);
+	}
 }
 
 void AClayGameMode::SetupCamera()
@@ -467,6 +602,7 @@ void AClayGameMode::Tick(float DeltaSeconds)
 	UpdateCamera(DeltaSeconds, false);
 	Pieces.RemoveAll([](const TWeakObjectPtr<AClayPiece>& P) { return !P.IsValid(); });
 	TickIris(DeltaSeconds);
+	TickFallReset();
 	TickAutoTest(DeltaSeconds);
 }
 
@@ -494,17 +630,30 @@ ATutorialDirector* AClayGameMode::GetTutorialDirector() const
 
 bool AClayGameMode::IsInputBlocked() const
 {
-	return IsStoryActive() || IrisPhase != EIrisPhase::None || bLampOff;
+	return IsStoryActive() || IrisPhase != EIrisPhase::None || bLampOff || IsIntroBlocking();
+}
+
+void AClayGameMode::StartIntro()
+{
+	IntroTimer = IntroText.IsEmpty() ? -1.f : 0.f;
 }
 
 bool AClayGameMode::OnUIClick()
 {
 	if (IsStoryActive())
 	{
-		// 主角 → 4 个气泡依次出现，再点一下圆形收缩进入关卡
-		if (StoryStage < 4)
+		// 一格一格出现；全出来以后再点一下：有特写就放大特写转场，否则圆形收缩进入关卡
+		if (StoryStage < GetStoryCount())
 		{
 			++StoryStage;
+			StoryStageTime = 0.f;
+		}
+		else if (!StoryFinaleArt.IsEmpty())
+		{
+			if (StoryFinaleTime < 0.f && IrisPhase == EIrisPhase::None)
+			{
+				StoryFinaleTime = 0.f;
+			}
 		}
 		else if (IrisPhase == EIrisPhase::None)
 		{
@@ -512,6 +661,11 @@ bool AClayGameMode::OnUIClick()
 			IrisTime = 0.f;
 			bIrisOnPlayer = false;
 		}
+		return true;
+	}
+	if (IsIntroBlocking())
+	{
+		IntroTimer = IntroDuration; // 跳过：直接开始缩小
 		return true;
 	}
 	if (ATutorialDirector* T = Tutorial.Get())
@@ -540,6 +694,26 @@ void AClayGameMode::OnLampOff()
 
 void AClayGameMode::TickIris(float DeltaSeconds)
 {
+	StoryStageTime += DeltaSeconds;
+	// 特写放大到盖满画面（约 1.4 秒），直接接上黑屏 → 圆形从角色身上张开
+	if (StoryFinaleTime >= 0.f)
+	{
+		StoryFinaleTime += DeltaSeconds;
+		if (StoryFinaleTime >= StoryFinaleDuration && IrisPhase == EIrisPhase::None)
+		{
+			IrisPhase = EIrisPhase::StoryHold;
+			IrisTime = 0.f;
+			IrisRadius = 0.f;
+		}
+	}
+	if (IntroTimer >= 0.f && !GetWorld()->IsPaused())
+	{
+		IntroTimer += DeltaSeconds;
+		if (IntroTimer > IntroDuration + IntroShrinkTime)
+		{
+			IntroTimer = -1.f;
+		}
+	}
 	if (IrisPhase == EIrisPhase::None || IrisPhase == EIrisPhase::Black)
 	{
 		return;
@@ -559,14 +733,20 @@ void AClayGameMode::TickIris(float DeltaSeconds)
 		{
 			// 黑屏时撤掉剧情，圆形从角色身上张开
 			StoryStage = -1;
-			bStoryShown = true;
+			StoryFinaleTime = -1.f;
+			StoryShownLevels.Add(LevelIndex);
 			bIrisOnPlayer = true;
 			Next(EIrisPhase::StoryOpen);
 		}
 		break;
 	case EIrisPhase::StoryOpen:
 		IrisRadius = Ease(IrisTime / 0.8f);
-		if (IrisTime >= 0.8f) { IrisRadius = 1.f; Next(EIrisPhase::None); }
+		if (IrisTime >= 0.8f)
+		{
+			IrisRadius = 1.f;
+			Next(EIrisPhase::None);
+			StartIntro();
+		}
 		break;
 	case EIrisPhase::LampClose:
 		// 画面从外圈变黑，可视圆向主角收缩，在焦点短暂停留后完全闭合
@@ -721,7 +901,12 @@ void AClayGameMode::OnRingCaptured()
 		RingsDone += (Peg.bGoal && Peg.Occupant.IsValid()) ? 1 : 0;
 	}
 	UE_LOG(LogClayGreybox, Display, TEXT("[Ring] 套中 %d/%d（t=%.2f）"), RingsDone, RingsTotal, ElapsedTime);
-	if (RingsTotal > 0 && RingsDone >= RingsTotal && !bExitOpen)
+	if (RingsTotal > 0 && RingsDone >= RingsTotal && !ExitGate.IsValid())
+	{
+		// 音乐关03：套中后钥匙出现（决策 M10）
+		ShowMessage(TEXT("套中了！钥匙出现了"), 3.f);
+	}
+	else if (RingsTotal > 0 && RingsDone >= RingsTotal && !bExitOpen)
 	{
 		bExitOpen = true;
 		if (ExitGate.IsValid())
@@ -734,6 +919,20 @@ void AClayGameMode::OnRingCaptured()
 	{
 		ShowMessage(FString::Printf(TEXT("套中了！圆环 %d / %d"), RingsDone, RingsTotal), 2.f);
 	}
+}
+
+AActor* AClayGameMode::SpawnKey(const FVector2D& Pos, float Scale, float RiseToZ)
+{
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AKeyItem* Key = GetWorld()->SpawnActor<AKeyItem>(Clay2D::To3D(Pos), FRotator::ZeroRotator, Params);
+	if (Key)
+	{
+		Key->Label = TEXT("钥匙");
+		Key->InitFloating(Scale, RiseToZ);
+		TrackActor(Key);
+	}
+	return Key;
 }
 
 AActor* AClayGameMode::SpawnStar(const FVector2D& Pos, const FString& Label)
@@ -950,6 +1149,11 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 	if (LevelIndex == 0)
 	{
 		TickAutoTestLevel0(DeltaSeconds, Prev);
+		return;
+	}
+	if (LevelIndex == 4 || LevelIndex == 5)
+	{
+		TickAutoTestMusic(DeltaSeconds, Prev);
 		return;
 	}
 	auto Crossed = [&](float At) { return Prev < At && ElapsedTime >= At; };
@@ -1242,17 +1446,60 @@ void AClayGameMode::TickAutoTestLevel2(float DeltaSeconds, float Prev)
 	auto Crossed = [&](float At) { return Prev < At && ElapsedTime >= At; };
 	const FString Dir = FPaths::ProjectSavedDir() / TEXT("GreyboxTest");
 	auto Shot = [&](const TCHAR* Name) { FScreenshotRequest::RequestScreenshot(Dir / Name, true, false); };
-	if (Crossed(AutoShotTime))
-	{
-		Shot(TEXT("shot_l2_start.png"));
-	}
 	if (!FParse::Param(FCommandLine::Get(), TEXT("GreyboxTest")))
 	{
-		if (Crossed(AutoShotTime + 1.5f))
+		// 只截图：先一格一格点完剧情漫画（每格截一张），再截进关气泡和缩小中的气泡（决策 S1～S3）
+		if (ElapsedTime < AutoShotTime)
+		{
+			return;
+		}
+		L2StageTime += DeltaSeconds;
+		if (IsStoryActive() || IrisPhase != EIrisPhase::None)
+		{
+			if (L2StageTime > 0.7f && IrisPhase == EIrisPhase::None && StoryFinaleTime < 0.f)
+			{
+				Shot(*FString::Printf(TEXT("shot_l2_story%d.png"), StoryStage));
+				OnUIClick();
+				L2StageTime = 0.f;
+			}
+			if (StoryFinaleTime >= 0.f && StoryFinaleTime - DeltaSeconds < 0.6f && StoryFinaleTime >= 0.6f)
+			{
+				Shot(TEXT("shot_l2_story_finale.png"));
+			}
+			L2Stage = 0;
+			return;
+		}
+		if (L2Stage == 0)
+		{
+			L2Stage = 1;
+			L2StageTime = 0.f;
+		}
+		if (L2Stage == 1 && L2StageTime > 1.f)
+		{
+			Shot(TEXT("shot_l2_intro.png"));
+			L2Stage = 2;
+		}
+		if (L2Stage == 2 && IntroTimer > IntroDuration + IntroShrinkTime * 0.5f)
+		{
+			Shot(TEXT("shot_l2_intro_shrink.png"));
+			L2Stage = 3;
+			L2StageTime = 0.f;
+		}
+		if (L2Stage == 3 && L2StageTime > 1.f)
+		{
+			Shot(TEXT("shot_l2_start.png"));
+			L2Stage = 4;
+			L2StageTime = 0.f;
+		}
+		if (L2Stage == 4 && L2StageTime > 0.5f)
 		{
 			FPlatformMisc::RequestExit(false);
 		}
 		return;
+	}
+	if (Crossed(AutoShotTime))
+	{
+		Shot(TEXT("shot_l2_start.png"));
 	}
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	AClayPlayer* P = Cast<AClayPlayer>(PC ? PC->GetPawn() : nullptr);

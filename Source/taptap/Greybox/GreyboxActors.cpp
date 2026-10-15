@@ -627,6 +627,8 @@ void AWaterBaby::Configure(const FJsonObject& Json)
 	Json.TryGetStringField(TEXT("content"), Content);
 	RingLabel = TEXT("圆环");
 	Json.TryGetStringField(TEXT("ringLabel"), RingLabel);
+	KeyScale = Num(Json, TEXT("keyScale"), 0.6);
+	KeyRise = Num(Json, TEXT("keyRise"), 120.0);
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), 0.0)));
 	Sphere->SetSphereRadius(Radius);
 
@@ -650,12 +652,17 @@ void AWaterBaby::Configure(const FJsonObject& Json)
 		const float D = FClayTuning::Get().RingOuter * 2.f;
 		ContentSprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Ring"), [this] { return GreyArt::Ring(this); }), FVector2D(D, D));
 	}
+	else if (Content == TEXT("key") && GreyArt::HasManifestArt(this, TEXT("L2.Key")))
+	{
+		const FGreyArt Key = GreyArt::FromManifest(this, TEXT("L2.Key"), [this] { return GreyArt::Star(this); });
+		ContentSprite->SetArt(Key, Key.Size * KeyScale);
+	}
 	else
 	{
 		ContentSprite->SetVisibility(false);
 	}
 	ContentSprite->SetLayer(ClayLayer::Prop + 3);
-	if (Content == TEXT("star") || Content == TEXT("ring"))
+	if (Content == TEXT("star") || Content == TEXT("ring") || Content == TEXT("key"))
 	{
 		ContentSprite->SetOpacity(0.85f);
 	}
@@ -721,7 +728,11 @@ void AWaterBaby::Pop()
 		{
 			GM->SpawnRing(Pos, RingLabel);
 		}
-		GM->ShowMessage(TEXT("啵！水宝宝被扎破了"), 1.5f);
+		else if (Content == TEXT("key"))
+		{
+			GM->SpawnKey(Pos, KeyScale, Pos.Y + KeyRise);
+		}
+		GM->ShowMessage(Content == TEXT("key") ? TEXT("啵！泡泡破了，钥匙浮起来了") : TEXT("啵！水宝宝被扎破了"), 1.5f);
 	}
 	Label.Reset();
 }
@@ -807,6 +818,7 @@ ARing::ARing()
 void ARing::BeginPlay()
 {
 	Super::BeginPlay();
+	Home = GetActorLocation();
 	const float Ro = FClayTuning::Get().RingOuter;
 	Sphere->SetSphereRadius(Ro);
 	const FGreyArt Art = GreyArt::FromManifest(this, TEXT("L1.Ring"), [this] { return GreyArt::Ring(this); });
@@ -922,6 +934,18 @@ void ARing::Tick(float DeltaSeconds)
 		const FFlowSample Flow = GM->SampleFlow(Loc, this);
 		Sphere->AddForce(GM->FlowAccel(Flow, Loc, Vel, T.RingGravity), NAME_None, true);
 
+		// 掉到地面：1 秒后回原位（决策 M10）
+		FloorTime = (T.bFallReset && Loc.Z - T.RingOuter < T.FloorZ + 8.f) ? FloorTime + DeltaSeconds : 0.f;
+		if (FloorTime > 1.f)
+		{
+			FloorTime = 0.f;
+			SetActorLocation(Home, false, nullptr, ETeleportType::TeleportPhysics);
+			Sphere->SetPhysicsLinearVelocity(FVector::ZeroVector);
+			GM->ShowMessage(TEXT("圆环掉到地上，回到原来的位置"), 2.f);
+			UE_LOG(LogTemp, Display, TEXT("[Ring] %s 掉到地面，回到 (%.0f, %.0f)"), *Label, Home.X, Home.Z);
+			return;
+		}
+
 		if (Vel.Z <= 10.f)
 		{
 			TArray<FPegInfo>& Pegs = GM->GetPegs();
@@ -995,9 +1019,10 @@ void AStick::Configure(const FJsonObject& Json)
 {
 	Super::Configure(Json);
 	// 量自美术图：图高 445，球形底座的底在图片底边上方 58、球顶在 137；尖端就是图片顶边
-	const float ImageH = FClayLevelArt::Get(TEXT("Stake.H"), 420.f);
-	const float BallBottom = FClayLevelArt::Get(TEXT("Stake.BallBottom"), 0.f);
-	const float BallTop = FClayLevelArt::Get(TEXT("Stake.BallTop"), 40.f);
+	const float StakeScale = Num(Json, TEXT("scale"), 1.0);
+	const float ImageH = FClayLevelArt::Get(TEXT("Stake.H"), 420.f) * StakeScale;
+	const float BallBottom = FClayLevelArt::Get(TEXT("Stake.BallBottom"), 0.f) * StakeScale;
+	const float BallTop = FClayLevelArt::Get(TEXT("Stake.BallTop"), 40.f) * StakeScale;
 	const float Z = Num(Json, TEXT("z"), FClayTuning::Get().FloorZ); // 球形底座的底
 	TipZ = Z - BallBottom + ImageH;
 	BallTopZ = Z + BallTop - BallBottom;
@@ -1005,7 +1030,7 @@ void AStick::Configure(const FJsonObject& Json)
 
 	if (GreyArt::HasManifestArt(this, TEXT("L1.Stake")))
 	{
-		Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Stake"), [this] { return GreyArt::Stick(this, 100.f); }), FClayLevelArt::Size(TEXT("Stake"), FVector2D(14.0, ImageH)));
+		Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Stake"), [this] { return GreyArt::Stick(this, 100.f); }), FClayLevelArt::Size(TEXT("Stake"), FVector2D(14.0, ImageH)) * StakeScale);
 		Sprite->PlaceBottom(0.f, -BallBottom, -60.f);
 	}
 	else

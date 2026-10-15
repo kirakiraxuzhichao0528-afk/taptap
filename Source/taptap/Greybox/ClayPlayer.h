@@ -45,6 +45,11 @@ public:
 	 */
 	void LaunchByProp(const FVector2D& Velocity);
 
+	/** 挂在五线谱摆锤上（音乐关，决策 M3）：移动由摆锤接管，按空格松手。传 nullptr 表示松开 */
+	void SetHangingOn(AActor* Rail) { HangingOn = Rail; }
+	AActor* GetHangingOn() const { return HangingOn.Get(); }
+	bool IsHanging() const { return HangingOn.IsValid(); }
+
 	FVector2D GetCenter2D() const;
 	bool InRange(const FVector2D& Point) const;
 	void SetRangeVisible(bool bVisible, float Opacity = 1.f);
@@ -58,6 +63,7 @@ public:
 	double StuckTryTime = -1.0;
 
 private:
+	TWeakObjectPtr<AActor> HangingOn;
 	float PropLaunchSpeed = 0.f; // > 0：正在被机关弹飞
 	float SlideTimer = 0.f;      // > 0：在很滑的斜面上或刚滑出去
 	float SlideDownhillX = 0.f;  // 这一帧贴着很滑的斜面时，下坡方向（-1 / +1），否则 0

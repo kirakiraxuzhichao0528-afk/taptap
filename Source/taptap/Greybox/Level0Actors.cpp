@@ -323,19 +323,8 @@ void ATutorialDirector::UpdateCheckpoint(AClayPlayer* P)
 void ATutorialDirector::RespawnFromFloor(AClayPlayer* P)
 {
 	AClayGameMode* GM = AClayGameMode::Get(this);
-	// 已放下的粘土自动收回（决策 F5）
-	for (const TWeakObjectPtr<AClayPiece>& Piece : GM->GetPieces())
-	{
-		if (Piece.IsValid() && P->OwnsPiece(Piece.Get()) && !Piece->IsRecalling())
-		{
-			Piece->BeginRecall(P);
-		}
-	}
-	GM->RefreshStuckPieces();
 	const FVector2D Target = bHasCheckpoint ? Checkpoint : GM->GetSpawnPoint();
-	const float Half = P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	P->SetActorLocation(FVector(Target.X, 0.0, Target.Y + Half + 2.f), false, nullptr, ETeleportType::TeleportPhysics);
-	P->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	GM->SendPlayerTo(P, Target); // 已放下的粘土自动收回（决策 F5）
 	if (!FallText.IsEmpty())
 	{
 		GM->ShowMessage(FallText, 2.f);
