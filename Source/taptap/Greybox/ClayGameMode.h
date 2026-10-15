@@ -96,11 +96,11 @@ public:
 	void CompleteLevel();
 	/**
 	 * 离开关卡、返回 3D 卧室（暂停目录「关机」、完成界面「确认」，决策 U12、U16）。
-	 * 3D 卧室还没接上（决策 F2）：现在只广播 OnReturnToBedroom，没有人接时先重新开始本关
+	 * 结果（完成了几个目标）交给 UTaptapGameInstance::OnReturnToBedroom；3D 卧室还没接上（决策 F2），没有人接时先重新开始本关
 	 */
 	void ReturnToBedroom();
-	DECLARE_MULTICAST_DELEGATE_TwoParams(FOnReturnToBedroom, int32 /*LevelIndex*/, bool /*bCompleted*/);
-	FOnReturnToBedroom OnReturnToBedroom;
+	/** 完成了几个任务目标（Mission 里每一项算一个目标，进度满了算完成；没有任务项时按是否通关算 1 个） */
+	void GetGoalProgress(int32& OutDone, int32& OutTotal) const;
 	/** 系统设置里的亮度：相机后处理的曝光补偿 */
 	void ApplyDisplaySettings();
 

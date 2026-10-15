@@ -1,4 +1,5 @@
 #include "Top/TopGameMode.h"
+#include "TaptapGameInstance.h"
 #include "Top/TopActor.h"
 #include "Top/TopArt.h"
 #include "Top/TopHUD.h"
@@ -1918,8 +1919,19 @@ void ATopGameMode::ApplyDisplaySettings()
 
 void ATopGameMode::ConfirmReturn()
 {
-	// 返回卧室：3D 卧室还没接上（同 2D 关卡，决策 F2），现在先整局重开
-	UE_LOG(LogTop, Display, TEXT("[Top] 返回卧室：通关=%d"), bResultScreen ? 1 : 0);
+	// 返回卧室：两个目标「长到 10 级」「打败 Boss」的完成数交给 3D 卧室（设计文档 10-15「关卡状态」）
+	FGreyboxLevelResult Result;
+	Result.LevelIndex = UTaptapGameInstance::TopLevelIndex;
+	Result.GoalsTotal = 2;
+	const ATop* P = PlayerTop.Get();
+	Result.GoalsDone = (P && P->Level >= FTopTuning::Get().MaxLevel ? 1 : 0) + (ClearTime > 0.f ? 1 : 0);
+	UE_LOG(LogTop, Display, TEXT("[Top] 返回卧室：目标 %d / %d"), Result.GoalsDone, Result.GoalsTotal);
+	UTaptapGameInstance* GI = UTaptapGameInstance::Get(this);
+	if (GI && GI->ReturnToBedroom(Result))
+	{
+		return;
+	}
+	// 3D 卧室还没接上（同 2D 关卡，决策 F2），现在先整局重开
 	ResetLevel();
 	ShowMessage(TEXT("返回卧室（卧室还没接上，先重新开始本关）"), 3.f);
 }
@@ -2989,6 +3001,8 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 		if (At(10.6f))
 		{
 			UE_LOG(LogTop, Display, TEXT("[Top] G-6：失败界面=%d，教学=%d，开场=%d"), bFailScreen ? 1 : 0, TutorialPage, IntroTimer >= 0.f ? 1 : 0);
+			// 返回卧室：报告目标完成数（这时 1 级、之前打赢过 Boss → 1 / 2）
+			ConfirmReturn();
 			FPlatformMisc::RequestExit(false);
 		}
 	}

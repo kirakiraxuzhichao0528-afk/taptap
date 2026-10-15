@@ -765,13 +765,36 @@ void AClayGameMode::OnExitReached()
 
 void AClayGameMode::ReturnToBedroom()
 {
-	UE_LOG(LogClayGreybox, Display, TEXT("[Flow] 返回卧室：关卡 %d，通关=%d"), LevelIndex, bComplete ? 1 : 0);
-	const bool bHandled = OnReturnToBedroom.IsBound();
-	OnReturnToBedroom.Broadcast(LevelIndex, bComplete);
+	FGreyboxLevelResult Result;
+	Result.LevelIndex = LevelIndex;
+	GetGoalProgress(Result.GoalsDone, Result.GoalsTotal);
+	UE_LOG(LogClayGreybox, Display, TEXT("[Flow] 返回卧室：关卡 %d，通关=%d，目标 %d / %d"), LevelIndex, bComplete ? 1 : 0, Result.GoalsDone, Result.GoalsTotal);
+	UTaptapGameInstance* GI = UTaptapGameInstance::Get(this);
+	const bool bHandled = GI && GI->ReturnToBedroom(Result);
 	if (!bHandled)
 	{
 		ResetLevel();
 		ShowMessage(TEXT("（3D 卧室还在制作中，先回到关卡开头）"), 3.f);
+	}
+}
+
+void AClayGameMode::GetGoalProgress(int32& OutDone, int32& OutTotal) const
+{
+	OutDone = 0;
+	OutTotal = 0;
+	for (const FMissionItem& Item : Mission.Items)
+	{
+		int32 Done = 0, Total = 0;
+		++OutTotal;
+		if (GetMissionProgress(Item.Counter, Done, Total) && Total > 0 && Done >= Total)
+		{
+			++OutDone;
+		}
+	}
+	if (OutTotal == 0)
+	{
+		OutTotal = 1;
+		OutDone = bComplete ? 1 : 0;
 	}
 }
 
@@ -1507,7 +1530,9 @@ void AClayGameMode::TickAutoTestLevel2(float DeltaSeconds, float Prev)
 	case 13:
 		if (L2StageTime > 0.5f)
 		{
-			UE_LOG(LogClayGreybox, Display, TEXT("[L2] 结果：电线=%d 摇滚=%d 钥匙=%d 收集物=%d/%d 通关=%d"), bSongOff ? 1 : 0, bRockOn ? 1 : 0, bHasKey ? 1 : 0, StarsGot, StarsTotal, bComplete ? 1 : 0);
+			int32 GoalsDone = 0, GoalsTotal = 0;
+			GetGoalProgress(GoalsDone, GoalsTotal);
+			UE_LOG(LogClayGreybox, Display, TEXT("[L2] 结果：电线=%d 摇滚=%d 钥匙=%d 收集物=%d/%d 通关=%d 目标=%d/%d"), bSongOff ? 1 : 0, bRockOn ? 1 : 0, bHasKey ? 1 : 0, StarsGot, StarsTotal, bComplete ? 1 : 0, GoalsDone, GoalsTotal);
 			FPlatformMisc::RequestExit(false);
 			L2Stage = 14;
 		}

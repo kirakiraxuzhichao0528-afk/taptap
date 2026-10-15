@@ -4,6 +4,20 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
+UTaptapGameInstance* UTaptapGameInstance::Get(const UObject* WorldContext)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	return World ? Cast<UTaptapGameInstance>(World->GetGameInstance()) : nullptr;
+}
+
+bool UTaptapGameInstance::ReturnToBedroom(const FGreyboxLevelResult& Result)
+{
+	UE_LOG(LogTemp, Display, TEXT("[Flow] 返回卧室：关卡 %d，完成目标 %d / %d（%.0f%%）"), Result.LevelIndex, Result.GoalsDone, Result.GoalsTotal, Result.Percent());
+	const bool bHandled = OnReturnToBedroom.IsBound();
+	OnReturnToBedroom.Broadcast(Result);
+	return bHandled;
+}
+
 int32 UTaptapGameInstance::ResolveLevelIndex(const FString& Options, int32 Default)
 {
 	if (UGameplayStatics::HasOption(Options, TEXT("GreyboxLevel")))
