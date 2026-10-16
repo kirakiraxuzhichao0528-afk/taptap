@@ -319,6 +319,54 @@ FGreyArt TopArt::PartIcon(const UObject* Ctx, ETopPart Part)
 			break;
 		}
 		}
+		// G-8 新配件：在槽位的基本形状上加一个记号
+		auto Seg = [&](const FVector2f& A, const FVector2f& B, float W, const FLinearColor& SegCol)
+		{
+			const FVector2f D = (B - A).GetSafeNormal();
+			const FVector2f N(-D.Y * W * 0.5f, D.X * W * 0.5f);
+			const TArray<FVector2f> Q = { A - N, B - N, B + N, A + N };
+			C.Fill([&](const FVector2f& P) { return ArtSdf::Polygon(P, Q); }, SegCol);
+		};
+		auto Dir = [](float Deg) { return FVector2f(FMath::Cos(FMath::DegreesToRadians(Deg)), FMath::Sin(FMath::DegreesToRadians(Deg))); };
+		switch (Part)
+		{
+		case ETopPart::Turbine:
+			for (int32 i = 0; i < 8; ++i) { Seg(O + Dir(i * 45.f) * 20.f, O + Dir(i * 45.f + 25.f) * 42.f, 5.f, Ink); }
+			break;
+		case ETopPart::Bulwark:
+			C.Stroke([&](const FVector2f& P) { return ArtSdf::Circle(P, O, 38.f); }, Ink, 5.f);
+			break;
+		case ETopPart::Flywheel:
+			for (int32 i = 0; i < 5; ++i) { Seg(O, O + Dir(90.f + i * 72.f) * 32.f, 4.f, Ink); }
+			break;
+		case ETopPart::Spring:
+			for (int32 i = 0; i < 5; ++i) { Seg(O + FVector2f(-18.f + i * 9.f, i % 2 ? -14.f : 14.f), O + FVector2f(-9.f + i * 9.f, i % 2 ? 14.f : -14.f), 4.f, Cream); }
+			break;
+		case ETopPart::Drill:
+			for (int32 i = 0; i < 3; ++i) { Seg(O + FVector2f(-14.f, 14.f - i * 12.f), O + FVector2f(12.f, 6.f - i * 12.f), 3.5f, Ink); }
+			break;
+		case ETopPart::MagTip:
+			C.Fill([&](const FVector2f& P) { return ArtSdf::Box(P, O + FVector2f(-8.f, -26.f), FVector2f(6.f, 6.f)); }, FLinearColor(0.9f, 0.3f, 0.3f, 1.f));
+			C.Fill([&](const FVector2f& P) { return ArtSdf::Box(P, O + FVector2f(8.f, -26.f), FVector2f(6.f, 6.f)); }, FLinearColor(0.35f, 0.5f, 0.95f, 1.f));
+			break;
+		case ETopPart::Counter:
+			C.Stroke([&](const FVector2f& P) { const FVector2f D = P - O; return FMath::Atan2(D.Y, D.X) > 2.4f ? 99.f : FMath::Abs(D.Size() - 11.f) - 1.5f; }, Cream, 3.f);
+			Seg(O + Dir(-160.f) * 11.f + FVector2f(0.f, 6.f), O + Dir(-160.f) * 11.f + FVector2f(0.f, -6.f), 5.f, Cream);
+			break;
+		case ETopPart::Fury:
+		{
+			const TArray<FVector2f> F = { O + FVector2f(0.f, 14.f), O + FVector2f(9.f, -10.f), O + FVector2f(-9.f, -10.f) };
+			C.Fill([&](const FVector2f& P) { return ArtSdf::Polygon(P, F); }, Cream);
+			break;
+		}
+		case ETopPart::Rebound:
+			Seg(O + FVector2f(-12.f, 10.f), O + FVector2f(2.f, 0.f), 4.f, Cream);
+			Seg(O + FVector2f(2.f, 0.f), O + FVector2f(-4.f, -4.f), 4.f, Cream);
+			Seg(O + FVector2f(-4.f, -4.f), O + FVector2f(12.f, -12.f), 4.f, Cream);
+			break;
+		default:
+			break;
+		}
 	});
 }
 

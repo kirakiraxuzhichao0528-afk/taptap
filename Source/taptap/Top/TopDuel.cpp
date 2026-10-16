@@ -15,14 +15,17 @@ float TopDuel::MashMul(float Mash)
 
 float TopDuel::DefenseMul(const FTopLoadout& L)
 {
+	// G-8：护甲环、飞轮盘也减伤；守势标签每件 +5%
 	const float Cut = 0.08f * L.StarOf(ETopPart::Heavy) + 0.05f * L.StarOf(ETopPart::Wide)
-		+ 0.06f * L.StarOf(ETopPart::Sharp) + 0.07f * L.StarOf(ETopPart::Rubber);
+		+ 0.06f * L.StarOf(ETopPart::Sharp) + 0.07f * L.StarOf(ETopPart::Rubber)
+		+ 0.06f * L.StarOf(ETopPart::Bulwark) + 0.04f * L.StarOf(ETopPart::Flywheel) + 0.05f * L.TagCount(ETopTag::Guard);
 	return FMath::Max(0.4f, 1.f - Cut);
 }
 
 float TopDuel::AttackPerSec(const FTopLoadout& L)
 {
-	return FTopTuning::Get().DuelPlayerAttack * TopParts::SawDamageMul(L.StarOf(ETopPart::Saw));
+	// G-8：撞击标签每件攻击 +10%
+	return FTopTuning::Get().DuelPlayerAttack * TopParts::SawDamageMul(L.StarOf(ETopPart::Saw)) * (1.f + 0.1f * L.TagCount(ETopTag::Impact));
 }
 
 const TCHAR* TopDuel::BurstName(ETopPart P)
@@ -42,6 +45,15 @@ const TCHAR* TopDuel::BurstName(ETopPart P)
 	case ETopPart::Regen: return TEXT("回转");
 	case ETopPart::Dash: return TEXT("冲锋");
 	case ETopPart::Shield: return TEXT("护盾");
+	case ETopPart::Turbine: return TEXT("涡轮");
+	case ETopPart::Bulwark: return TEXT("硬抗");
+	case ETopPart::Flywheel: return TEXT("飞轮");
+	case ETopPart::Spring: return TEXT("回弹");
+	case ETopPart::Drill: return TEXT("钻击");
+	case ETopPart::MagTip: return TEXT("吸转");
+	case ETopPart::Counter: return TEXT("反旋");
+	case ETopPart::Fury: return TEXT("怒击");
+	case ETopPart::Rebound: return TEXT("弹击");
 	default: return TEXT("?");
 	}
 }
@@ -94,6 +106,23 @@ namespace
 		case ETopPart::Regen: Heal(Scaled(Star, 35.f, 250.f)); break;
 		case ETopPart::Dash: Hit(Scaled(Star, 45.f, 300.f)); break;
 		case ETopPart::Shield: S.bSurgeBlock = true; S.bSurgeReflect = Star >= 5; Note(Star >= 5 ? TEXT("挡下并反弹下次猛击") : TEXT("挡下下次猛击")); break;
+		// G-8 新配件
+		case ETopPart::Turbine: Heal(Scaled(Star, 30.f, 220.f)); break;
+		case ETopPart::Bulwark: S.SurgeCut = Star >= 5 ? 1.f : 0.5f; Note(Star >= 5 ? TEXT("下次猛击免疫") : TEXT("下次猛击 -50%")); break;
+		case ETopPart::Flywheel: Heal(Scaled(Star, 30.f, 220.f)); break;
+		case ETopPart::Spring: Hit(Scaled(Star, 40.f, 280.f)); break;
+		case ETopPart::Drill: Hit(Scaled(Star, 55.f, 320.f)); break;
+		case ETopPart::MagTip: Heal(Scaled(Star, 25.f, 180.f)); break;
+		case ETopPart::Counter:
+		{
+			const float V = Scaled(Star, 35.f, 240.f);
+			S.BossSpin -= V;
+			S.PlayerSpin = FMath::Min(S.PlayerCap, S.PlayerSpin + V * 0.5f);
+			S.Events.Add({ FString::Printf(TEXT("%s  偷走 %.0f"), *Head, V), (int32)P, true });
+			break;
+		}
+		case ETopPart::Fury: Hit(Scaled(Star, 45.f, 300.f) * (S.PlayerSpin < S.PlayerCap * 0.5f ? 1.6f : 1.f)); break;
+		case ETopPart::Rebound: Hit(Scaled(Star, 40.f, 280.f)); break;
 		default: break;
 		}
 	}

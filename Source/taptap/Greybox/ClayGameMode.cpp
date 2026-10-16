@@ -13,6 +13,7 @@
 #include "Greybox/Level2Actors.h"
 #include "Greybox/Level0Actors.h"
 #include "Greybox/MusicActors.h"
+#include "Greybox/Level6Actors.h"
 #include "Greybox/GreyboxArt.h"
 #include "ProceduralMeshComponent.h"
 #include "Camera/CameraActor.h"
@@ -139,6 +140,7 @@ void AClayGameMode::BuildLevel()
 	}
 	bBuilt = true;
 	RingsDone = RingsTotal = StarsGot = StarsTotal = 0;
+	CoinsGot = CoinsTotal = 0;
 	bExitOpen = bComplete = false;
 	bHasKey = bSongOff = bRockOn = false;
 	FallCount = 0;
@@ -299,6 +301,10 @@ void AClayGameMode::BuildLevel()
 
 	// 背景、地面、边界
 	SpawnLevelActor<ABackdrop>(FVector::ZeroVector, Root.Get());
+	if (T.HasWaterLine() && !T.bUnderwater)
+	{
+		SpawnLevelActor<AWaterSurface>(FVector::ZeroVector); // 套圈关02 的水面（决策 K2）
+	}
 	auto Wall = [this](const FVector2D& Center, const FVector2D& Extent)
 	{
 		if (ASolidBlock* Block = SpawnLevelActor<ASolidBlock>(Clay2D::To3D(Center)))
@@ -404,6 +410,45 @@ void AClayGameMode::SpawnFromJson(const FJsonObject& Obj)
 	else if (Type == TEXT("Jelly")) { SpawnLevelActor<AJellyfish>(FVector::ZeroVector, &Obj); }
 	else if (Type == TEXT("Seesaw")) { SpawnLevelActor<ASeesaw>(FVector::ZeroVector, &Obj); }
 	else if (Type == TEXT("Exit")) { ExitGate = SpawnLevelActor<AExitGate>(FVector::ZeroVector, &Obj); }
+	// ---- 套圈关02（关卡 6） ----
+	else if (Type == TEXT("RingFeeder")) { SpawnLevelActor<ARingFeeder>(FVector::ZeroVector, &Obj); }
+	else if (Type == TEXT("Pipe")) { SpawnLevelActor<APipe>(FVector::ZeroVector, &Obj); }
+	else if (Type == TEXT("Coin")) { SpawnLevelActor<ACoin>(FVector::ZeroVector, &Obj); ++CoinsTotal; }
+	else if (Type == TEXT("CoinLine"))
+	{
+		// 沿折线 points 每隔 step 放一颗
+		const TArray<TSharedPtr<FJsonValue>>* Points = nullptr;
+		const float Step = FMath::Max(10.0, AGreyboxActor::Num(Obj, TEXT("step"), 50.0));
+		TArray<FVector2D> Path;
+		if (Obj.TryGetArrayField(TEXT("points"), Points))
+		{
+			for (const TSharedPtr<FJsonValue>& V : *Points)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* P = nullptr;
+				if (V->TryGetArray(P) && P->Num() == 2)
+				{
+					Path.Add(FVector2D((*P)[0]->AsNumber(), (*P)[1]->AsNumber()));
+				}
+			}
+		}
+		float Carry = 0.f;
+		for (int32 i = 0; i + 1 < Path.Num(); ++i)
+		{
+			const FVector2D A = Path[i], B = Path[i + 1];
+			const float Len = (float)FVector2D::Distance(A, B);
+			float D = Carry;
+			for (; D <= Len + 0.01f; D += Step)
+			{
+				const FVector2D Pos = FMath::Lerp(A, B, (double)(Len > 0.f ? D / Len : 0.f));
+				if (ACoin* Coin = SpawnLevelActor<ACoin>(Clay2D::To3D(Pos)))
+				{
+					Coin->Setup(Pos);
+					++CoinsTotal;
+				}
+			}
+			Carry = D - Len;
+		}
+	}
 	else
 	{
 		UE_LOG(LogClayGreybox, Warning, TEXT("未知物件类型：%s"), *Type);
@@ -457,14 +502,15 @@ FString AClayGameMode::LevelDisplayName(int32 Index)
 	case 0: return TEXT("引导关");
 	case 4: return TEXT("音乐关02");
 	case 5: return TEXT("音乐关03");
+	case 6: return TEXT("套圈关02");
 	default: return FString::Printf(TEXT("关卡 %d"), Index);
 	}
 }
 
 void AClayGameMode::SwitchLevel()
 {
-	// 剧情顺序（决策 M1）：0 → 1 → 2 → 4 → 5 → 陀螺关（3）→ 0
-	static const int32 Order[] = { 0, 1, 2, 4, 5 };
+	// 剧情顺序（决策 M1、K1）：0 → 1 → 6（套圈关02）→ 2 → 4 → 5 → 陀螺关（3）→ 0
+	static const int32 Order[] = { 0, 1, 6, 2, 4, 5 };
 	constexpr int32 Count = UE_ARRAY_COUNT(Order);
 	int32 Pos = INDEX_NONE;
 	for (int32 i = 0; i < Count; ++i)
@@ -906,19 +952,35 @@ void AClayGameMode::OnRingCaptured()
 		// 音乐关03：套中后钥匙出现（决策 M10）
 		ShowMessage(TEXT("套中了！钥匙出现了"), 3.f);
 	}
-	else if (RingsTotal > 0 && RingsDone >= RingsTotal && !bExitOpen)
+	else if (!TryOpenExit())
 	{
-		bExitOpen = true;
-		if (ExitGate.IsValid())
-		{
-			ExitGate->Open();
-		}
-		ShowMessage(TEXT("三个圆环都套上了！出口升起——分裂3块浮上去吧"), 4.f);
+		const bool bAllRings = RingsTotal > 0 && RingsDone >= RingsTotal;
+		ShowMessage(bAllRings ? FString::Printf(TEXT("圆环都套上了！还差 %d 个奖励"), StarsTotal - StarsGot)
+			: FString::Printf(TEXT("套中了！圆环 %d / %d"), RingsDone, RingsTotal), 2.f);
 	}
-	else
+}
+
+bool AClayGameMode::TryOpenExit()
+{
+	if (bExitOpen || !ExitGate.IsValid() || RingsTotal <= 0 || RingsDone < RingsTotal)
 	{
-		ShowMessage(FString::Printf(TEXT("套中了！圆环 %d / %d"), RingsDone, RingsTotal), 2.f);
+		return false;
 	}
+	// 套圈关02：奖励也要收齐（决策 K7）
+	if (ExitGate->NeedsStars() && StarsGot < StarsTotal)
+	{
+		return false;
+	}
+	bExitOpen = true;
+	ExitGate->Open();
+	ShowMessage(ExitGate->GetOpenMessage(), 4.f);
+	UE_LOG(LogClayGreybox, Display, TEXT("[Level] 出口出现（t=%.2f）"), ElapsedTime);
+	return true;
+}
+
+void AClayGameMode::OnCoinCollected()
+{
+	++CoinsGot;
 }
 
 AActor* AClayGameMode::SpawnKey(const FVector2D& Pos, float Scale, float RiseToZ)
@@ -951,7 +1013,11 @@ AActor* AClayGameMode::SpawnStar(const FVector2D& Pos, const FString& Label)
 void AClayGameMode::OnStarCollected()
 {
 	++StarsGot;
-	ShowMessage(FString::Printf(TEXT("拿到奖励！%d / %d"), StarsGot, StarsTotal), 2.f);
+	UE_LOG(LogClayGreybox, Display, TEXT("[Star] 奖励 %d/%d（t=%.2f）"), StarsGot, StarsTotal, ElapsedTime);
+	if (!TryOpenExit())
+	{
+		ShowMessage(FString::Printf(TEXT("拿到奖励！%d / %d"), StarsGot, StarsTotal), 2.f);
+	}
 }
 
 void AClayGameMode::OnExitReached()
@@ -1154,6 +1220,11 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 	if (LevelIndex == 4 || LevelIndex == 5)
 	{
 		TickAutoTestMusic(DeltaSeconds, Prev);
+		return;
+	}
+	if (LevelIndex == 6)
+	{
+		TickAutoTestRing02(DeltaSeconds, Prev);
 		return;
 	}
 	auto Crossed = [&](float At) { return Prev < At && ElapsedTime >= At; };

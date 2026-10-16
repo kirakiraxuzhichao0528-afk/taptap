@@ -5,6 +5,8 @@
 #include "Top/TopHUD.h"
 #include "Top/TopPlayerController.h"
 #include "Top/TopTuning.h"
+#include "Top/TopStadium.h"
+#include "Top/TopMesh.h"
 #include "Greybox/FlatSpriteComponent.h"
 #include "Greybox/ClayTuning.h"
 #include "Greybox/ClaySettings.h"
@@ -103,6 +105,21 @@ namespace
 		return FLinearColor::FromSRGBColor(FColor((Hex >> 16) & 0xFF, (Hex >> 8) & 0xFF, Hex & 0xFF));
 	}
 
+	/** 标签件数（只算玩家，G-8） */
+	int32 TagN(const ATop& T, ETopTag G) { return T.IsPlayer() ? T.Loadout.TagCount(G) : 0; }
+
+	/** 敌人的轴尖（G-7 3.3）：游走 / 木桩尖头（沉中心）、追击 / Boss 平头（绕得快）、弹幕球头、大块头橡胶 */
+	int32 EnemyTipFor(ETopKind Kind)
+	{
+		switch (Kind)
+		{
+		case ETopKind::Chaser: case ETopKind::Boss: return (int32)ETopPart::Flat;
+		case ETopKind::Shooter: return (int32)ETopPart::Ball;
+		case ETopKind::Brute: return (int32)ETopPart::Rubber;
+		default: return (int32)ETopPart::Sharp;
+		}
+	}
+
 	/** 食物的颜色：几种木头 / 漆色随机 */
 	FLinearColor FoodColor()
 	{
@@ -156,7 +173,7 @@ float ATopGameMode::PickupRange() const
 	{
 		return 0.f;
 	}
-	float Range = FTopTuning::Get().PickupRadius * TopParts::MagnetRangeMul(P->Star(ETopPart::Magnet));
+	float Range = FTopTuning::Get().PickupRadius * TopParts::MagnetRangeMul(P->Star(ETopPart::Magnet)) * (TagN(*P, ETopTag::Harvest) >= 2 ? 1.4f : 1.f);
 	// 磁环在磁铁区里更强（G-4）
 	if (P->Star(ETopPart::Magnet) > 0)
 	{
@@ -282,32 +299,12 @@ void ATopGameMode::BuildLevel()
 		return P;
 	};
 
-	// 场地外：深色
-	Prop(TopArt::Solid(this), FVector2D(W * 0.5f, H * 0.5f), FVector2D(W + 6000.f, H + 6000.f), LayerVoid, FLinearColor(0.12f, 0.09f, 0.08f, 1.f));
-	// 地面：512 的木纹贴片铺满
-	const FGreyArt Tile = TopArt::FloorTile(this);
-	for (float X = 0.f; X < W; X += 512.f)
-	{
-		for (float Y = 0.f; Y < H; Y += 512.f)
-		{
-			const float Tw = FMath::Min(512.f, W - X), Th = FMath::Min(512.f, H - Y);
-			if (ATopProp* P = Prop(Tile, FVector2D(X + Tw * 0.5f, Y + Th * 0.5f), FVector2D(Tw, Th), LayerFloor, FLinearColor::White))
-			{
-				// 边上不满一块的只显示贴图的一部分，木纹不被拉伸
-				P->GetSprite()->SetUVRect(FVector2D(0.0, 1.0 - Th / 512.0), FVector2D(Tw / 512.0, 1.0));
-			}
-		}
-	}
-	// 围墙
-	const float Wall = 40.f;
-	const FLinearColor WallColor(0.36f, 0.24f, 0.18f, 1.f);
-	Prop(TopArt::Solid(this), FVector2D(W * 0.5f, -Wall * 0.5f), FVector2D(W + Wall * 2.f, Wall), LayerWall, WallColor);
-	Prop(TopArt::Solid(this), FVector2D(W * 0.5f, H + Wall * 0.5f), FVector2D(W + Wall * 2.f, Wall), LayerWall, WallColor);
-	Prop(TopArt::Solid(this), FVector2D(-Wall * 0.5f, H * 0.5f), FVector2D(Wall, H), LayerWall, WallColor);
-	Prop(TopArt::Solid(this), FVector2D(W + Wall * 0.5f, H * 0.5f), FVector2D(Wall, H), LayerWall, WallColor);
+	// 场地：圆形的陀螺盘（G-7，决策 G35）。地面、外壳、护栏都由 ATopStadiumVisual 用程序化网格画，在下面读完装置后建
+	(void)LayerVoid; (void)LayerFloor; (void)LayerWall;
 
 	Pillars.Reset();
 	Zones.Reset();
+	Balls.Reset();
 	Shards.Reset();
 	Bullets.Reset();
 	Puffs.Reset();
@@ -319,13 +316,23 @@ void ATopGameMode::BuildLevel()
 	Popups.Reset();
 	MashTimes.Reset();
 	ClearTime = 0.f;
-	SpawnPoint = FVector2D(W * 0.5f, H * 0.5f);
+	SpawnPoint = TopStadium::Center();
+	// G-7：极坐标 "at": [角度, 离中心距离]
+	auto ReadAt = [](const FJsonObject& Obj, FVector2D& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
+		if (Obj.TryGetArrayField(TEXT("at"), At) && At->Num() == 2)
+		{
+			Out = TopStadium::PointAt((float)(*At)[0]->AsNumber(), (float)(*At)[1]->AsNumber());
+		}
+	};
 	if (Root.IsValid())
 	{
 		const TSharedPtr<FJsonObject>* SpawnJson = nullptr;
 		if (Root->TryGetObjectField(TEXT("spawn"), SpawnJson))
 		{
 			SpawnPoint = FVector2D(Num(**SpawnJson, TEXT("x"), SpawnPoint.X), Num(**SpawnJson, TEXT("y"), SpawnPoint.Y));
+			ReadAt(**SpawnJson, SpawnPoint);
 		}
 		const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
 		if (Root->TryGetArrayField(TEXT("pillars"), List))
@@ -368,6 +375,7 @@ void ATopGameMode::BuildLevel()
 				{
 					FTopPillar P;
 					P.Pos = FVector2D(Num(**Obj, TEXT("x"), 0.0), Num(**Obj, TEXT("y"), 0.0));
+					ReadAt(**Obj, P.Pos);
 					P.Radius = Num(**Obj, TEXT("r"), 55.0);
 					P.bBumper = true;
 					// 谱号是竖着的，碰撞圆在底部那个圈上
@@ -376,6 +384,16 @@ void ATopGameMode::BuildLevel()
 					P.PropSize = Clef.Texture ? FVector2D(ClefH * Clef.Size.X / FMath::Max(Clef.Size.Y, 1.0), ClefH) : FVector2D(P.Radius * 2.f, P.Radius * 2.f);
 					P.Prop = Prop(Clef.Texture ? Clef : TopArt::Pillar(this, P.Radius), P.Pos + FVector2D(0.0, Clef.Texture ? ClefH * 0.28f : 0.f), P.PropSize, LayerPillar, Clef.Texture ? FLinearColor::White : FLinearColor(1.f, 0.85f, 0.4f, 1.f));
 					Pillars.Add(P);
+					continue;
+				}
+				if (TypeName.Equals(TEXT("ball"), ESearchCase::IgnoreCase))
+				{
+					FTopBall B;
+					B.Pos = FVector2D(Num(**Obj, TEXT("x"), 0.0), Num(**Obj, TEXT("y"), 0.0));
+					ReadAt(**Obj, B.Pos);
+					B.Radius = Num(**Obj, TEXT("r"), 46.0);
+					B.Mass = T.MassForRadius(B.Radius) * 2.5f;
+					Balls.Add(B);
 					continue;
 				}
 				ETopZoneType Type;
@@ -414,6 +432,14 @@ void ATopGameMode::BuildLevel()
 		}
 	}
 
+	// 陀螺盘画面：静态部分（垫子、外壳、护栏、盆、装置底座）建一次
+	if (ATopStadiumVisual* SV = GetWorld()->SpawnActor<ATopStadiumVisual>(ATopStadiumVisual::StaticClass(), FTransform::Identity, Params))
+	{
+		SV->Build(Zones, Pillars);
+		StadiumVisual = SV;
+		LevelActors.Add(SV);
+	}
+
 	Fx = GetWorld()->SpawnActor<ATopFx>(ATopFx::StaticClass(), FTransform::Identity, Params);
 	LevelActors.Add(Fx);
 	auto Pool = [&](const FGreyArt& Art, int32 Count, int32 Layer)
@@ -438,7 +464,7 @@ void ATopGameMode::BuildLevel()
 	{
 		SpawnEnemy();
 	}
-	UE_LOG(LogTop, Display, TEXT("[Top] 场地 %.0fx%.0f，%d 根立柱，%d 只陀螺"), W, H, Pillars.Num(), Tops.Num());
+	UE_LOG(LogTop, Display, TEXT("[Top] 陀螺盘：外框 %.0fx%.0f，护栏半径 %.0f，%d 个保险杠 / 立柱，%d 个装置，%d 只陀螺"), W, H, TopStadium::Radius(), Pillars.Num(), Zones.Num(), Tops.Num());
 }
 
 void ATopGameMode::DestroyLevel()
@@ -564,7 +590,7 @@ ATop* ATopGameMode::SpawnEnemy(int32 KindOverride)
 		// 镜头拉远后刷得也更远，不在画面里凭空冒出来
 		const float Dist = FMath::FRandRange(T.FoodMinDist, T.FoodMaxDist) * FMath::Max(1.f, CamViewWidth / FMath::Max(T.CamWidth, 1.f));
 		FVector2D Pos = Ref + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * Dist;
-		if (Pos.X < R + 60.f || Pos.X > T.ArenaWidth - R - 60.f || Pos.Y < R + 60.f || Pos.Y > T.ArenaHeight - R - 60.f)
+		if (FVector2D::Distance(Pos, TopStadium::Center()) > TopStadium::Radius() - R - 80.f)
 		{
 			continue;
 		}
@@ -588,6 +614,9 @@ ATop* ATopGameMode::SpawnEnemy(int32 KindOverride)
 			Top->ShardMul = ShardMul;
 			Top->WanderTarget = Pos;
 			Top->OrbitSign = FMath::RandBool() ? 1.f : -1.f;
+			// 约 1/3 左旋（决策 G40）；轴尖按种类（G-7 3.3）
+			Top->SpinDir = FMath::FRand() < T.LeftSpinChance ? -1.f : 1.f;
+			Top->EnemyTip = (int8)EnemyTipFor(Kind);
 			Top->Pattern = (uint8)FMath::RandRange(0, 2);
 			Top->FireTimer = FMath::FRandRange(0.f, T.FireInterval);
 			Top->ChargeCooldown = FMath::FRandRange(0.5f, T.ChargeCooldown);
@@ -696,7 +725,7 @@ void ATopGameMode::UpdateCamera(float DeltaSeconds, bool bSnap)
 	// 自动测试的俯瞰截图：整张地图
 	if (TestCamWidth > 0.f)
 	{
-		CamPos = FVector2D(T.ArenaWidth * 0.5f, T.ArenaHeight * 0.5f);
+		CamPos = TestCamFocus.IsZero() ? TopStadium::Center() : TestCamFocus;
 		CamViewWidth = TestCamWidth;
 		if (Camera)
 		{
@@ -844,6 +873,40 @@ void ATopGameMode::RenderPools()
 	{
 		TopZones::RenderVisual(Z, Now);
 	}
+	// 陀螺盘：装置、护栏钢琴键、轴尖划痕（G-7）
+	if (ATopStadiumVisual* SV = StadiumVisual.Get())
+	{
+		SV->Render(Zones, Pillars, Tops, Balls, Now);
+	}
+	// 擦边 / 边缘擦地的火花（G-7 3.2、3.5）
+	if (Fx && !IsFrozen())
+	{
+		const float Dt = GetWorld()->GetDeltaSeconds();
+		for (const TWeakObjectPtr<ATop>& W : Tops)
+		{
+			ATop* Tp = W.Get();
+			if (!Tp || !Tp->IsAlive())
+			{
+				continue;
+			}
+			Tp->SparkTimer -= Dt;
+			if (Tp->SparkTimer > 0.f || (Tp->GrindTime <= 0.f && Tp->ScrapeTime <= 0.f))
+			{
+				continue;
+			}
+			Tp->SparkTimer = 0.07f;
+			if (Tp->GrindTime > 0.f)
+			{
+				const FVector2D Out = TopStadium::Outward(Tp->Pos);
+				Fx->Burst(Tp->Pos + Out * Tp->Radius, -Out, 2, 180.f + (float)Tp->Vel.Size() * 0.4f);
+			}
+			if (Tp->ScrapeTime > 0.f && Tp->ShowTilt.SizeSquared() > 1e-4)
+			{
+				const FVector2D D = Tp->ShowTilt.GetSafeNormal();
+				Fx->Burst(Tp->Pos + D * Tp->Radius * 0.9f, D, 1, 160.f);
+			}
+		}
+	}
 	// 高音谱号被撞时弹一下
 	for (FTopPillar& Pi : Pillars)
 	{
@@ -955,7 +1018,16 @@ void ATopGameMode::MakeOffers()
 		}
 		const bool bEmpty = P->Loadout.IsSlotEmpty(TopParts::SlotOf(Part));
 		bAnyEmpty |= bEmpty;
-		Cands.Add({ Part, Star > 0 ? 3.f : bEmpty ? 2.f : 1.f, bEmpty });
+		// G-8：和现在装着的配件每多一个共同标签，权重 ×1.5（方便凑流派）
+		float W = Star > 0 ? 3.f : bEmpty ? 2.f : 1.f;
+		for (int32 g = 0; g < (int32)ETopTag::Count; ++g)
+		{
+			if (TopParts::HasTag(Part, (ETopTag)g) && P->Loadout.TagCount((ETopTag)g) > (Star > 0 ? 1 : 0))
+			{
+				W *= 1.5f;
+			}
+		}
+		Cands.Add({ Part, W, bEmpty });
 	}
 	auto Take = [&Cands](bool bOnlyEmpty) -> int32
 	{
@@ -1116,6 +1188,11 @@ void ATopGameMode::OnToppled(ATop* Dead, ATop* Killer)
 	{
 		Count *= 2;
 	}
+	// 收割 4 件：碎片 +50%
+	if (Killer && TagN(*Killer, ETopTag::Harvest) >= 4)
+	{
+		Count = FMath::RoundToInt(Count * 1.5f);
+	}
 	DropShards(Dead->Pos, Count);
 	if (Killer && Killer->IsPlayer())
 	{
@@ -1195,7 +1272,7 @@ void ATopGameMode::StepSim(float Dt)
 		for (int32 j = i + 1; j < Tops.Num(); ++j)
 		{
 			ATop* B = Tops[j].Get();
-			if (B && B->IsAlive())
+			if (B && B->IsAlive() && !A->IsAirborne() && !B->IsAirborne())
 			{
 				CollideTops(*A, *B);
 			}
@@ -1209,9 +1286,10 @@ void ATopGameMode::StepSim(float Dt)
 	{
 		if (Top.IsValid())
 		{
-			CollideStatic(*Top);
+			CollideStatic(*Top, Dt);
 		}
 	}
+	StepBalls(Dt);
 	StepBullets(Dt);
 	StepShards(Dt);
 }
@@ -1225,7 +1303,8 @@ void ATopGameMode::StepTop(ATop& Top, float Dt)
 
 	if (!Top.IsAlive())
 	{
-		// 倒下后滑一段停住；木桩陀螺过一会儿被换成新的（ReplaceDeadFood）
+		// 倒下后滑一段停住（躺着的也会顺坡往中间滑一点）；木桩陀螺过一会儿被换成新的（ReplaceDeadFood）
+		Top.Vel += -TopStadium::Outward(Top.Pos) * TopStadium::SlopeAccel(FVector2D::Distance(Top.Pos, TopStadium::Center())) * 0.4f * Dt;
 		Top.Vel *= FMath::Exp(-4.f * Dt);
 		Top.Pos += Top.Vel * Dt;
 		if (!Top.IsPlayer())
@@ -1234,6 +1313,33 @@ void ATopGameMode::StepTop(ATop& Top, float Dt)
 		}
 		return;
 	}
+
+	// G-8 跳台 / 弹簧床：腾空时只飞，不受坡度、装置、推力影响
+	Top.RampCd = FMath::Max(0.f, Top.RampCd - Dt);
+	if (Top.IsAirborne())
+	{
+		Top.AirTime -= Dt;
+		Top.Vel *= FMath::Exp(-0.3f * Dt);
+		Top.Pos += Top.Vel * Dt;
+		if (Top.AirTime <= 0.f)
+		{
+			Top.AirTime = 0.f;
+			Land(Top);
+		}
+		return;
+	}
+	// G-8 脚下的地面：冰面 / 胶垫 / 漩涡（磁轴满星不受冰面、漩涡影响）
+	FTopSurface Surf;
+	const bool bMagImmune = Top.IsPlayer() && Top.Loadout.Is5(ETopPart::MagTip);
+	for (const FTopZone& Z : Zones)
+	{
+		if (!(bMagImmune && (Z.Type == ETopZoneType::Ice || Z.Type == ETopZoneType::Vortex)))
+		{
+			TopZones::Surface(Z, Top.Pos, Surf);
+		}
+	}
+	Top.SurfGrip = Surf.Grip;
+	Top.SurfAccel = Surf.AccelMul;
 
 	float Damping = T.Damping;
 	if (Top.IsPlayer())
@@ -1253,13 +1359,32 @@ void ATopGameMode::StepTop(ATop& Top, float Dt)
 			const float Against = FMath::Max(0.f, -(float)FVector2D::DotProduct(Dir.GetSafeNormal(), Top.Vel / Speed));
 			Accel *= FMath::Lerp(1.f, T.ReverseBoost, Against);
 		}
-		Top.Vel += Dir * Accel * Dt;
+		Top.Vel += Dir * Accel * Surf.AccelMul * Dt;
 
 		Top.SecondDashLeft = FMath::Max(0.f, Top.SecondDashLeft - Dt);
+		// G-8 计时
+		Top.ComboTimer = FMath::Max(0.f, Top.ComboTimer - Dt);
+		if (Top.ComboTimer <= 0.f)
+		{
+			Top.Combo = 0;
+		}
+		Top.BounceBuff = FMath::Max(0.f, Top.BounceBuff - Dt);
+		Top.BounceWaveCd = FMath::Max(0.f, Top.BounceWaveCd - Dt);
+		Top.ReboundTimer = FMath::Max(0.f, Top.ReboundTimer - Dt);
 		if (Top.bDashPressed)
 		{
 			Top.bDashPressed = false;
-			const float Cost = T.DashCost * TopParts::DashCostMul(Top.Star(ETopPart::Dash));
+			float Cost = T.DashCost * TopParts::DashCostMul(Top.Star(ETopPart::Dash));
+			// 飞轮盘「储能」：转速 80% 以上不耗；弹芯「无限弹」：撞墙后 1 秒内不耗、不进冷却
+			const bool bFreeDash = Top.ReboundTimer > 0.f;
+			if (bFreeDash || (Top.Loadout.Is5(ETopPart::Flywheel) && Top.Spin > Top.MaxSpin * 0.8f))
+			{
+				Cost = 0.f;
+			}
+			if (bFreeDash)
+			{
+				Top.DashCooldownLeft = 0.f;
+			}
 			// 连闪：第一次冲刺后的短时间内可以再冲一次，不耗转速、不看冷却
 			const bool bSecond = Top.SecondDashLeft > 0.f;
 			if (bSecond || (Top.DashCooldownLeft <= 0.f && Top.Spin > Cost))
@@ -1284,13 +1409,27 @@ void ATopGameMode::StepTop(ATop& Top, float Dt)
 				else
 				{
 					Top.Spin -= Cost;
-					Top.DashCooldownLeft = T.DashCooldown * TopParts::DashCooldownMul(Top.Star(ETopPart::Dash));
+					Top.DashCooldownLeft = bFreeDash ? 0.f : T.DashCooldown * TopParts::DashCooldownMul(Top.Star(ETopPart::Dash)) * (TagN(Top, ETopTag::Speed) >= 4 ? 0.7f : 1.f);
 					Top.SecondDashLeft = Top.Loadout.Is5(ETopPart::Dash) ? T.DoubleDashWindow : 0.f;
 				}
 			}
 		}
 		Damping = (Top.DashTimer > 0.f ? T.DashDamping : Top.bBrake ? T.BrakeDamping : T.Damping) * TopParts::FlatDampingMul(Top.Star(ETopPart::Flat));
-		Top.Spin -= T.SpinDecay * (Top.bBrake ? T.BrakeDecayMul : 1.f) * TopParts::SharpDecayMul(Top.Star(ETopPart::Sharp)) * Dt;
+		// 自然掉转速：回旋 2 件 -25%；涡轮环满星高速时不掉；回旋 4 件每秒回 1%
+		const bool bTurbo = Top.Loadout.Is5(ETopPart::Turbine) && Top.Vel.Size() > 700.0;
+		if (!bTurbo)
+		{
+			Top.Spin -= T.SpinDecay * (Top.bBrake ? T.BrakeDecayMul : 1.f) * TopParts::SharpDecayMul(Top.Star(ETopPart::Sharp)) * (TagN(Top, ETopTag::Stamina) >= 2 ? 0.75f : 1.f) * Dt;
+		}
+		if (TagN(Top, ETopTag::Stamina) >= 4)
+		{
+			Top.Spin = FMath::Min(Top.SpinCap(), Top.Spin + Top.MaxSpin * 0.01f * Dt);
+		}
+		// 涡轮环：在坡上绕着跑时回转速
+		if (Top.Star(ETopPart::Turbine) > 0 && Top.Vel.Size() > 300.0 && TopStadium::Slope01(FVector2D::Distance(Top.Pos, TopStadium::Center())) > 0.15f)
+		{
+			Top.Spin = FMath::Min(Top.SpinCap(), Top.Spin + TopParts::TurbineRegen(Top.Star(ETopPart::Turbine)) * Dt);
+		}
 		if (Top.Spin <= 0.f)
 		{
 			Top.Topple();
@@ -1305,10 +1444,369 @@ void ATopGameMode::StepTop(ATop& Top, float Dt)
 		// 木桩陀螺：被撞开后慢慢回原位
 		Top.Vel += (Top.Home - Top.Pos) * T.DummyHomeSpring * Dt;
 	}
+	// 陀螺盘：坡度、陀螺效应、倾斜（G-7）
+	StepStadium(Top, Dt);
 	// 场地区块：推力、冲量、额外阻尼（G-4）
 	Damping += ApplyZones(Top, Dt);
+	// G-8 地面：阻尼、掉转速
+	Damping = Damping * Surf.DampMul + Surf.DampAdd;
+	if (Surf.Drain > 0.f && Top.IsAlive())
+	{
+		Top.Damage(Surf.Drain * Dt);
+	}
+	// G-8 跳台：顺着方向、够快就腾空
+	if (Top.IsAlive() && Top.RampCd <= 0.f)
+	{
+		for (const FTopZone& Z : Zones)
+		{
+			if (Z.Type == ETopZoneType::Ramp && Z.Contains(Top.Pos))
+			{
+				const float Along = (float)FVector2D::DotProduct(Top.Vel, Z.Axis());
+				if (Along > 350.f)
+				{
+					Top.Vel += Z.Axis() * Along * 0.15f;
+					StartAirborne(Top, 0.35f + 0.35f * FMath::Clamp((Along - 350.f) / 700.f, 0.f, 1.f));
+					Top.RampCd = 0.8f;
+					break;
+				}
+			}
+		}
+	}
 	Top.Vel *= FMath::Exp(-Damping * Dt);
 	Top.Pos += Top.Vel * Dt;
+}
+
+void ATopGameMode::StepStadium(ATop& Top, float Dt)
+{
+	const FTopTuning& T = FTopTuning::Get();
+	const FVector2D Out = TopStadium::Outward(Top.Pos);
+	const FVector2D PerpOut(-Out.Y, Out.X); // 逆时针切线
+	const float Dist = (float)FVector2D::Distance(Top.Pos, TopStadium::Center());
+	const float Frac = Top.SpinFrac();
+	const float Grip = Top.TipGrip() * Top.SurfGrip;
+	const float S = Top.SpinSign(); // 逆时针为正
+
+	// ---- 坡度 + 陀螺效应（3.1）：轴尖和盆面的摩擦把陀螺往横向推，转得快、抓地的绕着盆走 ----
+	// 接触点在上坡一侧（Out），表面速度 = S × ω × 逆时针切线，摩擦力和它相反 → 横向力沿 -S × 切线
+	// 玩家按住 Shift 稳住：轴尖压住盆面，坡度和横向的影响减半
+	const float A = TopStadium::SlopeAccel(Dist) * (Top.IsPlayer() && Top.bBrake ? 0.5f : 1.f) * TopParts::MagTipSlopeMul(Top.Star(ETopPart::MagTip));
+	const float K = FMath::Clamp(Grip * Frac, 0.f, 1.3f);
+	const float SideMul = TagN(Top, ETopTag::Speed) >= 2 ? 1.5f : 1.f;
+	// 往下坡的加速度 = 盆 + 小山包 / 漩涡坑（G-8）；陀螺效应按合起来的坡度算（会绕着山包转）
+	FVector2D G = -Out * A;
+	FVector2D Swirl = FVector2D::ZeroVector;
+	const bool bMagImmune = Top.IsPlayer() && Top.Loadout.Is5(ETopPart::MagTip);
+	for (const FTopZone& Z : Zones)
+	{
+		if (bMagImmune && Z.Type == ETopZoneType::Vortex)
+		{
+			continue;
+		}
+		FVector2D Sw;
+		// 漩涡坑：冲得快的从坑口掠过去（速度 400 以下全力拉，775 以上只剩 1/4）
+		const float Skim = Z.Type == ETopZoneType::Vortex ? FMath::Clamp((900.f - (float)Top.Vel.Size()) / 500.f, 0.25f, 1.f) : 1.f;
+		G += TopZones::TerrainAccel(Z, Top.Pos, Sw) * TopParts::MagTipSlopeMul(Top.Star(ETopPart::MagTip)) * Skim;
+		Swirl += Sw * Skim;
+	}
+	const float GA = (float)G.Size();
+	if (GA > 1.f)
+	{
+		const FVector2D Up = -G / GA;
+		const FVector2D PerpUp(-Up.Y, Up.X);
+		Top.Vel += (G * (1.f - T.GyroDown * FMath::Min(K, 1.f)) - PerpUp * (S * GA * T.GyroSide * K * SideMul)) * Dt;
+	}
+	Top.Vel += Swirl * Dt;
+	(void)PerpOut;
+
+	// ---- 倾斜（3.2） ----
+	// 回旋 3 件：低于 15% 才晃；怒核满星：低于 30% 也不晃
+	const float LowFrac = TagN(Top, ETopTag::Stamina) >= 3 ? 0.15f : T.LowSpinFrac;
+	float Low = FMath::Clamp(1.f - Frac / FMath::Max(LowFrac, 0.01f), 0.f, 1.f);
+	if (Top.Loadout.Is5(ETopPart::Fury) && Frac < 0.3f)
+	{
+		Low = 0.f;
+	}
+	const float StandMul = (TagN(Top, ETopTag::Stamina) >= 3 ? 1.5f : 1.f) * (1.f + 0.15f * Top.Star(ETopPart::Flywheel));
+	if (Low > 0.f && Top.Tilt.SizeSquared() < 0.015f * 0.015f)
+	{
+		const float R = FMath::FRandRange(0.f, 2.f * PI);
+		Top.Tilt += FVector2D(FMath::Cos(R), FMath::Sin(R)) * 0.015f;
+	}
+	// 转得快：陀螺效应扶正；转速低：越来越不稳
+	Top.Tilt *= FMath::Exp((T.TiltGrow * Low - T.TiltStand * Top.TipStand() * StandMul * FMath::Max(Frac * Frac, Low <= 0.f ? 0.04f : 0.f)) * Dt);
+	// 进动：倾斜方向和自转同向绕圈，转得越慢绕得越快
+	const float Turn = S * T.TiltPrecess * (1.f + 1.5f * Low) * Dt;
+	const float Cs = FMath::Cos(Turn), Sn = FMath::Sin(Turn);
+	Top.Tilt = FVector2D(Top.Tilt.X * Cs - Top.Tilt.Y * Sn, Top.Tilt.X * Sn + Top.Tilt.Y * Cs);
+	float Mag = (float)Top.Tilt.Size();
+	if (Mag > T.TiltMax)
+	{
+		Top.Tilt *= T.TiltMax / Mag;
+		Mag = T.TiltMax;
+	}
+	if (Mag > 0.001f)
+	{
+		// 歪着时轴尖着地点偏到另一侧（-倾斜方向），摩擦把陀螺往 S × 逆时针垂直方向推 → 跟着进动画圈
+		const FVector2D Dir = Top.Tilt / Mag;
+		Top.Vel += FVector2D(-Dir.Y, Dir.X) * (S * T.TiltWalk * Mag * Grip * Dt);
+	}
+	// 歪太多：边缘擦地，多掉转速、冒火花
+	Top.ScrapeTime = 0.f;
+	if (Mag > T.TiltScrape && TagN(Top, ETopTag::Stamina) < 4)
+	{
+		Top.Damage(T.ScrapeDecay * (Mag - T.TiltScrape) / 0.2f * Dt);
+		Top.ScrapeTime = Dt;
+	}
+	// 画面上再往下坡歪一点
+	Top.ShowTilt = Top.Tilt - Out * (T.SlopeLean * TopStadium::Slope01(Dist));
+}
+
+void ATopGameMode::StartAirborne(ATop& Top, float Duration)
+{
+	Top.AirTime = Top.AirMax = Duration;
+	if (Top.IsPlayer())
+	{
+		ShakeAmp = FMath::Max(ShakeAmp, 3.f);
+	}
+}
+
+void ATopGameMode::Land(ATop& Top)
+{
+	// 落地冲击波：周围的陀螺被推开，比自己小的掉转速；自己歪一下（G-8 跳台）
+	const float Radius = 160.f + Top.Radius * 1.5f;
+	for (const TWeakObjectPtr<ATop>& W : Tops)
+	{
+		ATop* O = W.Get();
+		if (!O || O == &Top || !O->IsAlive() || O->IsAirborne())
+		{
+			continue;
+		}
+		const FVector2D D = O->Pos - Top.Pos;
+		const float Dist = (float)D.Size();
+		if (Dist > Radius + O->Radius)
+		{
+			continue;
+		}
+		const FVector2D Dir = Dist > 1.f ? D / Dist : FVector2D(1.0, 0.0);
+		const float K = 1.f - FMath::Clamp(Dist / (Radius + O->Radius), 0.f, 1.f);
+		O->Vel += Dir * 450.f * K * FMath::Sqrt(FMath::Max(Top.Mass, 0.2f) / FMath::Max(O->Mass, 0.2f));
+		O->Tilt += Dir * 0.25f * K;
+		if (IsSmaller(*O, Top))
+		{
+			ApplyDamage(O, 25.f * K * Top.Mass / FMath::Max(O->Mass, 0.2f), &Top);
+		}
+	}
+	const float R = FMath::FRandRange(0.f, 2.f * PI);
+	Top.Tilt += FVector2D(FMath::Cos(R), FMath::Sin(R)) * 0.18f;
+	if (Fx)
+	{
+		Fx->Ripple(Top.Pos, Radius, FLinearColor(1.f, 0.85f, 0.45f, 0.9f));
+		Fx->Burst(Top.Pos, FVector2D(0.0, 1.0), 8, 300.f);
+	}
+	if (Top.IsPlayer())
+	{
+		ShakeAmp = FMath::Max(ShakeAmp, 10.f);
+	}
+}
+
+float ATopGameMode::CollideSweepers(FVector2D& Pos, FVector2D& Vel, float Radius, float Restitution, FVector2D& OutPoint, FVector2D& OutNormal)
+{
+	float Best = 0.f;
+	for (const FTopZone& Z : Zones)
+	{
+		if (Z.Type != ETopZoneType::Sweeper)
+		{
+			continue;
+		}
+		const float W = FMath::DegreesToRadians(Z.AngVel);
+		for (int32 Arm = 0; Arm < Z.Arms; ++Arm)
+		{
+			FVector2D A, B;
+			TopZones::SweeperArm(Z, Arm, A, B);
+			const FVector2D AB = B - A;
+			const float T01 = FMath::Clamp((float)FVector2D::DotProduct(Pos - A, AB) / FMath::Max((float)AB.SizeSquared(), 1.f), 0.f, 1.f);
+			const FVector2D Cp = A + AB * T01;
+			const FVector2D D = Pos - Cp;
+			const float Dist = (float)D.Size();
+			const float Min = Radius + Z.Width * 0.5f;
+			if (Dist >= Min)
+			{
+				continue;
+			}
+			const FVector2D N = Dist > 0.5f ? D / Dist : FVector2D(-AB.Y, AB.X).GetSafeNormal();
+			Pos = Cp + N * Min;
+			// 杆子表面的速度 = 角速度 × 离支点的距离（垂直于杆）
+			const FVector2D Arm2 = Cp - Z.Pos;
+			const FVector2D ArmVel = FVector2D(-Arm2.Y, Arm2.X) * W;
+			const float Vn = (float)FVector2D::DotProduct(Vel - ArmVel, N);
+			if (Vn < 0.f)
+			{
+				Vel -= N * Vn * (1.f + Restitution);
+				if (-Vn > Best)
+				{
+					Best = -Vn;
+					OutPoint = Cp;
+					OutNormal = N;
+				}
+			}
+		}
+		// 中间的轴
+		const FVector2D D = Pos - Z.Pos;
+		const float Dist = (float)D.Size();
+		if (Dist < Radius + 40.f && Dist > 0.5f)
+		{
+			const FVector2D N = D / Dist;
+			Pos = Z.Pos + N * (Radius + 40.f);
+			const float Vn = (float)FVector2D::DotProduct(Vel, N);
+			if (Vn < 0.f)
+			{
+				Vel -= N * Vn * (1.f + Restitution);
+			}
+		}
+	}
+	return Best;
+}
+
+void ATopGameMode::StepBalls(float Dt)
+{
+	const FTopTuning& T = FTopTuning::Get();
+	const FVector2D C = TopStadium::Center();
+	const float Rail = TopStadium::Radius();
+	const double Now = GetWorld()->GetTimeSeconds();
+	for (FTopBall& B : Balls)
+	{
+		// 顺坡滚（没有陀螺效应）+ 小山包 / 漩涡；中心转盘带着转
+		const float Dist = (float)FVector2D::Distance(B.Pos, C);
+		FVector2D G = -TopStadium::Outward(B.Pos) * TopStadium::SlopeAccel(Dist);
+		for (const FTopZone& Z : Zones)
+		{
+			FVector2D Sw;
+			G += TopZones::TerrainAccel(Z, B.Pos, Sw) + Sw;
+			if (Z.Type == ETopZoneType::Turntable && FVector2D::Distance(B.Pos, Z.Pos) < Z.Radius)
+			{
+				const FVector2D O = (B.Pos - Z.Pos).GetSafeNormal();
+				const FVector2D Tan(O.Y, -O.X);
+				const float Surface = FMath::DegreesToRadians(100.f * Z.Strength) * (float)FVector2D::Distance(B.Pos, Z.Pos);
+				G += Tan * (Surface - (float)FVector2D::DotProduct(B.Vel, Tan)) * 1.5f + O * 120.f;
+			}
+		}
+		B.Vel += G * Dt;
+		B.Vel *= FMath::Exp(-0.25f * Dt);
+		B.Pos += B.Vel * Dt;
+		B.Roll += (float)B.Vel.Size() * Dt / FMath::Max(B.Radius, 1.f);
+		// 护栏
+		const FVector2D D = B.Pos - C;
+		const double L = D.Size();
+		if (L + B.Radius > Rail && L > 1.0)
+		{
+			const FVector2D Out = D / L;
+			B.Pos = C + Out * (Rail - B.Radius);
+			const float Vn = (float)FVector2D::DotProduct(B.Vel, Out);
+			if (Vn > 0.f)
+			{
+				B.Vel -= Out * Vn * 1.75f;
+				if (Fx && Vn > 250.f)
+				{
+					Fx->Burst(B.Pos + Out * B.Radius, -Out, 3, 200.f);
+				}
+			}
+		}
+		// 保险杠 / 立柱
+		for (FTopPillar& P : Pillars)
+		{
+			const FVector2D Dp = B.Pos - P.Pos;
+			const float Dd = (float)Dp.Size();
+			if (Dd < P.Radius + B.Radius && Dd > 0.5f)
+			{
+				const FVector2D N = Dp / Dd;
+				B.Pos = P.Pos + N * (P.Radius + B.Radius);
+				const float Vn = (float)FVector2D::DotProduct(B.Vel, N);
+				if (Vn < 0.f)
+				{
+					B.Vel -= N * Vn * (P.bBumper ? 2.2f : 1.7f);
+					P.Flash = P.bBumper ? 1.f : P.Flash;
+				}
+			}
+		}
+		FVector2D Pt, Nm;
+		CollideSweepers(B.Pos, B.Vel, B.Radius, 0.7f, Pt, Nm);
+	}
+	// 钢珠互相撞
+	for (int32 i = 0; i < Balls.Num(); ++i)
+	{
+		for (int32 j = i + 1; j < Balls.Num(); ++j)
+		{
+			FTopBall& A = Balls[i];
+			FTopBall& B = Balls[j];
+			const FVector2D D = B.Pos - A.Pos;
+			const float Dist = (float)D.Size();
+			const float Min = A.Radius + B.Radius;
+			if (Dist >= Min || Dist < 0.5f)
+			{
+				continue;
+			}
+			const FVector2D N = D / Dist;
+			A.Pos -= N * (Min - Dist) * 0.5f;
+			B.Pos += N * (Min - Dist) * 0.5f;
+			const float Vn = (float)FVector2D::DotProduct(B.Vel - A.Vel, N);
+			if (Vn < 0.f)
+			{
+				const float J = -Vn * 0.9f;
+				A.Vel -= N * J;
+				B.Vel += N * J;
+			}
+		}
+	}
+	// 钢珠撞陀螺：按质量弹开，陀螺掉转速（钢珠不掉）；玩家碰过的钢珠 3 秒内撞倒的敌人算玩家的
+	ATop* Player = PlayerTop.Get();
+	for (FTopBall& B : Balls)
+	{
+		for (const TWeakObjectPtr<ATop>& W : Tops)
+		{
+			ATop* Tp = W.Get();
+			if (!Tp || !Tp->IsAlive() || Tp->IsAirborne() || (Tp->IsPlayer() && Tp->Loadout.Is5(ETopPart::MagTip)))
+			{
+				continue;
+			}
+			const FVector2D D = Tp->Pos - B.Pos;
+			const float Dist = (float)D.Size();
+			const float Min = B.Radius + Tp->Radius;
+			if (Dist >= Min || Dist < 0.5f)
+			{
+				continue;
+			}
+			const FVector2D N = D / Dist;
+			const float Mt = Tp->EffectiveMass();
+			const float InvB = 1.f / B.Mass, InvT = 1.f / FMath::Max(Mt, 0.001f), InvSum = InvB + InvT;
+			B.Pos -= N * (Min - Dist) * (InvB / InvSum);
+			Tp->Pos += N * (Min - Dist) * (InvT / InvSum);
+			const float Vn = (float)FVector2D::DotProduct(Tp->Vel - B.Vel, N);
+			if (Vn >= 0.f)
+			{
+				continue;
+			}
+			const float Closing = -Vn;
+			const float Rest = 0.8f * (TagN(*Tp, ETopTag::Bounce) >= 2 ? 1.3f : 1.f);
+			const float J = (1.f + Rest) * Closing / InvSum;
+			B.Vel -= N * J * InvB;
+			Tp->Vel += N * J * InvT;
+			if (Tp->IsPlayer())
+			{
+				B.PlayerTouch = Now;
+				continue; // 玩家推钢珠不掉转速（推得太狠时还是会被弹开）
+			}
+			if (Closing > T.HitMinSpeed)
+			{
+				const float Dmg = Closing * T.HitDamage * 2.f * (B.Mass / (B.Mass + Mt));
+				Tp->Tilt += N * FMath::Min(Closing * T.TiltHit, T.TiltHitMax);
+				if (Fx)
+				{
+					Fx->Burst(B.Pos + N * B.Radius, N, FMath::Clamp(FMath::RoundToInt(Closing / 100.f), 2, 10), 250.f + Closing * 0.5f);
+				}
+				ApplyDamage(Tp, Dmg, Now - B.PlayerTouch < 3.0 ? Player : nullptr);
+			}
+		}
+	}
 }
 
 float ATopGameMode::ApplyZones(ATop& Top, float Dt)
@@ -1328,12 +1826,21 @@ float ATopGameMode::ApplyZones(ATop& Top, float Dt)
 	for (int32 i = 0; i < Zones.Num(); ++i)
 	{
 		const FTopZone& Z = Zones[i];
+		if (Z.Type == ETopZoneType::Magnet && Top.IsPlayer() && Top.Loadout.Is5(ETopPart::MagTip))
+		{
+			continue;
+		}
 		FVector2D Accel;
 		float Damp = 0.f;
 		if (TopZones::Force(Z, Top, Accel, Damp))
 		{
 			Top.Vel += Accel * Mul * Dt;
 			ExtraDamping += Damp * Mul;
+			if (Z.Type == ETopZoneType::Track && Top.IsPlayer())
+			{
+				const float Gain = (TagN(Top, ETopTag::Speed) >= 4 ? 15.f : 0.f) + TopParts::TurbineRegen(Top.Star(ETopPart::Turbine));
+				Top.Spin = FMath::Min(Top.SpinCap(), Top.Spin + Gain * Dt);
+			}
 		}
 		FVector2D Imp;
 		float Dmg = 0.f;
@@ -1381,7 +1888,8 @@ float ATopGameMode::StepEnemyAI(ATop& E, float Dt)
 		{
 			const float Ang = FMath::FRandRange(0.f, 2.f * PI);
 			const FVector2D Target = E.Pos + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * FMath::FRandRange(250.f, 700.f);
-			E.WanderTarget = FVector2D(FMath::Clamp(Target.X, 200.0, (double)T.ArenaWidth - 200.0), FMath::Clamp(Target.Y, 200.0, (double)T.ArenaHeight - 200.0));
+			E.WanderTarget = Target;
+			TopStadium::ClampInside(E.WanderTarget, 250.f);
 			E.AiTimer = FMath::FRandRange(2.f, 4.f);
 		}
 		Dir = (E.WanderTarget - E.Pos).GetSafeNormal();
@@ -1586,7 +2094,7 @@ float ATopGameMode::StepEnemyAI(ATop& E, float Dt)
 	default:
 		break;
 	}
-	E.Vel += Dir * Accel * SpeedMul * Dt;
+	E.Vel += Dir * Accel * SpeedMul * E.SurfAccel * Dt;
 	return Damping;
 }
 
@@ -1605,12 +2113,12 @@ ATop* ATopGameMode::SpawnBoss()
 	bBossSpawned = true;
 	const float R = 2.f * FMath::RoundToFloat(P->Radius * T.BossRadiusMul * 0.5f);
 	// 找一个离玩家 BossSpawnDist、不压着立柱的位置；找不到就放场地中间
-	FVector2D Pos(T.ArenaWidth * 0.5f, T.ArenaHeight * 0.5f);
+	FVector2D Pos = TopStadium::Center();
 	for (int32 Try = 0; Try < 40; ++Try)
 	{
 		const float A = FMath::FRandRange(0.f, 2.f * PI);
 		const FVector2D C = P->Pos + FVector2D(FMath::Cos(A), FMath::Sin(A)) * T.BossSpawnDist;
-		bool bOk = C.X > R + 80.f && C.X < T.ArenaWidth - R - 80.f && C.Y > R + 80.f && C.Y < T.ArenaHeight - R - 80.f;
+		bool bOk = FVector2D::Distance(C, TopStadium::Center()) < TopStadium::Radius() - R - 120.f;
 		for (const FTopPillar& Pi : Pillars)
 		{
 			bOk &= FVector2D::Distance(Pi.Pos, C) > Pi.Radius + R + 40.f;
@@ -1624,6 +2132,7 @@ ATop* ATopGameMode::SpawnBoss()
 	ATop* B = SpawnTop((int32)ETopKind::Boss, R, KindColor(ETopKind::Boss), Pos);
 	if (B)
 	{
+		B->EnemyTip = (int8)EnemyTipFor(ETopKind::Boss);
 		B->MaxSpin = B->Spin = T.BossSpin;
 		B->ShardMul = 3.f;
 		B->FireTimer = 2.f;
@@ -2126,7 +2635,7 @@ void ATopGameMode::StepBullets(float Dt)
 		B.Life -= Dt;
 		B.Pos += B.Vel * Dt;
 		B.Angle -= 900.f * Dt; // 飞刃自己也在转
-		bool bHit = B.Life <= 0.f || B.Pos.X < 0.0 || B.Pos.Y < 0.0 || B.Pos.X > T.ArenaWidth || B.Pos.Y > T.ArenaHeight;
+		bool bHit = B.Life <= 0.f || FVector2D::Distance(B.Pos, TopStadium::Center()) > TopStadium::Radius();
 		for (const FTopPillar& Pi : Pillars)
 		{
 			bHit |= FVector2D::Distance(Pi.Pos, B.Pos) < Pi.Radius + B.Radius;
@@ -2203,12 +2712,19 @@ void ATopGameMode::StepShards(float Dt)
 			if (Dist < P->Radius * 0.9)
 			{
 				// 吸到：经验 +1，回转速（回转核多回）
-				AddXp(1.f);
-				P->Spin = FMath::Min(P->SpinCap(), P->Spin + T.ShardSpin + TopParts::RegenBonus(P->Star(ETopPart::Regen)));
+				const bool bHarvest3 = TagN(*P, ETopTag::Harvest) >= 3;
+				AddXp(bHarvest3 ? 1.25f : 1.f);
+				P->Spin = FMath::Min(P->SpinCap(), P->Spin + (T.ShardSpin + TopParts::RegenBonus(P->Star(ETopPart::Regen))) * (bHarvest3 ? 1.5f : 1.f));
 				Shards.RemoveAtSwap(i);
 				continue;
 			}
-			S.bAttracted |= Dist < Range;
+			// 收割 4 件「收割者」：场上的碎片都自己飞过来
+			S.bAttracted |= Dist < Range || TagN(*P, ETopTag::Harvest) >= 4;
+			// 磁轴：碎片顺坡往你这边滑
+			if (!S.bAttracted && P->Star(ETopPart::MagTip) > 0 && Dist < 1400.0)
+			{
+				S.Vel += D / FMath::Max(Dist, 1.0) * 90.f * P->Star(ETopPart::MagTip) * Dt;
+			}
 			if (S.bAttracted)
 			{
 				// 飞向玩家，越飞越快
@@ -2218,6 +2734,8 @@ void ATopGameMode::StepShards(float Dt)
 		}
 		if (!S.bAttracted)
 		{
+			// 顺坡往中间滑（G-7）
+			S.Vel += -TopStadium::Outward(S.Pos) * TopStadium::SlopeAccel(FVector2D::Distance(S.Pos, TopStadium::Center())) * T.ShardSlide * Dt;
 			S.Vel *= FMath::Exp(-3.f * Dt);
 			// 磁铁区也吸碎片
 			for (const FTopZone& Z : Zones)
@@ -2229,6 +2747,7 @@ void ATopGameMode::StepShards(float Dt)
 			}
 		}
 		S.Pos += S.Vel * Dt;
+		TopStadium::ClampInside(S.Pos, 20.f);
 	}
 }
 
@@ -2249,12 +2768,54 @@ void ATopGameMode::CollideTops(ATop& A, ATop& B)
 		return;
 	}
 	const FVector2D N = Dist > 0.001 ? D / Dist : FVector2D(1.0, 0.0);
+	// G-8 钻头轴满星「钻穿」：冲刺中撞到比自己小的直接穿过去（每只 0.3 秒算一次伤害）
+	{
+		ATop* Driller = A.IsPlayer() ? &A : B.IsPlayer() ? &B : nullptr;
+		ATop* Victim = Driller == &A ? &B : &A;
+		if (Driller && Driller->DashTimer > 0.f && Driller->Loadout.Is5(ETopPart::Drill) && IsSmaller(*Victim, *Driller))
+		{
+			if (Victim->OrbitHitCooldown <= 0.f)
+			{
+				Victim->OrbitHitCooldown = 0.3f;
+				Victim->Vel += (Victim->Pos - Driller->Pos).GetSafeNormal() * 300.f;
+				OnImpact(Driller, Victim, Driller->Pos + (Victim->Pos - Driller->Pos).GetSafeNormal() * Driller->Radius, (Victim->Pos - Driller->Pos).GetSafeNormal(), FMath::Max(400.f, (float)Driller->Vel.Size()));
+			}
+			return;
+		}
+	}
+	// 护甲环满星「圆盾」：玩家被撞时 30% 几率完全弹开
+	ATop* PlayerSide = A.IsPlayer() ? &A : B.IsPlayer() ? &B : nullptr;
+	if (PlayerSide)
+	{
+		PlayerSide->bBlockThisHit = PlayerSide->Loadout.Is5(ETopPart::Bulwark) && FMath::FRand() < 0.3f;
+	}
 	const float InvA = 1.f / FMath::Max(A.EffectiveMass(), 0.001f);
 	const float InvB = 1.f / FMath::Max(B.EffectiveMass(), 0.001f);
 	const float InvSum = InvA + InvB;
 	// 橡胶轴：玩家被撞飞的距离变短
-	const float KnockA = A.IsPlayer() ? TopParts::RubberKnockMul(A.Star(ETopPart::Rubber)) : 1.f;
-	const float KnockB = B.IsPlayer() ? TopParts::RubberKnockMul(B.Star(ETopPart::Rubber)) : 1.f;
+	// 被撞飞的倍数：橡胶轴、守势 3 件、弹簧盘（自己弹得更远）；护甲环让对方多弹开，圆盾让自己不动、对方 ×1.5
+	auto SelfKnock = [](const ATop& X)
+	{
+		if (!X.IsPlayer())
+		{
+			return 1.f;
+		}
+		if (X.bBlockThisHit)
+		{
+			return 0.f;
+		}
+		return TopParts::RubberKnockMul(X.Star(ETopPart::Rubber)) * (TagN(X, ETopTag::Guard) >= 3 ? 0.7f : 1.f) * (1.f + TopParts::SpringBounce(X.Star(ETopPart::Spring)));
+	};
+	auto OtherKnock = [](const ATop& X)
+	{
+		if (!X.IsPlayer())
+		{
+			return 1.f;
+		}
+		return (X.Star(ETopPart::Bulwark) > 0 ? 1.15f : 1.f) * (X.bBlockThisHit ? 1.5f : 1.f);
+	};
+	const float KnockA = SelfKnock(A) * OtherKnock(B);
+	const float KnockB = SelfKnock(B) * OtherKnock(A);
 
 	// 先把重叠推开（按质量分）
 	A.Pos -= N * Overlap * (InvA / InvSum);
@@ -2275,11 +2836,43 @@ void ATopGameMode::CollideTops(ATop& A, ATop& B)
 	A.Vel -= N * (J * InvA / InvSum) * KnockA;
 	B.Vel += N * (J * InvB / InvSum) * KnockB;
 
-	// 3) 都是顺时针转：接触点的表面互相摩擦，把 A 往一侧、B 往另一侧甩
-	const FVector2D Tangent(N.Y, -N.X);
-	const float Kick = T.SpinKick * FMath::Min(A.SpinFrac(), B.SpinFrac()) * Strength;
-	A.Vel -= Tangent * (Kick * InvA / InvSum) * KnockA;
-	B.Vel += Tangent * (Kick * InvB / InvSum) * KnockB;
+	// 3) 接触点的两个表面互相摩擦（决策 G39）：相对滑动 ∝ (A 的转向 + B 的转向)
+	//    同向：表面朝相反方向擦过，侧甩大；反向：表面一起走，几乎不甩
+	const bool bSame = A.SpinDir * B.SpinDir > 0.f;
+	const FVector2D PerpN(-N.Y, N.X);
+	const float SlipSign = (A.SpinSign() + B.SpinSign()) * 0.5f; // 同向 ±1，反向 0
+	const float KickMul = bSame ? T.SameSpinKick : T.OppoSpinKick;
+	const float Kick = T.SpinKick * FMath::Min(A.SpinFrac(), B.SpinFrac()) * Strength * KickMul;
+	const FVector2D Side = PerpN * (bSame ? -SlipSign : 1.f);
+	A.Vel += Side * (Kick * InvA / InvSum) * KnockA;
+	B.Vel -= Side * (Kick * InvB / InvSum) * KnockB;
+	if (bSame)
+	{
+		// 同向撞得更狠：再多分开一点
+		const float Extra = J * (T.SameSpinKick - 1.f) * 0.5f;
+		A.Vel -= N * (Extra * InvA / InvSum) * KnockA;
+		B.Vel += N * (Extra * InvB / InvSum) * KnockB;
+	}
+
+	// 4) 被撞歪：往被撞的反方向歪，轻的歪得多（G-7 3.2）
+	// G-8：撞击 3 件让被撞的歪得更多；守势 3 件自己歪一半；钻头轴冲刺中、圆盾弹开时不歪
+	auto TiltMul = [](const ATop& Self, const ATop& Other)
+	{
+		float M = TagN(Other, ETopTag::Impact) >= 3 ? 2.f : 1.f;
+		if (Self.IsPlayer())
+		{
+			M *= TagN(Self, ETopTag::Guard) >= 3 ? 0.5f : 1.f;
+			if ((Self.DashTimer > 0.f && Self.Star(ETopPart::Drill) > 0) || Self.bBlockThisHit)
+			{
+				M = 0.f;
+			}
+		}
+		return M;
+	};
+	const float TiltA = FMath::Min(Closing * T.TiltHit * 2.f * InvA / InvSum * TiltMul(A, B), T.TiltHitMax * 2.f);
+	const float TiltB = FMath::Min(Closing * T.TiltHit * 2.f * InvB / InvSum * TiltMul(B, A), T.TiltHitMax * 2.f);
+	A.Tilt -= N * TiltA;
+	B.Tilt += N * TiltB;
 
 	OnImpact(&A, &B, A.Pos + N * A.Radius, N, Closing);
 }
@@ -2300,6 +2893,39 @@ void ATopGameMode::OnImpact(ATop* A, ATop* B, const FVector2D& Point, const FVec
 		auto DealMul = [&](ATop& X, ATop& Victim, bool& bOutKill)
 		{
 			float M = (X.DashTimer > 0.f ? T.DashDamageMul : 1.f) * TopParts::SawDamageMul(X.Star(ETopPart::Saw));
+			if (X.IsPlayer())
+			{
+				// G-8 标签和新配件
+				const int32 ImpactN = TagN(X, ETopTag::Impact);
+				M *= 1.f + (ImpactN >= 2 ? 0.15f : 0.f) + (ImpactN >= 3 ? 0.15f : 0.f);
+				if (ImpactN >= 4)
+				{
+					M *= 1.f + 0.2f * FMath::Min(X.Combo, 5);
+					++X.Combo;
+					X.ComboTimer = 1.5f;
+				}
+				const float Speed = (float)X.Vel.Size();
+				if (TagN(X, ETopTag::Speed) >= 3)
+				{
+					M *= 1.f + FMath::Clamp((Speed - 600.f) / 100.f * 0.1f, 0.f, 0.4f);
+				}
+				if (TagN(X, ETopTag::Bounce) >= 3 && X.BounceBuff > 0.f)
+				{
+					M *= 1.5f;
+				}
+				if (X.Loadout.Is5(ETopPart::Turbine) && Speed > 700.f)
+				{
+					M *= 1.5f;
+				}
+				if (X.DashTimer > 0.f)
+				{
+					M *= TopParts::DrillDamageMul(X.Star(ETopPart::Drill));
+				}
+				if (X.SpinFrac() < 0.5f)
+				{
+					M *= TopParts::FuryDamageMul(X.Star(ETopPart::Fury));
+				}
+			}
 			const int32 Ecc = X.Star(ETopPart::Eccentric);
 			if (Ecc > 0 && FMath::FRand() < TopParts::EccentricChance(Ecc))
 			{
@@ -2316,18 +2942,69 @@ void ATopGameMode::OnImpact(ATop* A, ATop* B, const FVector2D& Point, const FVec
 		const float Base = Closing * T.HitDamage * 2.f;
 		DmgA = Base * MassShare(*A, *B) * SizeFactor(*A, *B) * MulByB * (A->bBrake ? T.BrakeDamageMul : 1.f);
 		DmgB = Base * MassShare(*B, *A) * SizeFactor(*B, *A) * MulByA * (B->bBrake ? T.BrakeDamageMul : 1.f);
+		// G-8 受到伤害的倍数（玩家）：守势 2 件、护甲环、怒核满星、圆盾
+		auto TakeMul = [&](const ATop& X)
+		{
+			if (!X.IsPlayer())
+			{
+				return 1.f;
+			}
+			if (X.bBlockThisHit)
+			{
+				return 0.f;
+			}
+			return (TagN(X, ETopTag::Guard) >= 2 ? 0.85f : 1.f) * (1.f - TopParts::BulwarkCut(X.Star(ETopPart::Bulwark)))
+				* (X.Loadout.Is5(ETopPart::Fury) && X.SpinFrac() < 0.3f ? 0.5f : 1.f);
+		};
+		DmgA *= TakeMul(*A);
+		DmgB *= TakeMul(*B);
+		// 同向撞得狠、反向撞得轻（决策 G39）
+		const bool bSame = A->SpinDir * B->SpinDir > 0.f;
+		const float SpinMul = bSame ? T.SameSpinDamage : T.OppoSpinDamage;
+		DmgA *= SpinMul;
+		DmgB *= SpinMul;
 		if (bKillA) { DmgA = FMath::Max(DmgA, A->Spin + 1.f); }
 		if (bKillB) { DmgB = FMath::Max(DmgB, B->Spin + 1.f); }
+		// 反向：转速比例 × 质量高的一方偷走对方掉的转速的一部分
+		ATop* Thief = nullptr;
+		float Stolen = 0.f;
+		if (!bSame)
+		{
+			const bool bAWins = A->SpinFrac() * A->Mass >= B->SpinFrac() * B->Mass;
+			Thief = bAWins ? A : B;
+			// 反旋核：偷得更多
+			const float StealPct = Thief->IsPlayer() && Thief->Star(ETopPart::Counter) > 0 ? TopParts::CounterSteal(Thief->Star(ETopPart::Counter)) : T.SpinSteal;
+			Stolen = (bAWins ? FMath::Min(DmgB, B->Spin) : FMath::Min(DmgA, A->Spin)) * StealPct;
+		}
 		ApplyDamage(A, DmgA, B);
 		ApplyDamage(B, DmgB, A);
+		// 守势 4 件「反震」：撞玩家的吃到它造成伤害的 50%
+		if (A->IsPlayer() && TagN(*A, ETopTag::Guard) >= 4 && DmgA > 0.f) { ApplyDamage(B, DmgA * 0.5f, A); }
+		if (B->IsPlayer() && TagN(*B, ETopTag::Guard) >= 4 && DmgB > 0.f) { ApplyDamage(A, DmgB * 0.5f, B); }
+		// 反旋核满星「逆流」：玩家（左旋）撞到右旋的敌人，让它歪一下、额外掉 15% 转速
+		for (ATop* X : { A, B })
+		{
+			ATop* O = X == A ? B : A;
+			if (X->IsPlayer() && X->Loadout.Is5(ETopPart::Counter) && O->SpinDir > 0.f && O->IsAlive())
+			{
+				O->Tilt += (O->Pos - X->Pos).GetSafeNormal() * 0.4f;
+				ApplyDamage(O, O->MaxSpin * 0.15f, X);
+			}
+		}
+		if (A->IsPlayer()) { A->bBlockThisHit = false; }
+		if (B->IsPlayer()) { B->bBlockThisHit = false; }
+		if (Thief && Thief->IsAlive() && Stolen > 0.f)
+		{
+			Thief->Spin = FMath::Min(Thief->SpinCap(), Thief->Spin + Stolen);
+		}
 		// 震荡：锯齿环满星的一方撞人时，周围的陀螺也受一半伤害
 		if (A->Loadout.Is5(ETopPart::Saw)) { Shockwave(A, B, Point, DmgB * 0.5f); }
 		if (B->Loadout.Is5(ETopPart::Saw)) { Shockwave(B, A, Point, DmgA * 0.5f); }
 	}
 	else
 	{
-		// 球轴：撞墙不掉转速
-		if (!(A->IsPlayer() && A->Star(ETopPart::Ball) > 0))
+		// 球轴 / 弹簧盘：撞墙不掉转速
+		if (!(A->IsPlayer() && (A->Star(ETopPart::Ball) > 0 || A->Star(ETopPart::Spring) > 0)))
 		{
 			DmgA = Closing * T.WallDamage * (A->bBrake ? T.BrakeDamageMul : 1.f);
 			ApplyDamage(A, DmgA, nullptr);
@@ -2362,13 +3039,13 @@ void ATopGameMode::OnImpact(ATop* A, ATop* B, const FVector2D& Point, const FVec
 	}
 }
 
-void ATopGameMode::CollideStatic(ATop& Top)
+void ATopGameMode::CollideStatic(ATop& Top, float Dt)
 {
 	const FTopTuning& T = FTopTuning::Get();
 	const float R = Top.Radius;
 	// 球轴：反弹更快；弹球：撞完自动向反弹方向冲刺
 	const int32 BallStar = Top.IsPlayer() ? Top.Star(ETopPart::Ball) : 0;
-	const float Rest = T.WallRestitution + TopParts::BallBounceBonus(BallStar);
+	const float Rest = (T.WallRestitution + TopParts::BallBounceBonus(BallStar) + TopParts::SpringBounce(Top.Star(ETopPart::Spring))) * (TagN(Top, ETopTag::Bounce) >= 2 ? 1.3f : 1.f);
 	bool bBounced = false;
 	float BounceClosing = 0.f;
 	auto Wall = [&](int32 Axis, double Limit, double Sign)
@@ -2393,10 +3070,70 @@ void ATopGameMode::CollideStatic(ATop& Top)
 			}
 		}
 	};
-	Wall(0, R, 1.0);
-	Wall(0, T.ArenaWidth - R, -1.0);
-	Wall(1, R, 1.0);
-	Wall(1, T.ArenaHeight - R, -1.0);
+	// 圆形护栏（决策 G35）
+	Top.GrindTime = 0.f;
+	{
+		const FVector2D C = TopStadium::Center();
+		const FVector2D D = Top.Pos - C;
+		const double L = D.Size();
+		const float Rail = TopStadium::Radius();
+		if (L + R > Rail - 1.f && L > 1.0)
+		{
+			const FVector2D Out = D / L;
+			if (L + R > Rail)
+			{
+				Top.Pos = C + Out * (Rail - R);
+			}
+			const float Vn = (float)FVector2D::DotProduct(Top.Vel, Out);
+			if (Vn > 0.f)
+			{
+				Top.Vel -= Out * Vn * (1.f + Rest);
+				if (Top.IsAlive())
+				{
+					OnImpact(&Top, nullptr, Top.Pos + Out * R, Out, Vn);
+					bBounced = true;
+					BounceClosing = FMath::Max(BounceClosing, Vn);
+				}
+			}
+			if (Top.IsAlive())
+			{
+				// 擦边：边缘和护栏摩擦，像轮子一样沿护栏滚（右旋逆时针），见系统文档 G-7 3.5
+				const FVector2D PerpOut(-Out.Y, Out.X);
+				const int32 SpeedN = TagN(Top, ETopTag::Speed);
+				Top.Vel -= PerpOut * (Top.SpinSign() * T.RailGrind * (SpeedN >= 2 ? 2.f : 1.f) * Top.SpinFrac() * Top.TipGrip() * Dt);
+				// 疾驰 4 件「风火轮」：擦边不掉、反而回转速；涡轮环擦边回转速
+				const float Gain = (SpeedN >= 4 ? 15.f : -T.RailGrindDecay) + TopParts::TurbineRegen(Top.Star(ETopPart::Turbine));
+				Top.Spin = FMath::Clamp(Top.Spin + Gain * Dt, 1.f, Top.SpinCap());
+				Top.GrindTime = Dt;
+			}
+		}
+		// G-8 齿条：齿伸进盆里一截，离护栏 30 以内就咬上（不然被坡度拉开，只能蹭到一下）。
+		// 擦边加速 ×2；沿自己滚的方向擦过回转速，逆着擦掉转速
+		if (L + R > Rail - 30.f && L > 1.0 && Top.IsAlive())
+		{
+			const FVector2D Out = D / L;
+			const FVector2D PerpOut(-Out.Y, Out.X);
+			const float RailAngle = TopStadium::AngleOf(Top.Pos);
+			for (const FTopZone& Z : Zones)
+			{
+				if (Z.Type == ETopZoneType::Rack && TopZones::InArc(RailAngle, Z.A0, Z.A1))
+				{
+					const FVector2D RollDir = -PerpOut * Top.SpinSign();
+					Top.Vel += RollDir * (T.RailGrind * Top.SpinFrac() * Top.TipGrip() * Dt);
+					Top.Vel += Out * (T.RackHold * Dt); // 齿把陀螺咬住往护栏贴
+					const float V = (float)FVector2D::DotProduct(Top.Vel, RollDir);
+					Top.Spin = FMath::Clamp(Top.Spin + (V > 0.f ? T.RackGain : T.RackLoss) * V / 500.f * Dt, 0.f, Top.SpinCap());
+					if (Top.Spin <= 0.f)
+					{
+						Top.Damage(1.f);
+					}
+					Top.GrindTime = Dt * 2.f;
+					break;
+				}
+			}
+		}
+	}
+	(void)Wall;
 
 	for (FTopPillar& P : Pillars)
 	{
@@ -2440,6 +3177,45 @@ void ATopGameMode::CollideStatic(ATop& Top)
 		}
 	}
 
+	// G-8：撞墙 / 保险杠后的效果（弹射 3 / 4 件、弹芯、弹簧盘满星）
+	if (bBounced && Top.IsPlayer() && BounceClosing > 120.f)
+	{
+		const int32 BounceN = TagN(Top, ETopTag::Bounce);
+		if (BounceN >= 3)
+		{
+			Top.BounceBuff = 1.f;
+		}
+		if (BounceN >= 4 && Top.BounceWaveCd <= 0.f)
+		{
+			Top.BounceWaveCd = 0.4f;
+			Top.DashCooldownLeft = 0.f;
+			Shockwave(&Top, nullptr, Top.Pos, 15.f);
+		}
+		if (const int32 RS = Top.Star(ETopPart::Rebound))
+		{
+			Top.DashCooldownLeft = FMath::Max(0.f, Top.DashCooldownLeft - TopParts::ReboundCut(RS));
+			if (RS >= FTopLoadout::MaxStar)
+			{
+				Top.ReboundTimer = 1.f;
+			}
+		}
+		if (Top.Loadout.Is5(ETopPart::Spring) && !Top.IsAirborne() && BounceClosing > 250.f)
+		{
+			StartAirborne(Top, 0.4f);
+		}
+	}
+	// G-8 搅拌臂
+	{
+		FVector2D Point, Normal;
+		const float Closing = CollideSweepers(Top.Pos, Top.Vel, R, 0.6f * (TagN(Top, ETopTag::Bounce) >= 2 ? 1.3f : 1.f), Point, Normal);
+		if (Closing > 0.f && Top.IsAlive())
+		{
+			OnImpact(&Top, nullptr, Point, -Normal, Closing);
+			Top.Tilt += Normal * FMath::Min(Closing * T.TiltHit, T.TiltHitMax);
+			bBounced = true;
+			BounceClosing = FMath::Max(BounceClosing, Closing);
+		}
+	}
 	if (bBounced && Top.IsPlayer() && Top.Loadout.Is5(ETopPart::Ball) && Top.BallDashCooldown <= 0.f && BounceClosing > 250.f)
 	{
 		Top.Vel += Top.Vel.GetSafeNormal() * T.DashSpeed;
@@ -2488,12 +3264,19 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 	{
 		return;
 	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("TopPhysics")))
+	{
+		TickPhysicsLab(Prev);
+		return;
+	}
 	const float S = AutoShotTime;
 	auto Log = [&](const TCHAR* What)
 	{
 		UE_LOG(LogTop, Display, TEXT("[Top] %.2fs %s：位置 (%.0f, %.0f)，速度 %.0f，转速 %.0f，Lv %d，经验 %.0f，半径 %.0f，碎片 %d，撞倒 %d"),
 			ElapsedTime - S, What, P->Pos.X, P->Pos.Y, P->Vel.Size(), P->Spin, P->Level, P->Xp, P->Radius, Shards.Num(), Kills);
 	};
+	// G-7：自动测试原来按 6000x4000 的长方形场地写的坐标，换算到圆盆里（以旧场地中心 (3000, 2000) 为准缩到 0.7）
+	auto OldMap = [](double X, double Y) { return TopStadium::Center() + FVector2D(X - 3000.0, Y - 2000.0) * 0.7; };
 	auto Teleport = [&](const FVector2D& Pos)
 	{
 		P->Pos = Pos;
@@ -2556,7 +3339,7 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 	// ---- 2. 吃小鱼：冲进左下的一群小陀螺 ----
 	if (Crossed(S + 2.0f))
 	{
-		Teleport(FVector2D(650.0, 1300.0));
+		Teleport(OldMap(650.0, 1300.0));
 		const FVector3f Smalls[] = { { 900.f, 1300.f, 26.f }, { 1000.f, 1200.f, 28.f }, { 1100.f, 1330.f, 24.f }, { 980.f, 1420.f, 30.f }, { 1150.f, 1150.f, 26.f } };
 		for (const FVector3f& Sm : Smalls)
 		{
@@ -2610,7 +3393,7 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 		P->RecomputeStats();
 		P->bShield = true;
 		P->BladeTimer = 10.f;
-		Teleport(FVector2D(2600.0, 3300.0));
+		Teleport(OldMap(2600.0, 3300.0));
 		Ring(5, 0.5f, P->Radius + 160.f);
 	}
 	if (ElapsedTime > S + 11.6f && ElapsedTime < S + 12.9f) { P->InputDir = FVector2D(1.0, 0.0); }
@@ -2622,7 +3405,7 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 	{
 		P->Loadout.Part[0] = (int8)ETopPart::Magnet;
 		P->RecomputeStats();
-		Teleport(FVector2D(2000.0, 2750.0));
+		Teleport(OldMap(2000.0, 2750.0));
 		TestTops.Reset();
 		Ring(4, 0.5f, P->Radius + 140.f);
 	}
@@ -2643,7 +3426,7 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 	{
 		P->Loadout.Part[0] = (int8)ETopPart::Saw;
 		P->RecomputeStats();
-		Teleport(FVector2D(1300.0, 1300.0));
+		Teleport(OldMap(1300.0, 1300.0));
 		TestTops.Reset();
 		Ring(6, 0.8f, P->Radius + 70.f);
 	}
@@ -2669,7 +3452,7 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 			}
 		}
 		Tops.RemoveAll([](const TWeakObjectPtr<ATop>& W) { return !W.IsValid() || !W->IsPlayer(); });
-		Teleport(FVector2D(1300.0, 1300.0));
+		Teleport(OldMap(1300.0, 1300.0));
 		Bullets.Reset();
 		TestTops.Reset();
 		const FVector2D C = P->Pos;
@@ -2793,7 +3576,7 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 		P->Loadout.Part[3] = (int8)ETopPart::Regen; P->Loadout.Star[3] = 2;
 		P->RecomputeStats();
 		P->Spin = P->MaxSpin;
-		Teleport(FVector2D(1300.0, 1300.0));
+		Teleport(OldMap(1300.0, 1300.0));
 		bBossSpawned = false;
 		bFreePlay = false;
 		TestShotMask = 0;
@@ -2802,7 +3585,7 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 	{
 		// Boss 出场后摆到玩家右边，让它冲过来
 		TestShotMask |= 1;
-		Boss->Pos = P->Pos + FVector2D(P->Radius + Boss->Radius + 380.0, 0.0);
+		Boss->Pos = P->Pos + FVector2D(P->Radius + Boss->Radius + 220.0, 0.0);
 		Log(TEXT("Boss 摆好"));
 	}
 	Shot(S + 22.9f, TEXT("boss_field"));
@@ -2862,6 +3645,13 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 		{
 		case ETopZoneType::Speaker: return Z.Pos + FVector2D(Z.Radius + 250.0, 0.0);
 		case ETopZoneType::Bubbles: return Z.Pos;
+		// G-7：加速道放在弧的中间，护栏钢琴键贴着护栏
+		case ETopZoneType::Track: return TopStadium::PointAt(Z.A0 + FMath::Fmod(Z.A1 - Z.A0 + 360.f, 360.f) * 0.5f, (Z.R0 + Z.R1) * 0.5f);
+		case ETopZoneType::RailKeys: return TopStadium::PointAt(Z.A0 + FMath::Fmod(Z.A1 - Z.A0 + 360.f, 360.f) * 0.5f, TopStadium::Radius() - 60.f);
+		// G-8：齿条贴着护栏、从弧的开头出发；搅拌臂放在杆子扫得到的地方；跳台在坡道前面
+		case ETopZoneType::Rack: return TopStadium::PointAt(Z.A0 + 2.f, TopStadium::Radius() - 45.f);
+		case ETopZoneType::Sweeper: return Z.Pos + FVector2D(Z.Length * 0.7, 0.0);
+		case ETopZoneType::Ramp: return Z.Pos - Z.Axis() * (Z.Length * 0.9f);
 		default: return Z.IsRect() ? Z.Pos : Z.Pos + FVector2D(Z.Radius * 0.6, 0.0);
 		}
 	};
@@ -2882,9 +3672,15 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 	if (ZoneTestIndex >= 0 && ZoneTestIndex < Zones.Num() + ExtraTests)
 	{
 		const bool bZone = ZoneTestIndex < Zones.Num();
+		// 区块测试中途吃到碎片升级会弹出选卡、整局暂停：直接拿第一张，碎片清掉
+		if (bChoosing)
+		{
+			ChooseOffer(0);
+		}
 		if (ZoneTestAt < 0.f)
 		{
 			// 开始这一项
+			Shards.Reset();
 			P->Spin = P->MaxSpin;
 			P->InputDir = FVector2D::ZeroVector;
 			ZoneTestAt = ElapsedTime;
@@ -2893,13 +3689,27 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 			{
 				const FTopZone& Z = Zones[ZoneTestIndex];
 				Teleport(ZoneTestPoint(Z));
+				// 护栏钢琴键：往护栏上撞
+				if (Z.Type == ETopZoneType::RailKeys)
+				{
+					P->Vel = TopStadium::Outward(P->Pos) * 500.f;
+				}
+				// G-8 齿条：沿护栏逆时针 500 擦过（看回转速）；跳台：以 800 冲上去（看腾空）
+				if (Z.Type == ETopZoneType::Rack)
+				{
+					P->Vel = TopStadium::TangentCCW(P->Pos) * 500.f + TopStadium::Outward(P->Pos) * 150.f;
+				}
+				if (Z.Type == ETopZoneType::Ramp)
+				{
+					P->Vel = Z.Axis() * 800.f;
+				}
 				// 泡泡区：带着速度冲进去，看减速
 				if (Z.Type == ETopZoneType::Bubbles)
 				{
 					Teleport(Z.Pos - FVector2D(Z.Radius * 0.8, 0.0));
 					P->Vel = FVector2D(700.0, 0.0);
 				}
-				ZoneTestWait = Z.Type == ETopZoneType::Speaker ? 3.8f : Z.Type == ETopZoneType::Piano ? 2.6f : 1.2f;
+				ZoneTestWait = Z.Type == ETopZoneType::Speaker ? 3.8f : (Z.Type == ETopZoneType::Piano || Z.Type == ETopZoneType::Sweeper) ? 2.6f : 1.2f;
 			}
 			else if (ZoneTestIndex == Zones.Num())
 			{
@@ -2930,7 +3740,7 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 			if (bZone && ElapsedTime - ZoneTestAt >= 0.5f && ElapsedTime - ZoneTestAt - DeltaSeconds < 0.5f)
 			{
 				const ETopZoneType Type = Zones[ZoneTestIndex].Type;
-				if (Type == ETopZoneType::Turntable || Type == ETopZoneType::Staff || Type == ETopZoneType::Magnet || Type == ETopZoneType::Current)
+				if (Type == ETopZoneType::Turntable || Type == ETopZoneType::Staff || Type == ETopZoneType::Magnet || Type == ETopZoneType::Current || Type == ETopZoneType::Ramp)
 				{
 					FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("shot_top_zone_%d.png"), ZoneTestIndex), true, false);
 				}

@@ -21,6 +21,27 @@ enum class ETopZoneType : uint8
 	Bubbles,   // 泡泡减速区
 	Staff,     // 五线谱音乐流
 	Piano,     // 钢琴键弹跳区
+	// ---- G-7 陀螺盘上的装置（决策 G41） ----
+	Track,     // 环形加速道（五线谱）：盆壁上的一段圆环，沿切线推
+	RailKeys,  // 护栏上的钢琴键弹跳段：键依次弹起，碰到弹起的键往盆里弹
+	// ---- G-8 场地组件（决策 G45、G46） ----
+	Ice,       // 冰面：几乎没摩擦
+	Mat,       // 防滑胶垫：抓地强、急停、掉转速
+	Hill,      // 小山包：凸起，往外推
+	Vortex,    // 小漩涡坑：凹下，往里拉 + 打转
+	Rack,      // 齿条护栏段：顺着滚回转速、逆着擦掉转速
+	Sweeper,   // 旋转搅拌臂
+	Ramp,      // 跳台：冲上去腾空
+};
+
+/** 地面对陀螺的影响（G-8 冰面 / 胶垫）：乘在抓地、阻尼、推力上，外加每秒掉的转速 */
+struct FTopSurface
+{
+	float Grip = 1.f;
+	float DampMul = 1.f;
+	float DampAdd = 0.f;
+	float AccelMul = 1.f;
+	float Drain = 0.f;
 };
 
 struct FTopZone
@@ -37,6 +58,16 @@ struct FTopZone
 	float Strength = 1.f;
 	/** 周期（跷跷板一个来回、音箱两次冲击波之间、钢琴键弹起间隔） */
 	float Period = 0.f;
+	/** G-7 圆环类装置：半径范围、角度范围（度，逆时针，0 = 右）、推的方向（+1 逆时针）、键数 */
+	float R0 = 0.f;
+	float R1 = 0.f;
+	float A0 = 0.f;
+	float A1 = 0.f;
+	float Dir = 1.f;
+	int32 Keys = 8;
+	/** G-8 搅拌臂：角速度（度/秒，逆时针为正）、臂数（1 = 一根，2 = 两头） */
+	float AngVel = 60.f;
+	int32 Arms = 2;
 
 	// ---- 运行时 ----
 	float Timer = 0.f;
@@ -64,14 +95,25 @@ struct FTopZone
 namespace TopZones
 {
 	constexpr int32 PianoKeys = 12;
-	/** 区块类型的 JSON 名字（turntable / magnet / seesaw / bowl / speaker / current / bubbles / staff / piano） */
+	/** 区块类型的 JSON 名字（turntable / magnet / seesaw / bowl / speaker / current / bubbles / staff / piano / track / railkeys） */
 	bool ParseType(const FString& Name, ETopZoneType& Out);
+	/** 角度 A 在不在 [A0, A1] 这段弧里（逆时针，可以跨 0°） */
+	bool InArc(float A, float A0, float A1);
+	/** 钢琴键段：角度 A 下面是第几个键（不在段里 = -1） */
+	int32 RailKeyAt(const FTopZone& Z, float A);
 	const TCHAR* TypeName(ETopZoneType T);
 	/** 读一个区块；默认值按类型填 */
 	FTopZone FromJson(const FJsonObject& Obj, ETopZoneType Type);
 
 	/** 推进计时（跷跷板倾斜、冲击波、钢琴键） */
 	void Tick(FTopZone& Z, float Dt);
+
+	/** 地形坡度（G-8 小山包 / 漩涡坑，不含盆本身）：P 处往「下坡」的加速度；漩涡另外给打转的加速度 */
+	FVector2D TerrainAccel(const FTopZone& Z, const FVector2D& P, FVector2D& OutSwirl);
+	/** 地面材质（冰面 / 胶垫），叠到 Surf 上；不在里面返回 false */
+	bool Surface(const FTopZone& Z, const FVector2D& P, FTopSurface& Surf);
+	/** 搅拌臂的第 Arm 根杆：从支点到端点 */
+	void SweeperArm(const FTopZone& Z, int32 Arm, FVector2D& OutA, FVector2D& OutB);
 
 	/** 这个区块对陀螺的推力和额外阻尼（不在区块里时返回 false） */
 	bool Force(const FTopZone& Z, const ATop& Top, FVector2D& OutAccel, float& OutExtraDamping);

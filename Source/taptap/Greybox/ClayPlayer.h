@@ -49,6 +49,12 @@ public:
 	void SetHangingOn(AActor* Rail) { HangingOn = Rail; }
 	AActor* GetHangingOn() const { return HangingOn.Get(); }
 	bool IsHanging() const { return HangingOn.IsValid(); }
+	/** 在水里（关卡1 一直在；有水位线的关卡：掉进水里以后，直到走管道出去，决策 K2） */
+	bool IsInWater() const;
+	/** 在水里游（低重力 + 空格蹬水）：关卡1 分裂 ≥ 2 块；有水位线的关卡分裂 ≥ swimMinSplits 块 */
+	bool IsSwimming() const;
+	/** 被管道送出水（决策 K4） */
+	void LeaveWater() { bInWater = false; }
 
 	FVector2D GetCenter2D() const;
 	bool InRange(const FVector2D& Point) const;
@@ -108,4 +114,5 @@ private:
 	float SquashTime = 0.f;
 	bool bFacingLeft = false;
 	bool bInFlow = false;
+	bool bInWater = false; // 有水位线的关卡：进了水（出水只能走管道）
 };

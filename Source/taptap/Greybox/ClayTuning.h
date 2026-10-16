@@ -49,6 +49,19 @@ struct FClayTuning
 	float FloorZ = 0.f;           // 地面顶 = 可玩区下边界（美术背景没有画海底地面）
 	float UpperLineZ = 566.f;     // 上1/3 与 下2/3 的分界（以美术背景为准），水流也只把物体推到这里
 	float FloatTargetZ = 675.f;   // 分裂>=3块时悬浮的目标高度（上1/3中部）
+	/**
+	 * 水位线（套圈关02，决策 K2）：> 0 时只有这条线以下是水。角色进了水：分裂不到 SwimMinSplits 块沉底，
+	 * 够了就游（低重力 + 空格蹬水），头顶被水面挡住、出不了水（只能走管道）。粘土、圆环在线以上用 Air* 的重力和阻尼
+	 */
+	float WaterLineZ = -1.f;
+	int32 SwimMinSplits = 1;
+	float AirClayGravity = 1400.f;
+	float AirClayDamping = 0.5f;
+	float AirRingGravity = 1400.f;
+	float AirRingDamping = 0.3f;
+	bool HasWaterLine() const { return WaterLineZ > 0.f; }
+	/** 这个高度在不在水里（整关都在水里的关卡1 永远是） */
+	bool IsWaterAt(float Z) const { return bUnderwater || (HasWaterLine() && Z < WaterLineZ); }
 
 	// ---- 角色 ----
 	int32 BodyMax = 5;

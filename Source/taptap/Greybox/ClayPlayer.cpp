@@ -228,6 +228,22 @@ void AClayPlayer::MoveInput(float Axis)
 	}
 }
 
+bool AClayPlayer::IsInWater() const
+{
+	const FClayTuning& T = FClayTuning::Get();
+	return T.bUnderwater || (T.HasWaterLine() && bInWater);
+}
+
+bool AClayPlayer::IsSwimming() const
+{
+	const FClayTuning& T = FClayTuning::Get();
+	if (T.bUnderwater)
+	{
+		return Splits() >= 2;
+	}
+	return T.HasWaterLine() && bInWater && Splits() >= T.SwimMinSplits;
+}
+
 void AClayPlayer::JumpInput()
 {
 	if (AStaffRail* Rail = Cast<AStaffRail>(HangingOn.Get()))
@@ -243,7 +259,7 @@ void AClayPlayer::JumpInput()
 	const FClayTuning& T = FClayTuning::Get();
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	const int32 S = Splits();
-	if (S <= 1 || !T.bUnderwater)
+	if (!IsSwimming())
 	{
 		// 在地面起跳；分裂越多越轻、跳得越高。不在水里时所有状态都这样跳（决策 R3）
 		if (Move->IsMovingOnGround())
@@ -260,7 +276,7 @@ void AClayPlayer::JumpInput()
 	}
 	// 漂浮状态：水中蹬水
 	KickCooldown = T.KickCooldown;
-	LaunchCharacter(FVector(0.f, 0.f, S == 2 ? T.SwimKick : T.FloatKick), false, true);
+	LaunchCharacter(FVector(0.f, 0.f, (S == 2 || !T.bUnderwater) ? T.SwimKick : T.FloatKick), false, true);
 	SquashTime = 0.2f;
 	SetAnimMode(EAnimMode::JumpTakeoff);
 }
@@ -292,6 +308,44 @@ void AClayPlayer::UpdateVertical(float DeltaSeconds)
 		return;
 	}
 
+	if (T.HasWaterLine() && !T.bUnderwater)
+	{
+		// 有水位线的关卡（决策 K2）：中心掉到水位线以下就算进水；出水只能走管道（LeaveWater）
+		if (!bInWater && Loc.Z < T.WaterLineZ)
+		{
+			bInWater = true;
+			UE_LOG(LogTemp, Display, TEXT("[Water] 进水（x=%.0f，分裂 %d 块）"), Loc.X, S);
+		}
+		else if (bInWater && Feet > T.WaterLineZ + 4.f)
+		{
+			bInWater = false; // 被传送到了水面以上
+		}
+		if (!bInWater)
+		{
+			Move->GravityScale = T.HeavyGravityScale;
+			return;
+		}
+		if (S >= T.SwimMinSplits)
+		{
+			// 分裂够了：缓慢下沉，可连续蹬水
+			Move->GravityScale = T.SwimGravity / 980.f;
+			if (!Move->IsMovingOnGround())
+			{
+				V.Z = FMath::Max(V.Z, -T.SwimMaxFall);
+			}
+		}
+		else
+		{
+			// 完整形态：沉底，只能在底部走、跳
+			Move->GravityScale = T.HeavyGravityScale;
+		}
+		// 水面挡住头顶，出不了水
+		if (Head > T.WaterLineZ)
+		{
+			V.Z = FMath::Min(V.Z, -(Head - T.WaterLineZ) * T.ZoneSoftness);
+		}
+		return;
+	}
 	if (S <= 1 || !T.bUnderwater)
 	{
 		// 满身粘土：只能在底部走、跳；不在水里时所有状态都是正常重力
@@ -419,7 +473,7 @@ void AClayPlayer::TickGreyboxVisual()
 	const FClayTuning& T = FClayTuning::Get();
 	const int32 Body = GetBody();
 	const float Squash = SquashTime > 0.f ? FMath::Sin(SquashTime / 0.25f * PI) * 0.12f : 0.f;
-	const float Float = (T.bUnderwater && Splits() >= 2) ? 0.03f * FMath::Sin(Time * 3.f) : 0.f;
+	const float Float = IsSwimming() ? 0.03f * FMath::Sin(Time * 3.f) : 0.f;
 	const float H = T.BodyHeight(Body) * (1.f - Squash + Float);
 	const float W = T.BodyRadius(Body) * 2.f / 0.80f * (1.f + Squash - Float);
 	Sprite->SetSize(FVector2D(W, H));
@@ -478,7 +532,7 @@ void AClayPlayer::TickAnimation(float DeltaSeconds)
 	const FClayAnimSet& Anim = FClayAnimSet::Get();
 	const UCharacterMovementComponent* Move = GetCharacterMovement();
 	const bool bOnGround = Move->IsMovingOnGround();
-	const bool bFloating = FClayTuning::Get().bUnderwater && Splits() >= 2; // 水中漂浮：不动 idle、移动 move（决策 P17）
+	const bool bFloating = IsSwimming(); // 水中漂浮：不动 idle、移动 move（决策 P17）
 	const float Vx = Move->Velocity.X;
 	const float Vz = Move->Velocity.Z;
 	const int32 State = FMath::Clamp(GetBody(), 1, 5);
@@ -649,6 +703,14 @@ FString AClayPlayer::GetZoneText() const
 	if (bInFlow)
 	{
 		return TEXT("被水流托起");
+	}
+	if (FClayTuning::Get().HasWaterLine() && !FClayTuning::Get().bUnderwater)
+	{
+		if (!bInWater)
+		{
+			return FString();
+		}
+		return IsSwimming() ? TEXT("在水里游：空格蹬水（出不了水面，走管道上去）") : TEXT("身体沉重：沉在水底（分裂粘土就能游起来）");
 	}
 	if (!FClayTuning::Get().bUnderwater)
 	{

@@ -231,9 +231,9 @@ void ATopHUD::DrawTopBar(const ATopGameMode& GM, const ATop& P, ATopPlayerContro
 	// （经验数字不写：等级进度在 Mission 面板里有）
 	RText(FString::Printf(TEXT("Lv %d"), P.Level), 790.f, HintY - 2.f, 24, Ink);
 	const float XpFrac = bMax ? 1.f : FMath::Clamp(P.Xp / FMath::Max(GM.XpToNext(P.Level), 1.f), 0.f, 1.f);
-	RBox(872.f, HintY + 6.f, 196.f, 14.f, FLinearColor(Ink.R, Ink.G, Ink.B, 0.2f));
-	RBox(872.f, HintY + 6.f, 196.f * XpFrac, 14.f, Accent);
-	RFrame(872.f, HintY + 6.f, 196.f, 14.f, Ink, 1.5f);
+	RBox(900.f, HintY + 6.f, 168.f, 14.f, FLinearColor(Ink.R, Ink.G, Ink.B, 0.2f));
+	RBox(900.f, HintY + 6.f, 168.f * XpFrac, 14.f, Accent);
+	RFrame(900.f, HintY + 6.f, 168.f, 14.f, Ink, 1.5f); // 从 900 开始：「Lv 10」两位数不被挡住
 
 	// 转速：放在稿子里「身体碎片」的位置（吞噬超出上限的部分画成金色）
 	const float LabelX = L.BodyLabel.bIsValid ? L.BodyLabel.Min.X : 1126.f;
@@ -324,7 +324,35 @@ void ATopHUD::DrawPartsNote(const ATopGameMode& GM, const ATop& P)
 {
 	// 左上 NoteBook：4 个配件槽（图标 + 星级）+ 冲刺 / 状态
 	const FTopTuning& T = FTopTuning::Get();
-	DrawPaperWindow(FBox2D(FVector2D(16.0, 84.0), FVector2D(500.0, 300.0)), TEXT("配件"));
+	// G-8：标签件数 ≥ 1 的列成一排小标签，≥ 2 件的另起一行写已经生效的效果
+	TArray<ETopTag> Have, Active;
+	for (int32 g = 0; g < (int32)ETopTag::Count; ++g)
+	{
+		const int32 N = P.Loadout.TagCount((ETopTag)g);
+		if (N > 0) { Have.Add((ETopTag)g); }
+		if (N >= 2) { Active.Add((ETopTag)g); }
+	}
+	const float Bottom = 300.f + (Have.Num() > 0 ? 40.f : 0.f) + Active.Num() * 28.f;
+	DrawPaperWindow(FBox2D(FVector2D(16.0, 84.0), FVector2D(500.0, Bottom)), TEXT("配件"));
+	{
+		float X = 36.f;
+		for (const ETopTag G : Have)
+		{
+			const int32 N = P.Loadout.TagCount(G);
+			const FString S = FString::Printf(TEXT("%s %d"), TopParts::TagName(G), N);
+			const FLinearColor Col = TopParts::TagColor(G);
+			RBox(X, 302.f, 70.f, 28.f, FLinearColor(Col.R, Col.G, Col.B, N >= 2 ? 0.9f : 0.35f));
+			RText(S, X + 35.f, 304.f, 16, N >= 2 ? FLinearColor::White : Ink, 0.5f);
+			X += 76.f;
+		}
+		float Y = 340.f;
+		for (const ETopTag G : Active)
+		{
+			const int32 N = P.Loadout.TagCount(G);
+			RText(FString::Printf(TEXT("%s×%d  %s"), TopParts::TagName(G), N, TopParts::TagEffect(G, FMath::Min(N, 4))), 36.f, Y, 15, TopParts::TagColor(G));
+			Y += 28.f;
+		}
+	}
 	for (int32 i = 0; i < (int32)ETopSlot::Count; ++i)
 	{
 		const float X = 34.f + i * 112.f, Y = 128.f;
@@ -701,7 +729,7 @@ void ATopHUD::DrawCards(ATopGameMode& GM)
 	{
 		PlayerOwner->GetMousePosition(MouseX, MouseY);
 	}
-	const float W = 440.f, H = 540.f, Top = 290.f;
+	const float W = 440.f, H = 600.f, Top = 280.f;
 	GM.CardRects.SetNum(Offers.Num());
 	for (int32 i = 0; i < Offers.Num(); ++i)
 	{
@@ -723,7 +751,45 @@ void ATopHUD::DrawCards(ATopGameMode& GM)
 			: FString::Printf(TEXT("%s    新配件 ★1"), TopParts::SlotName(TopParts::SlotOf(O.Part)));
 		RText(Sub, X + W * 0.5f, Top + 250.f, 22, InkSoft, 0.5f);
 
-		float LineY = Top + 300.f;
+		// G-8 标签：小标签写「现在件数 → 选了以后」，凑到 2 / 3 / 4 件时写出新解锁的效果
+		float LineY = Top + 292.f;
+		{
+			FTopLoadout After = P ? P->Loadout : FTopLoadout();
+			After.Apply(O.Part);
+			const int32 TagN = FMath::CountBits(TopParts::Tags(O.Part));
+			float ChipX = X + W * 0.5f - (TagN * 138.f - 8.f) * 0.5f;
+			TArray<FString> Unlocks;
+			TArray<FLinearColor> UnlockCols;
+			for (int32 g = 0; g < (int32)ETopTag::Count; ++g)
+			{
+				const ETopTag G = (ETopTag)g;
+				if (!TopParts::HasTag(O.Part, G))
+				{
+					continue;
+				}
+				const int32 Now = P ? P->Loadout.TagCount(G) : 0;
+				const int32 Next = After.TagCount(G);
+				const FLinearColor Col = TopParts::TagColor(G);
+				RBox(ChipX, LineY, 130.f, 30.f, Col);
+				RText(FString::Printf(TEXT("%s %d→%d"), TopParts::TagName(G), Now, Next), ChipX + 65.f, LineY + 2.f, 17, FLinearColor::White, 0.5f);
+				ChipX += 138.f;
+				if (Next > Now && Next >= 2)
+				{
+					Unlocks.Add(FString::Printf(TEXT("%s %d 件：%s"), TopParts::TagName(G), Next, TopParts::TagEffect(G, FMath::Min(Next, 4))));
+					UnlockCols.Add(Col);
+				}
+			}
+			LineY += 40.f;
+			for (int32 u = 0; u < Unlocks.Num(); ++u)
+			{
+				for (const FString& L : Wrap(Unlocks[u], 18, W - 60.f))
+				{
+					RText(L, X + 30.f, LineY, 18, UnlockCols[u]);
+					LineY += 26.f;
+				}
+			}
+			LineY += 6.f;
+		}
 		if (bStar5)
 		{
 			RText(FString::Printf(TEXT("质变「%s」"), TopParts::Star5Name(O.Part)), X + W * 0.5f, LineY, 28, FLinearColor(0.75f, 0.42f, 0.08f, 1.f), 0.5f);

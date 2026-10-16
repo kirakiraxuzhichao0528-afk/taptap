@@ -1,13 +1,13 @@
 #include "Top/TopActor.h"
 #include "Top/TopArt.h"
 #include "Top/TopTuning.h"
+#include "Top/TopMesh.h"
 #include "Greybox/FlatSpriteComponent.h"
 #include "Greybox/ClayTuning.h"
 
 namespace
 {
 	// 渲染层级（半透明排序）
-	constexpr int32 LayerShadow = -10;
 	constexpr int32 LayerBody = 10;
 	constexpr int32 LayerOutline = 11;
 	constexpr int32 LayerShield = 12;
@@ -21,10 +21,8 @@ ATop::ATop()
 	AutoPossessAI = EAutoPossessAI::Disabled;
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
-	ShadowSprite = CreateDefaultSubobject<UFlatSpriteComponent>(TEXT("Shadow"));
-	ShadowSprite->SetupAttachment(Root);
-	BodySprite = CreateDefaultSubobject<UFlatSpriteComponent>(TEXT("Body"));
-	BodySprite->SetupAttachment(Root);
+	BodyMesh = CreateDefaultSubobject<UTopMeshComponent>(TEXT("Body"));
+	BodyMesh->SetupAttachment(Root);
 	OutlineSprite = CreateDefaultSubobject<UFlatSpriteComponent>(TEXT("Outline"));
 	OutlineSprite->SetupAttachment(Root);
 	ShieldSprite = CreateDefaultSubobject<UFlatSpriteComponent>(TEXT("Shield"));
@@ -44,6 +42,8 @@ void ATop::Init(ETopKind InKind, float InRadius, const FLinearColor& InColor, co
 	Vel = FVector2D::ZeroVector;
 	Angle = FMath::FRandRange(0.f, 360.f);
 	WobblePhase = FMath::FRandRange(0.f, 6.28f);
+	Tilt = ShowTilt = FVector2D::ZeroVector;
+	Trail.Reset();
 	bToppled = false;
 	Level = 1;
 	Xp = 0.f;
@@ -66,7 +66,9 @@ void ATop::RecomputeStats()
 	const FTopTuning& T = FTopTuning::Get();
 	Radius = T.PlayerRadius * (1.f + T.GrowthPerLevel * (Level - 1)) * TopParts::WideRadiusMul(Star(ETopPart::Wide));
 	Mass = T.MassForRadius(Radius) * TopParts::HeavyMassMul(Star(ETopPart::Heavy));
-	MaxSpin = T.MaxSpin * (Loadout.Is5(ETopPart::Sharp) ? 1.2f : 1.f);
+	MaxSpin = T.MaxSpin * (Loadout.Is5(ETopPart::Sharp) ? 1.2f : 1.f) * TopParts::FlywheelCapMul(Star(ETopPart::Flywheel));
+	// 反旋核：装上就变左旋（决策 G44）
+	SpinDir = Star(ETopPart::Counter) > 0 ? -1.f : 1.f;
 	Spin = FMath::Min(Spin, SpinCap());
 	// 攻击环的颜色画在陀螺外圈上，装了什么一眼看得出
 	const int8 RingPart = Loadout.Part[(int32)ETopSlot::Ring];
@@ -77,10 +79,7 @@ void ATop::RecomputeStats()
 void ATop::RefreshArt()
 {
 	const int32 Boost = IsPlayer() ? PlayerBoost : 0;
-	ShadowSprite->SetArt(TopArt::Shadow(this, Radius));
-	ShadowSprite->SetLayer(LayerShadow);
-	BodySprite->SetArt(TopArt::Body(this, Radius, Color, RingColor));
-	BodySprite->SetLayer(LayerBody + Boost);
+	BodyMesh->SetLayer(LayerBody + Boost);
 	OutlineSprite->SetArt(TopArt::Outline(this, Radius));
 	OutlineSprite->SetLayer(LayerOutline + Boost);
 	OutlineSprite->SetVisibility(false);
@@ -89,6 +88,42 @@ void ATop::RefreshArt()
 	ShieldSprite->SetTint(FLinearColor(0.5f, 0.85f, 1.f, 0.85f));
 	ShieldSprite->SetVisibility(false);
 	ArtRadius = Radius;
+}
+
+int32 ATop::TipPart() const
+{
+	if (IsPlayer())
+	{
+		return Loadout.Part[(int32)ETopSlot::Tip];
+	}
+	return EnemyTip;
+}
+
+float ATop::TipGrip() const
+{
+	// 尖头几乎不绕、沉到中心；平头绕盆飞快；橡胶抓地最强；球头居中（决策 G38）
+	switch (TipPart())
+	{
+	case (int32)ETopPart::Sharp: return 0.2f;
+	case (int32)ETopPart::Flat: return 1.f;
+	case (int32)ETopPart::Rubber: return 1.25f;
+	case (int32)ETopPart::Ball: return 0.45f;
+	case (int32)ETopPart::Drill: return 0.9f;
+	case (int32)ETopPart::MagTip: return 0.5f;
+	default: return 0.6f;
+	}
+}
+
+float ATop::TipStand() const
+{
+	switch (TipPart())
+	{
+	case (int32)ETopPart::Sharp: return 1.3f;
+	case (int32)ETopPart::Flat: return 0.8f;
+	case (int32)ETopPart::Ball: return 1.5f;
+	case (int32)ETopPart::MagTip: return 1.2f;
+	default: return 1.f;
+	}
 }
 
 float ATop::SpinFrac() const
@@ -131,6 +166,8 @@ void ATop::Damage(float Amount)
 
 void ATop::Topple()
 {
+	// 倒向倾斜的方向；没歪时随便倒一边
+	FallDir = ShowTilt.SizeSquared() > 1e-4 ? ShowTilt.GetSafeNormal() : FVector2D(FMath::Cos(WobblePhase), FMath::Sin(WobblePhase));
 	Spin = 0.f;
 	bToppled = true;
 	ToppleTimer = 0.f;
@@ -149,6 +186,8 @@ void ATop::Revive()
 	bToppled = false;
 	ToppleTimer = 0.f;
 	HitFlash = 0.f;
+	Tilt = ShowTilt = FVector2D::ZeroVector;
+	Trail.Reset();
 }
 
 void ATop::UpdateVisual(float DeltaSeconds, float PlayerRadius, bool bShowCompare)
@@ -161,49 +200,69 @@ void ATop::UpdateVisual(float DeltaSeconds, float PlayerRadius, bool bShowCompar
 		RefreshArt();
 	}
 
-	FVector2D Offset = FVector2D::ZeroVector;
-	FVector2D Scale(1.0, 1.0);
 	float Opacity = 1.f;
+	float SpinRate = 0.f;
 	if (!bToppled)
 	{
-		// 顺时针转；转速越低转得越慢、晃得越厉害（进动）
-		Angle -= T.SpinVisualRate * FMath::Max(Frac, 0.08f) * DeltaSeconds;
-		const float Low = FMath::Clamp(1.f - Frac / FMath::Max(T.LowSpinFrac, 0.01f), 0.f, 1.f);
-		WobblePhase += DeltaSeconds * FMath::Lerp(14.f, 6.f, Low);
-		const float Wobble = T.WobbleAmount * Radius * Low * Low;
-		Offset = FVector2D(FMath::Cos(WobblePhase), FMath::Sin(WobblePhase)) * Wobble;
+		// 按转向转（右旋 = 顺时针）；转速越低转得越慢。晃动、倾斜由 GameMode 的物理写进 ShowTilt（G-7）
+		SpinRate = T.SpinVisualRate * FMath::Max(Frac, 0.08f);
+		Angle -= SpinDir * SpinRate * DeltaSeconds;
+		WobblePhase += DeltaSeconds * 6.f;
 		// 追击型蓄力：原地发抖
 		if (WindUp > 0.f)
 		{
-			Offset += FVector2D(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * FMath::Max(3.f, Radius * 0.06f);
+			ShowTilt += FVector2D(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * 0.12f;
 		}
 	}
 	else
 	{
-		// 倒下：歪成椭圆、慢慢停转、变暗，木桩陀螺随后淡出
+		// 倒下：倒向 FallDir 躺平，像硬币一样越晃越快地停下（欧拉盘），木桩陀螺随后淡出
 		ToppleTimer += DeltaSeconds;
 		const float K = FMath::Clamp(ToppleTimer / FMath::Max(T.ToppleTime, 0.01f), 0.f, 1.f);
 		const float Ease = 1.f - FMath::Square(1.f - K);
-		Angle -= T.SpinVisualRate * 0.15f * (1.f - Ease) * DeltaSeconds;
-		Scale = FVector2D(1.0 + 0.12 * Ease, 1.0 - 0.45 * Ease);
-		Offset = FVector2D(0.0, -Radius * 0.15f * Ease);
+		SpinRate = T.SpinVisualRate * 0.15f * (1.f - Ease);
+		Angle -= SpinDir * SpinRate * DeltaSeconds;
+		const float Rattle = (1.f - K) * 0.5f;
+		const float Freq = 4.f + 30.f * K;
+		WobblePhase += DeltaSeconds * Freq;
+		const FVector2D Side(-FallDir.Y, FallDir.X);
+		const FVector2D Dir = (FallDir + Side * (Rattle * FMath::Sin(WobblePhase))).GetSafeNormal();
+		ShowTilt = Dir * FMath::Lerp(0.45f, 1.38f, Ease);
 		if (!IsPlayer() && RespawnTimer < 0.6f)
 		{
 			Opacity = FMath::Clamp(RespawnTimer / 0.6f, 0.f, 1.f);
 		}
 	}
 
-	SetActorLocation(Clay2D::To3D(Pos));
-	BodySprite->SetRelativeLocation(Clay2D::To3D(Offset));
-	BodySprite->SetRelativeRotation(Clay2D::AngleToRot(Angle));
-	// 被撞时弹一下（顶点色不能超过 1，闪白做不了，用缩放代替）
-	const float Pop = 1.f + 0.1f * HitFlash;
-	BodySprite->SetRelativeScale3D(FVector(Scale.X * Pop, 1.0, Scale.Y * Pop));
-	ShadowSprite->SetRelativeLocation(Clay2D::To3D(FVector2D(Radius * 0.12f, -Radius * 0.18f)));
+	// 轴尖划痕：每 0.035 秒记一个点（G-7）
+	TrailTimer -= DeltaSeconds;
+	if (TrailTimer <= 0.f && DeltaSeconds > 0.f)
+	{
+		TrailTimer = 0.035f;
+		const int32 MaxPts = FMath::Max(2, FMath::RoundToInt(T.TrailTime / 0.035f));
+		if (Trail.Num() == 0 || FVector2D::DistSquared(Trail.Last(), Pos) > 4.0 || bToppled)
+		{
+			Trail.Add(Pos);
+		}
+		else if (Trail.Num() > 0)
+		{
+			Trail.RemoveAt(0);
+		}
+		while (Trail.Num() > MaxPts)
+		{
+			Trail.RemoveAt(0);
+		}
+	}
 
-	const float Dim = bToppled ? 0.6f : 1.f;
-	BodySprite->SetTint(FLinearColor(Dim, Dim, Dim, Opacity));
-	ShadowSprite->SetOpacity(Opacity);
+	SetActorLocation(Clay2D::To3D(Pos));
+	// 被撞时弹一下
+	const float Pop = 1.f + 0.1f * HitFlash;
+	BodyMesh->Begin();
+	TopBodyMesh::Draw(*BodyMesh, *this, SpinRate, Opacity, Pop);
+	BodyMesh->Commit();
+	// 描边、护盾跟着攻击环（倾斜时往倾斜方向错开）
+	const float Theta = FMath::Min((float)ShowTilt.Size(), 1.45f);
+	const FVector2D Offset = Theta > 0.001f ? ShowTilt / ShowTilt.Size() * (Radius * 0.6f * FMath::Sin(Theta)) : FVector2D::ZeroVector;
 
 	// 体型对比：比玩家小 = 绿，差不多 = 黄，比玩家大 = 红（决策 G4）
 	const bool bCompare = bShowCompare && !IsPlayer() && !bToppled;

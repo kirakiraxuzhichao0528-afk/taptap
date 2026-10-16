@@ -1,0 +1,462 @@
+{
+ "_comment": "套圈关02（关卡 6）灰盒布局：卷轴关卡，沿用关卡1 的游戏机外壳。由 Tools/prepare_ring02_layout.py 按草图 1016_p18_overview.png 生成（1 像素 = 3.49），之后可以直接手改；Platform 的 z 是中心。改完按 F5 重载。设计见 Docs/系统设计/2D关卡-套圈关02.md（决策 K1～K10）。",
+ "background": "L1.Background",
+ "levelArtOverride": {
+  "_comment": "长条加长到 380（ClayBar.H 475 × clayScale 0.8），用来从中间平台搭坡下到按钮平台",
+  "ClayBar.W": 15,
+  "ClayBar.H": 475
+ },
+ "mission": {
+  "title": "本关：套圈机02！",
+  "items": [
+   {
+    "line1": "将三枚圆环套进",
+    "line2": "珊瑚里 {count}",
+    "counter": "rings"
+   },
+   {
+    "line1": "收集水宝宝中的道具",
+    "line2": "{count}",
+    "counter": "stars"
+   }
+  ],
+  "footer": "加油口牙 |^o^)/*~"
+ },
+ "tuning": {
+  "objectScale": 0.65,
+  "clayScale": 0.8,
+  "underwater": false,
+  "waterLineZ": 363,
+  "swimMinSplits": 1,
+  "levelLength": 6050,
+  "jumpBase": 620,
+  "jumpPerSplit": 40,
+  "placeRange": 380,
+  "clayGravity": 700,
+  "clayDamping": 2.2,
+  "pierceSpeed": 90,
+  "ringGravity": 450,
+  "ringDamping": 1.2,
+  "seesawImpactSpeed": 120
+ },
+ "objects": [
+  {
+   "type": "Spawn",
+   "x": 1400,
+   "z": 500
+  },
+  {
+   "type": "Platform",
+   "label": "出生平台",
+   "x": 1354.0,
+   "z": 493.0,
+   "w": 314,
+   "h": 14
+  },
+  {
+   "type": "Platform",
+   "label": "放青色泡泡的平台",
+   "x": 980.0,
+   "z": 533.0,
+   "w": 240,
+   "h": 14
+  },
+  {
+   "type": "WaterBaby",
+   "label": "奖励水宝宝A（青色泡泡）",
+   "x": 920,
+   "z": 594,
+   "content": "star"
+  },
+  {
+   "type": "Platform",
+   "label": "中间平台（往左用长条搭坡）",
+   "x": 627.0,
+   "z": 513.0,
+   "w": 182,
+   "h": 14
+  },
+  {
+   "type": "Platform",
+   "label": "按钮平台",
+   "x": 128.0,
+   "z": 413.0,
+   "w": 216,
+   "h": 14
+  },
+  {
+   "type": "RingFeeder",
+   "label": "送圈按钮（踩住：平台伸出去托着圆环）",
+   "x": 128,
+   "z": 420,
+   "arm": [
+    236,
+    420
+   ],
+   "maxLength": 600,
+   "speed": 130,
+   "thickness": 14,
+   "rings": 2,
+   "ringLabel": "按钮送的圆环"
+  },
+  {
+   "type": "Stick",
+   "label": "珊瑚1",
+   "x": 656,
+   "z": 49,
+   "scale": 1.4
+  },
+  {
+   "type": "Stick",
+   "label": "珊瑚2",
+   "x": 778,
+   "z": 49,
+   "scale": 1.4
+  },
+  {
+   "type": "CoinLine",
+   "points": [
+    [
+     206,
+     276
+    ],
+    [
+     517,
+     276
+    ]
+   ],
+   "step": 34
+  },
+  {
+   "type": "CoinLine",
+   "points": [
+    [
+     206,
+     227
+    ],
+    [
+     517,
+     227
+    ]
+   ],
+   "step": 34
+  },
+  {
+   "type": "CoinLine",
+   "points": [
+    [
+     1354,
+     240
+    ],
+    [
+     1497,
+     90
+    ],
+    [
+     1640,
+     240
+    ],
+    [
+     1783,
+     90
+    ],
+    [
+     1926,
+     240
+    ],
+    [
+     2069,
+     90
+    ],
+    [
+     2212,
+     240
+    ],
+    [
+     2355,
+     90
+    ],
+    [
+     2498,
+     240
+    ],
+    [
+     2641,
+     90
+    ],
+    [
+     2784,
+     240
+    ]
+   ],
+   "step": 48
+  },
+  {
+   "type": "CoinLine",
+   "points": [
+    [
+     1354,
+     290
+    ],
+    [
+     1497,
+     140
+    ],
+    [
+     1640,
+     290
+    ],
+    [
+     1783,
+     140
+    ],
+    [
+     1926,
+     290
+    ],
+    [
+     2069,
+     140
+    ],
+    [
+     2212,
+     290
+    ],
+    [
+     2355,
+     140
+    ],
+    [
+     2498,
+     290
+    ],
+    [
+     2641,
+     140
+    ],
+    [
+     2784,
+     290
+    ]
+   ],
+   "step": 48
+  },
+  {
+   "type": "Pipe",
+   "id": "P1",
+   "label": "水下管道（分裂 2 块钻进去）",
+   "x": 3382,
+   "z": 133,
+   "dir": "up",
+   "w": 133,
+   "to": "P2",
+   "minSplits": 2
+  },
+  {
+   "type": "Fish",
+   "label": "鱼（完整形态过不去）",
+   "x": 3962,
+   "z": 162,
+   "scale": 1.5,
+   "ring": false
+  },
+  {
+   "type": "Stick",
+   "label": "珊瑚3",
+   "x": 4495,
+   "z": 9,
+   "scale": 1.15
+  },
+  {
+   "type": "Seesaw",
+   "label": "跷跷板（往左端砸粘土）",
+   "x": 4880,
+   "pivotZ": 80,
+   "half": 230,
+   "maxAngle": 14,
+   "ring": true,
+   "ringLabel": "圆环3",
+   "ringReset": true,
+   "launch": [
+    -770,
+    560
+   ]
+  },
+  {
+   "type": "Pipe",
+   "id": "P2",
+   "label": "上方管道（出口）",
+   "x": 1961,
+   "z": 639,
+   "dir": "down",
+   "w": 133
+  },
+  {
+   "type": "Mover",
+   "label": "移动平台（管道下面）",
+   "art": "L1.Platform",
+   "w": 230,
+   "h": 14,
+   "from": [
+    1829.0,
+    464.0
+   ],
+   "to": [
+    2286.0,
+    464.0
+   ],
+   "speed": 110,
+   "pause": 0.2
+  },
+  {
+   "type": "Platform",
+   "label": "平台",
+   "x": 2547.5,
+   "z": 513.0,
+   "w": 175,
+   "h": 14
+  },
+  {
+   "type": "Mover",
+   "label": "上面那组移动平台（从右往左）",
+   "art": "L1.Platform",
+   "w": 230,
+   "h": 14,
+   "from": [
+    3769.0,
+    553.0
+   ],
+   "to": [
+    2855.0,
+    553.0
+   ],
+   "speed": 120,
+   "pause": 0.2
+  },
+  {
+   "type": "Mover",
+   "label": "下面那组移动平台（从左往右）",
+   "art": "L1.Platform",
+   "w": 230,
+   "h": 14,
+   "from": [
+    2855.0,
+    383.0
+   ],
+   "to": [
+    3769.0,
+    383.0
+   ],
+   "speed": 120,
+   "pause": 0.2
+  },
+  {
+   "type": "CoinLine",
+   "points": [
+    [
+     2780,
+     630
+    ],
+    [
+     3850,
+     630
+    ]
+   ],
+   "step": 60
+  },
+  {
+   "type": "CoinLine",
+   "points": [
+    [
+     2780,
+     460
+    ],
+    [
+     3850,
+     460
+    ]
+   ],
+   "step": 60
+  },
+  {
+   "type": "Platform",
+   "label": "平台1",
+   "x": 4073.0,
+   "z": 533.0,
+   "w": 168,
+   "h": 14
+  },
+  {
+   "type": "Platform",
+   "label": "平台2",
+   "x": 4320.5,
+   "z": 485.0,
+   "w": 175,
+   "h": 14
+  },
+  {
+   "type": "Platform",
+   "label": "平台3",
+   "x": 4547.5,
+   "z": 573.0,
+   "w": 175,
+   "h": 14
+  },
+  {
+   "type": "Platform",
+   "label": "平台4",
+   "x": 4826.5,
+   "z": 551.0,
+   "w": 175,
+   "h": 14
+  },
+  {
+   "type": "Platform",
+   "label": "平台5",
+   "x": 5087.5,
+   "z": 553.0,
+   "w": 175,
+   "h": 14
+  },
+  {
+   "type": "Platform",
+   "label": "平台6",
+   "x": 5387.5,
+   "z": 460.0,
+   "w": 175,
+   "h": 14
+  },
+  {
+   "type": "Platform",
+   "label": "平台7",
+   "x": 5687.5,
+   "z": 553.0,
+   "w": 175,
+   "h": 14
+  },
+  {
+   "type": "WaterBaby",
+   "label": "奖励水宝宝B",
+   "x": 4826.5,
+   "z": 612,
+   "content": "star"
+  },
+  {
+   "type": "WaterBaby",
+   "label": "奖励水宝宝C",
+   "x": 5687.5,
+   "z": 614,
+   "content": "star"
+  },
+  {
+   "type": "Exit",
+   "label": "出口（全部完成后出现在水底）",
+   "x": 5900,
+   "z": 0,
+   "rise": 0,
+   "platform": false,
+   "needStars": true,
+   "openMessage": "三个圆环和三个奖励都完成了！出口出现在右下角的水底"
+  }
+ ]
+}

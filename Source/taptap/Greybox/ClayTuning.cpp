@@ -36,6 +36,8 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 		{ TEXT("screenWidth"), &ScreenWidth }, { TEXT("screenHeight"), &ScreenHeight },
 		{ TEXT("playLeft"), &PlayLeft }, { TEXT("playTop"), &PlayTop }, { TEXT("playRight"), &PlayRight }, { TEXT("playBottom"), &PlayBottom },
 		{ TEXT("floorZ"), &FloorZ }, { TEXT("upperLineZ"), &UpperLineZ }, { TEXT("floatTargetZ"), &FloatTargetZ },
+		{ TEXT("waterLineZ"), &WaterLineZ }, { TEXT("airClayGravity"), &AirClayGravity }, { TEXT("airClayDamping"), &AirClayDamping },
+		{ TEXT("airRingGravity"), &AirRingGravity }, { TEXT("airRingDamping"), &AirRingDamping },
 		{ TEXT("levelLength"), &LevelLength },
 		{ TEXT("bodyRadiusRatio"), &BodyRadiusRatio },
 		{ TEXT("walkSpeedBase"), &WalkSpeedBase }, { TEXT("walkSpeedPerBody"), &WalkSpeedPerBody },
@@ -76,6 +78,10 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 	if (Json->TryGetNumberField(TEXT("bodyMax"), IntValue))
 	{
 		BodyMax = IntValue;
+	}
+	if (Json->TryGetNumberField(TEXT("swimMinSplits"), IntValue))
+	{
+		SwimMinSplits = FMath::Max(IntValue, 1);
 	}
 	// 体型数组：bodyHeights / bodyWidths（各 5 个数，对应状态 1~5）
 	for (const TPair<const TCHAR*, float*>& Arr : { TPair<const TCHAR*, float*>(TEXT("bodyHeights"), BodyHeights), TPair<const TCHAR*, float*>(TEXT("bodyWidths"), BodyWidths) })

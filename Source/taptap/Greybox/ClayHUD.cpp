@@ -85,6 +85,15 @@ void AClayHUD::DrawTopBar(AClayGameMode* GM, AClayPlayerController* PC, AClayPla
 	DrawArt(TEXT("UI.BodyLabel"), L.BodyLabel);
 	DrawArt(TEXT("UI.BodyIcon"), L.BodyIcon);
 
+	// 小星星（套圈关02，决策 K5）：不算目标，只在有的关卡显示数量；放在按键提示和「身体碎片」之间
+	if (GM && GM->CoinsTotal > 0 && L.BodyLabel.bIsValid)
+	{
+		const FString Coins = FString::Printf(TEXT("★ %d / %d"), GM->CoinsGot, GM->CoinsTotal);
+		const FVector2D TextRef = RefTextSize(Coins, 18);
+		const FVector2D P = Ref(L.BodyLabel.Min.X - 40.f - TextRef.X, L.BodyLabel.GetCenter().Y - TextRef.Y * 0.5f);
+		Text(Coins, P.X, P.Y, 18, Ink);
+	}
+
 	if (!Player || L.CellSlots.Num() == 0)
 	{
 		return;

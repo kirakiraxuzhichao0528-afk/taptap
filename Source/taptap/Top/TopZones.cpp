@@ -1,6 +1,7 @@
 #include "Top/TopZones.h"
 #include "Top/TopActor.h"
 #include "Top/TopArt.h"
+#include "Top/TopStadium.h"
 #include "Greybox/FlatSpriteComponent.h"
 #include "Greybox/ClayTuning.h"
 #include "Dom/JsonObject.h"
@@ -27,6 +28,12 @@ namespace
 	constexpr float WavePush = 650.f;
 	constexpr float WaveDamage = 15.f;
 	constexpr float PianoPush = 700.f;
+	constexpr float TrackPush = 950.f;
+	constexpr float RailKeyPush = 900.f;
+	// G-8 场地组件
+	constexpr float HillPush = 700.f;
+	constexpr float VortexPull = 800.f;
+	constexpr float VortexSwirl = 300.f;
 
 	/** 冲量越重越小：除以质量的平方根 */
 	float MassScale(const ATop& T) { return 1.f / FMath::Sqrt(FMath::Max(T.Mass, 0.2f)); }
@@ -48,9 +55,27 @@ FVector2D FTopZone::Axis() const
 	return FVector2D(FMath::Cos(A), FMath::Sin(A));
 }
 
+bool TopZones::InArc(float A, float A0, float A1)
+{
+	const float Span = FMath::Fmod(A1 - A0 + 720.f, 360.f);
+	const float D = FMath::Fmod(A - A0 + 720.f, 360.f);
+	return D <= Span;
+}
+
+int32 TopZones::RailKeyAt(const FTopZone& Z, float A)
+{
+	if (!InArc(A, Z.A0, Z.A1))
+	{
+		return -1;
+	}
+	const float Span = FMath::Max(FMath::Fmod(Z.A1 - Z.A0 + 720.f, 360.f), 1.f);
+	const float D = FMath::Fmod(A - Z.A0 + 720.f, 360.f);
+	return FMath::Clamp(FMath::FloorToInt(D / Span * Z.Keys), 0, Z.Keys - 1);
+}
+
 bool FTopZone::IsRect() const
 {
-	return Type == ETopZoneType::Seesaw || Type == ETopZoneType::Current || Type == ETopZoneType::Staff || Type == ETopZoneType::Piano;
+	return Type == ETopZoneType::Seesaw || Type == ETopZoneType::Current || Type == ETopZoneType::Staff || Type == ETopZoneType::Piano || Type == ETopZoneType::Ramp;
 }
 
 FVector2D FTopZone::ToLocal(const FVector2D& P) const
@@ -66,6 +91,17 @@ FVector2D FTopZone::FromLocal(const FVector2D& L) const
 
 bool FTopZone::Contains(const FVector2D& P, float Margin) const
 {
+	if (Type == ETopZoneType::Rack)
+	{
+		return FVector2D::Distance(P, TopStadium::Center()) >= TopStadium::Radius() - 160.f - Margin && TopZones::InArc(TopStadium::AngleOf(P), A0, A1);
+	}
+	if (Type == ETopZoneType::Track || Type == ETopZoneType::RailKeys)
+	{
+		const float D = (float)FVector2D::Distance(P, TopStadium::Center());
+		const float Lo = Type == ETopZoneType::Track ? R0 : TopStadium::Radius() - 160.f;
+		const float Hi = Type == ETopZoneType::Track ? R1 : TopStadium::Radius() + 10.f;
+		return D >= Lo - Margin && D <= Hi + Margin && TopZones::InArc(TopStadium::AngleOf(P), A0, A1);
+	}
 	if (IsRect())
 	{
 		const FVector2D L = ToLocal(P);
@@ -84,6 +120,9 @@ bool TopZones::ParseType(const FString& Name, ETopZoneType& Out)
 		{ TEXT("turntable"), ETopZoneType::Turntable }, { TEXT("magnet"), ETopZoneType::Magnet }, { TEXT("seesaw"), ETopZoneType::Seesaw },
 		{ TEXT("bowl"), ETopZoneType::Bowl }, { TEXT("speaker"), ETopZoneType::Speaker }, { TEXT("current"), ETopZoneType::Current },
 		{ TEXT("bubbles"), ETopZoneType::Bubbles }, { TEXT("staff"), ETopZoneType::Staff }, { TEXT("piano"), ETopZoneType::Piano },
+		{ TEXT("track"), ETopZoneType::Track }, { TEXT("railkeys"), ETopZoneType::RailKeys },
+		{ TEXT("ice"), ETopZoneType::Ice }, { TEXT("mat"), ETopZoneType::Mat }, { TEXT("hill"), ETopZoneType::Hill }, { TEXT("vortex"), ETopZoneType::Vortex },
+		{ TEXT("rack"), ETopZoneType::Rack }, { TEXT("sweeper"), ETopZoneType::Sweeper }, { TEXT("ramp"), ETopZoneType::Ramp },
 	};
 	for (const TPair<const TCHAR*, ETopZoneType>& M : Map)
 	{
@@ -109,6 +148,15 @@ const TCHAR* TopZones::TypeName(ETopZoneType T)
 	case ETopZoneType::Bubbles: return TEXT("泡泡区");
 	case ETopZoneType::Staff: return TEXT("五线谱");
 	case ETopZoneType::Piano: return TEXT("钢琴键");
+	case ETopZoneType::Track: return TEXT("环形加速道");
+	case ETopZoneType::RailKeys: return TEXT("护栏钢琴键");
+	case ETopZoneType::Ice: return TEXT("冰面");
+	case ETopZoneType::Mat: return TEXT("防滑胶垫");
+	case ETopZoneType::Hill: return TEXT("小山包");
+	case ETopZoneType::Vortex: return TEXT("小漩涡坑");
+	case ETopZoneType::Rack: return TEXT("齿条护栏");
+	case ETopZoneType::Sweeper: return TEXT("搅拌臂");
+	case ETopZoneType::Ramp: return TEXT("跳台");
 	default: return TEXT("?");
 	}
 }
@@ -126,6 +174,12 @@ FTopZone TopZones::FromJson(const FJsonObject& Obj, ETopZoneType Type)
 	case ETopZoneType::Staff: Z.Length = 2400.f; Z.Width = 330.f; break;
 	case ETopZoneType::Piano: Z.Length = 1300.f; Z.Width = 200.f; Z.Period = 0.14f; break;
 	case ETopZoneType::Bubbles: Z.Radius = 300.f; break;
+	case ETopZoneType::Track: Z.R0 = 1180.f; Z.R1 = 1420.f; Z.A0 = 0.f; Z.A1 = 100.f; break;
+	case ETopZoneType::RailKeys: Z.A0 = 0.f; Z.A1 = 36.f; Z.Period = 0.12f; break;
+	case ETopZoneType::Rack: Z.A0 = 0.f; Z.A1 = 30.f; break;
+	case ETopZoneType::Sweeper: Z.Length = 300.f; Z.Width = 34.f; break;
+	case ETopZoneType::Ramp: Z.Length = 240.f; Z.Width = 190.f; break;
+	case ETopZoneType::Ice: case ETopZoneType::Mat: case ETopZoneType::Hill: case ETopZoneType::Vortex: Z.Radius = 240.f; break;
 	default: Z.Radius = 450.f; break;
 	}
 	auto Num = [&Obj](const TCHAR* F, float& V) { double D = 0.0; if (Obj.TryGetNumberField(F, D)) { V = (float)D; } };
@@ -138,6 +192,30 @@ FTopZone TopZones::FromJson(const FJsonObject& Obj, ETopZoneType Type)
 	Num(TEXT("w"), Z.Width);
 	Num(TEXT("angle"), Z.Angle);
 	Num(TEXT("strength"), Z.Strength);
+	Num(TEXT("r0"), Z.R0);
+	Num(TEXT("r1"), Z.R1);
+	Num(TEXT("a0"), Z.A0);
+	Num(TEXT("a1"), Z.A1);
+	Num(TEXT("dir"), Z.Dir);
+	float KeysF = (float)Z.Keys;
+	Num(TEXT("keys"), KeysF);
+	Z.Keys = FMath::Max(1, FMath::RoundToInt(KeysF));
+	// G-7：极坐标摆放 "at": [角度, 离中心距离]（盆的中心 = 外框正中）
+	const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
+	if (Obj.TryGetArrayField(TEXT("at"), At) && At->Num() == 2)
+	{
+		Z.Pos = TopStadium::PointAt((float)(*At)[0]->AsNumber(), (float)(*At)[1]->AsNumber());
+	}
+	Num(TEXT("speed"), Z.AngVel);
+	float ArmsF = (float)Z.Arms;
+	Num(TEXT("arms"), ArmsF);
+	Z.Arms = FMath::Clamp(FMath::RoundToInt(ArmsF), 1, 4);
+	// 跳台默认沿逆时针切线（和右旋陀螺绕盆的方向一致）
+	bool bTangent = false;
+	if (Obj.TryGetBoolField(TEXT("tangent"), bTangent) && bTangent)
+	{
+		Z.Angle = TopStadium::AngleOf(Z.Pos) + 90.f * Z.Dir;
+	}
 	Num(TEXT("period"), Z.Period);
 	// 让同类区块别同时动（相位错开）
 	Z.Timer = FMath::FRandRange(0.f, FMath::Max(Z.Period, 0.01f));
@@ -155,6 +233,10 @@ void TopZones::Tick(FTopZone& Z, float Dt)
 	{
 	case ETopZoneType::Turntable:
 		Z.SpinAngle -= TurntableSpin * Z.Strength * Dt;
+		break;
+	case ETopZoneType::Sweeper:
+	case ETopZoneType::Vortex:
+		Z.SpinAngle += (Z.Type == ETopZoneType::Sweeper ? Z.AngVel : 90.f) * Dt;
 		break;
 	case ETopZoneType::Seesaw:
 		Z.Tilt = FMath::Sin(2.f * PI * Z.Timer / FMath::Max(Z.Period, 0.5f));
@@ -184,9 +266,75 @@ void TopZones::Tick(FTopZone& Z, float Dt)
 			++Z.PopId;
 		}
 		break;
+	case ETopZoneType::RailKeys:
+		if (Z.Timer >= Z.Period)
+		{
+			Z.Timer -= Z.Period;
+			// 顺着逆时针依次弹起，弹完一轮停三拍
+			Z.Key = (Z.Key + 1) % (Z.Keys + 3);
+			++Z.PopId;
+		}
+		break;
 	default:
 		break;
 	}
+}
+
+FVector2D TopZones::TerrainAccel(const FTopZone& Z, const FVector2D& P, FVector2D& OutSwirl)
+{
+	OutSwirl = FVector2D::ZeroVector;
+	if ((Z.Type != ETopZoneType::Hill && Z.Type != ETopZoneType::Vortex) || !Z.Contains(P))
+	{
+		return FVector2D::ZeroVector;
+	}
+	const FVector2D D = P - Z.Pos;
+	const float Dist = (float)D.Size();
+	if (Dist < 1.f)
+	{
+		return FVector2D::ZeroVector;
+	}
+	const FVector2D Out = D / Dist;
+	const float K = Dist / FMath::Max(Z.Radius, 1.f);
+	if (Z.Type == ETopZoneType::Hill)
+	{
+		// 圆顶：高 = 1 − (d / r)²，往外的坡度 ∝ d / r
+		return Out * HillPush * Z.Strength * K;
+	}
+	// 漩涡坑：漏斗形，中心 30% 以外都按满力往里拉（压过盆的坡度，慢的出不来），外加逆时针打转
+	OutSwirl = FVector2D(-Out.Y, Out.X) * VortexSwirl * Z.Strength * FMath::Sin(K * PI);
+	return -Out * VortexPull * Z.Strength * FMath::Min(K / 0.3f, 1.f);
+}
+
+bool TopZones::Surface(const FTopZone& Z, const FVector2D& P, FTopSurface& Surf)
+{
+	if ((Z.Type != ETopZoneType::Ice && Z.Type != ETopZoneType::Mat && Z.Type != ETopZoneType::Vortex) || !Z.Contains(P))
+	{
+		return false;
+	}
+	switch (Z.Type)
+	{
+	case ETopZoneType::Ice:
+		Surf.Grip *= 0.05f;
+		Surf.DampMul *= 0.15f;
+		Surf.AccelMul *= 0.4f;
+		break;
+	case ETopZoneType::Mat:
+		Surf.Grip *= 2.f;
+		Surf.DampAdd += 1.5f;
+		Surf.Drain += 12.f;
+		break;
+	default:
+		Surf.Grip *= 0.5f; // 漏斗壁滑，绕得没那么猛（不加阻尼：冲得快的要能掠过去）
+		break;
+	}
+	return true;
+}
+
+void TopZones::SweeperArm(const FTopZone& Z, int32 Arm, FVector2D& OutA, FVector2D& OutB)
+{
+	const float A = FMath::DegreesToRadians(Z.SpinAngle + 360.f * Arm / FMath::Max(Z.Arms, 1));
+	OutA = Z.Pos;
+	OutB = Z.Pos + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Z.Length;
 }
 
 bool TopZones::Force(const FTopZone& Z, const ATop& Top, FVector2D& OutAccel, float& OutExtraDamping)
@@ -232,6 +380,10 @@ bool TopZones::Force(const FTopZone& Z, const ATop& Top, FVector2D& OutAccel, fl
 	case ETopZoneType::Bubbles:
 		OutExtraDamping = BubbleDrag * Z.Strength;
 		return true;
+	case ETopZoneType::Track:
+		// 沿逆时针切线推（dir = -1 顺时针），和右旋陀螺绕盆的方向一致
+		OutAccel = TopStadium::TangentCCW(Top.Pos) * TrackPush * Z.Strength * Z.Dir;
+		return true;
 	default:
 		return false;
 	}
@@ -257,6 +409,23 @@ bool TopZones::Impulse(const FTopZone& Z, int32 ZoneIndex, ATop& Top, FVector2D&
 		Mark = Z.WaveId;
 		OutImpulse = D.GetSafeNormal() * WavePush * Z.Strength * MassScale(Top);
 		OutDamage = WaveDamage * Z.Strength;
+		return true;
+	}
+	if (Z.Type == ETopZoneType::RailKeys)
+	{
+		// 贴着护栏、在弹起的键上：往盆里弹，顺带沿护栏送一点
+		const float Dist = (float)FVector2D::Distance(Top.Pos, TopStadium::Center());
+		if (Z.Key < 0 || Z.Key >= Z.Keys || Dist + Top.Radius < TopStadium::Radius() - 30.f)
+		{
+			return false;
+		}
+		int32& Mark = Top.ZoneMarks.FindOrAdd(ZoneIndex, -1);
+		if (TopZones::RailKeyAt(Z, TopStadium::AngleOf(Top.Pos)) != Z.Key || Mark == Z.PopId)
+		{
+			return false;
+		}
+		Mark = Z.PopId;
+		OutImpulse = (-TopStadium::Outward(Top.Pos) + TopStadium::TangentCCW(Top.Pos) * 0.25f).GetSafeNormal() * RailKeyPush * Z.Strength * MassScale(Top);
 		return true;
 	}
 	if (Z.Type == ETopZoneType::Piano)
@@ -288,6 +457,11 @@ bool TopZones::Impulse(const FTopZone& Z, int32 ZoneIndex, ATop& Top, FVector2D&
 
 void TopZones::BuildVisual(FTopZone& Z, const UObject* Ctx, FMakeProp MakeProp)
 {
+	// G-7：盆上的装置由 ATopStadiumVisual 用程序化网格画
+	if (Z.Type == ETopZoneType::Turntable || Z.Type == ETopZoneType::Magnet || Z.Type == ETopZoneType::Track || Z.Type == ETopZoneType::RailKeys || Z.Type >= ETopZoneType::Ice)
+	{
+		return;
+	}
 	auto Add = [&Z](ATopProp* P) { if (P) { Z.Props.Add(P); } };
 	const FVector2D Rect(Z.Length, Z.Width);
 	switch (Z.Type)

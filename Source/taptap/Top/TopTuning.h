@@ -9,8 +9,55 @@ class FJsonObject;
 struct FTopTuning
 {
 	// ---- 场地 ----
+	/** 场地外框（镜头、刷怪的范围）；陀螺盘的中心在外框正中（G-7） */
 	float ArenaWidth = 6000.f;
 	float ArenaHeight = 4000.f;
+
+	// ---- G-7 陀螺盘（决策 G35、G38～G40） ----
+	/** 护栏半径（盆的直径 = 2 倍） */
+	float StadiumRadius = 2200.f;
+	/** 中心平台（几乎是平的）占半径的比例 */
+	float StadiumFlat = 0.16f;
+	/** 护栏边的坡度加速度（指向中心）；往里按 ((u − Flat) / (1 − Flat))^SlopeExp 变小 */
+	float SlopeAccel = 450.f;
+	float SlopeExp = 1.3f;
+	/** 陀螺效应：坡度加速度里往下的部分 × (1 − GyroDown × k)，横向（沿等高线）的部分 = GyroSide × k；k = 轴尖抓地 × 转速比例 */
+	float GyroDown = 0.6f;
+	float GyroSide = 2.4f;
+	/** 贴着护栏时沿护栏滚的加速度（× 转速比例 × 抓地）、每秒掉的转速 */
+	float RailGrind = 520.f;
+	float RailGrindDecay = 6.f;
+	/** G-8 齿条：沿自己滚的方向擦过每秒回的转速 / 逆着擦每秒掉的转速（都按速度 500 算）、把陀螺往护栏贴的加速度 */
+	float RackGain = 90.f;
+	float RackLoss = 120.f;
+	float RackHold = 120.f;
+	/** 倾斜（弧度）：满转速时扶正的速度（每秒）、低转速时变大的速度、进动角速度（满转速时；转速越低越快） */
+	float TiltStand = 6.f;
+	float TiltGrow = 1.8f;
+	float TiltPrecess = 1.3f;
+	/** 倾斜时轴尖偏了，陀螺往一边走：加速度 = TiltWalk × 倾斜 × 抓地 */
+	float TiltWalk = 1500.f;
+	/** 被撞时歪多少：接近速度 × TiltHit（最多 TiltHitMax） */
+	float TiltHit = 0.0011f;
+	float TiltHitMax = 0.4f;
+	/** 活着时最多歪多少；超过 TiltScrape 边缘擦地，每秒多掉 ScrapeDecay × (超出 / 0.2) */
+	float TiltMax = 0.62f;
+	float TiltScrape = 0.44f;
+	float ScrapeDecay = 45.f;
+	/** 坡上往下坡方向歪多少（画面用，弧度，护栏边最大） */
+	float SlopeLean = 0.22f;
+	/** 碎片顺坡往中间滑（× 坡度加速度） */
+	float ShardSlide = 0.35f;
+	/** 左右旋（决策 G39）：同向对撞的侧甩 / 伤害倍数，反向的侧甩 / 伤害倍数、偷转速比例 */
+	float SameSpinKick = 1.3f;
+	float SameSpinDamage = 1.15f;
+	float OppoSpinKick = 0.2f;
+	float OppoSpinDamage = 0.8f;
+	float SpinSteal = 0.4f;
+	/** 敌人左旋的概率（决策 G40） */
+	float LeftSpinChance = 0.33f;
+	/** 轴尖划痕留多久（秒） */
+	float TrailTime = 1.2f;
 
 	// ---- 体型与质量 ----
 	/** 玩家 1 级时的半径 */

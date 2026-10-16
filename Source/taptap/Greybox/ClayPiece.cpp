@@ -208,7 +208,13 @@ void AClayPiece::Tick(float DeltaSeconds)
 		if (GM)
 		{
 			const FFlowSample Flow = GM->SampleFlow(Loc, this);
-			Body->AddForce(GM->FlowAccel(Flow, Loc, Vel, T.ClayGravity), NAME_None, true);
+			// 有水位线的关卡（决策 K2）：水面以上掉得快，进水后变慢
+			const bool bAir = T.HasWaterLine() && !T.IsWaterAt(Loc.Z);
+			if (T.HasWaterLine())
+			{
+				Body->SetLinearDamping(bAir ? T.AirClayDamping : T.ClayDamping);
+			}
+			Body->AddForce(GM->FlowAccel(Flow, Loc, Vel, bAir ? T.AirClayGravity : T.ClayGravity), NAME_None, true);
 		}
 		LastVelocity = Vel;
 

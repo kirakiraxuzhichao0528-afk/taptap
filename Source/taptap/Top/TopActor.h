@@ -9,6 +9,7 @@
 #include "TopActor.generated.h"
 
 class UFlatSpriteComponent;
+class UTopMeshComponent;
 
 enum class ETopKind : uint8
 {
@@ -58,6 +59,9 @@ public:
 	/** 回到原位、转速回满 */
 	void Revive();
 	int32 Star(ETopPart P) const { return Loadout.StarOf(P); }
+	FLinearColor GetColor() const { return Color; }
+	/** 攻击环配件的颜色（没装 = 透明） */
+	FLinearColor GetRingColor() const { return RingColor; }
 
 	// ---- 模拟状态（由 GameMode 读写） ----
 	ETopKind Kind = ETopKind::Dummy;
@@ -68,8 +72,55 @@ public:
 	float Mass = 1.f;
 	float Spin = 1000.f;
 	float MaxSpin = 1000.f;
-	/** 画面旋转角（度，顺时针为负） */
+	/** 画面旋转角（度，逆时针为正；右旋陀螺越转越小） */
 	float Angle = 0.f;
+
+	// ---- G-7 陀螺物理（决策 G38～G40） ----
+	/** 转向：+1 = 右旋（俯视顺时针，玩家），-1 = 左旋 */
+	float SpinDir = 1.f;
+	/** 逆时针为正的角速度符号（= -SpinDir），物理公式里用 */
+	float SpinSign() const { return -SpinDir; }
+	/** 倾斜：方向 = 往哪边歪，长度 = 歪了多少（弧度）。转得快会被扶正，转速低越晃越大、方向一直绕圈（进动） */
+	FVector2D Tilt = FVector2D::ZeroVector;
+	/** 画面上的倾斜 = Tilt + 坡上往下坡歪的那一点（GameMode 每步写） */
+	FVector2D ShowTilt = FVector2D::ZeroVector;
+	/** 倒下的方向（倒下时的倾斜方向） */
+	FVector2D FallDir = FVector2D(1.0, 0.0);
+	/** 敌人的轴尖（配件编号，-1 = 普通）；玩家看配件槽 */
+	int8 EnemyTip = -1;
+	/** 轴尖：-1 = 普通，否则是 ETopPart（Sharp / Flat / Rubber / Ball） */
+	int32 TipPart() const;
+	/** 轴尖抓地（绕盆、倾斜时走偏的强度）、站稳（扶正的速度倍数），见系统文档 G-7 3.3 */
+	float TipGrip() const;
+	float TipStand() const;
+	/** 这一步有没有贴着护栏擦、边缘擦地（GameMode 写，画火花用） */
+	float GrindTime = 0.f;
+	float ScrapeTime = 0.f;
+	/** 轴尖划痕：最近的位置（GameMode 按时间间隔记） */
+	TArray<FVector2D> Trail;
+	float TrailTimer = 0.f;
+	/** 擦边 / 擦地火花的间隔 */
+	float SparkTimer = 0.f;
+
+	// ---- G-8 标签 / 新配件的计时（玩家） ----
+	/** 撞击 4 件「连撞」：连续撞人的次数、剩余窗口 */
+	int32 Combo = 0;
+	float ComboTimer = 0.f;
+	/** 弹射 3 件「反弹击」：撞墙后的加成窗口；弹弹乐冲击的间隔 */
+	float BounceBuff = 0.f;
+	float BounceWaveCd = 0.f;
+	/** 弹芯 5 星「无限弹」窗口 */
+	float ReboundTimer = 0.f;
+	/** 护甲环 5 星：这次碰撞完全弹开（CollideTops 掷一次，OnImpact 读） */
+	bool bBlockThisHit = false;
+	/** G-8 跳台 / 弹簧床：腾空剩余时间、总时长（> 0 = 在空中） */
+	float AirTime = 0.f;
+	float AirMax = 0.f;
+	bool IsAirborne() const { return AirTime > 0.f; }
+	float RampCd = 0.f;
+	/** 这一步脚下的地面（冰面 / 胶垫 / 漩涡）：抓地、推力的倍数（GameMode 每步写） */
+	float SurfGrip = 1.f;
+	float SurfAccel = 1.f;
 
 	// 输入（玩家由控制器每帧写入，自动测试也写这里）
 	FVector2D InputDir = FVector2D::ZeroVector;
@@ -125,11 +176,9 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USceneComponent> Root;
 
+	/** 陀螺本体：程序化网格，每帧按转速、倾斜、配件重画（G-7，决策 G37） */
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UFlatSpriteComponent> ShadowSprite;
-
-	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UFlatSpriteComponent> BodySprite;
+	TObjectPtr<UTopMeshComponent> BodyMesh;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UFlatSpriteComponent> OutlineSprite;

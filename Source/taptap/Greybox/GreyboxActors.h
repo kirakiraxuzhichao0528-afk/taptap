@@ -299,6 +299,11 @@ public:
 	void SetVelocity2D(const FVector2D& Velocity);
 	void AttachToPeg(int32 PegIndex, bool bSnap);
 	void Launch(const FVector2D& Velocity);
+	/** 被送圈平台托着（套圈关02，决策 K3）：不受物理，位置由平台每帧设置；放开时从当前位置自由下落 */
+	void SetHeld(bool bInHeld);
+	bool IsHeld() const { return bHeld; }
+	/** 跷跷板的圆环：掉到地面 1 秒后回到这个跷跷板上（决策 K8） */
+	TWeakObjectPtr<class ASeesaw> ResetSeesaw;
 	EState GetState() const { return State; }
 	bool IsFree() const { return State == EState::Free; }
 
@@ -322,6 +327,7 @@ private:
 	/** 生成时的位置：掉到地面 1 秒后回到这里（tuning.fallReset，决策 M10） */
 	FVector Home = FVector::ZeroVector;
 	float FloorTime = 0.f;
+	bool bHeld = false;
 };
 
 /**
@@ -368,6 +374,7 @@ private:
 	TObjectPtr<UFlatSpriteComponent> Sprite;
 	bool bHasRing = true;
 	bool bFlip = false; // 美术里鱼头朝右；"flip": true 时朝左
+	float Scale = 1.f;
 	FString RingLabel;
 };
 
@@ -404,6 +411,11 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	void OnImpact(AClayPiece* Piece, const FVector& Velocity, const FVector& Point);
+	/** 圆环没套中、掉到地面后：跷跷板回到初始角度，圆环放回槽里（"ringReset": true，决策 K8） */
+	void RearmRing(ARing* Ring);
+	FVector2D CupPosition() const;
+	float GetHalf() const { return Half; }
+	float GetAngle() const { return Angle; }
 
 private:
 	FVector2D PlankDir() const;
@@ -435,6 +447,7 @@ private:
 	float FlipTimer = 0.f;
 	FVector2D LaunchVelocity = FVector2D(-430.0, 640.0);
 	bool bHasRing = true;
+	bool bRingReset = false;
 	FString RingLabel;
 };
 
@@ -452,6 +465,10 @@ public:
 
 	void Open();
 	bool IsOpen() const { return bOpen; }
+	/** "needStars": true 时奖励也要收齐才出现（套圈关02，决策 K7）；关卡1 只看圆环 */
+	bool NeedsStars() const { return bNeedStars; }
+	/** 出现时的提示（"openMessage"，默认是关卡1 的） */
+	const FString& GetOpenMessage() const { return OpenMessage; }
 
 private:
 	UFUNCTION()
@@ -470,6 +487,9 @@ private:
 	TObjectPtr<UFlatSpriteComponent> DoorSprite;
 
 	float Rise = 140.f;
+	bool bNeedStars = false;
+	bool bNoPlatform = false;
+	FString OpenMessage = TEXT("三个圆环都套上了！出口升起——分裂3块浮上去吧");
 	bool bOpen = false;
 	float OpenTime = -1.f;
 };

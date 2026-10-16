@@ -15,6 +15,7 @@ class ATop;
 enum class ETopKind : uint8;
 class ATopFx;
 class ATopSpritePool;
+class ATopStadiumVisual;
 class ACameraActor;
 class FJsonObject;
 
@@ -28,6 +29,19 @@ struct FTopPillar
 	float Flash = 0.f;
 	TWeakObjectPtr<AActor> Prop;
 	FVector2D PropSize = FVector2D::ZeroVector;
+};
+
+/** G-8 滚动钢珠：会顺坡滚的重球，撞到陀螺按相对速度掉转速，自己不掉 */
+struct FTopBall
+{
+	FVector2D Pos = FVector2D::ZeroVector;
+	FVector2D Vel = FVector2D::ZeroVector;
+	float Radius = 46.f;
+	float Mass = 3.f;
+	/** 画面：滚了多少（弧度）、滚动方向 */
+	float Roll = 0.f;
+	/** 玩家最后一次碰它的时间（3 秒内它撞倒的敌人算玩家的） */
+	double PlayerTouch = -100.0;
 };
 
 /** 最近一次和玩家有关的撞击（F1 调试面板显示） */
@@ -196,13 +210,22 @@ private:
 	// 模拟
 	void StepSim(float Dt);
 	void StepTop(ATop& Top, float Dt);
+	/** G-7：盆的坡度 + 陀螺效应、倾斜（扶正 / 变大 / 进动 / 走偏 / 擦地），见系统文档 G-7 第 3 节 */
+	void StepStadium(ATop& Top, float Dt);
+	/** G-8 跳台 / 弹簧床：腾空 Duration 秒；落地时 Land（冲击波） */
+	void StartAirborne(ATop& Top, float Duration);
+	/** G-8：钢珠的移动和碰撞（护栏、保险杠、搅拌臂、彼此、陀螺） */
+	void StepBalls(float Dt);
+	/** G-8：圆（位置、速度、半径）撞搅拌臂；撞到了返回接近速度（没撞 = 0），Point / Normal 是接触点和朝外的法线 */
+	float CollideSweepers(FVector2D& Pos, FVector2D& Vel, float Radius, float Restitution, FVector2D& OutPoint, FVector2D& OutNormal);
+	void Land(ATop& Top);
 	void StepPlayerParts(ATop& P, float Dt);
 	/** 区块对这只陀螺的推力（加到 Vel 上）和额外阻尼（G-4） */
 	float ApplyZones(ATop& Top, float Dt);
 	void StepShards(float Dt);
 	void StepBullets(float Dt);
 	void CollideTops(ATop& A, ATop& B);
-	void CollideStatic(ATop& Top);
+	void CollideStatic(ATop& Top, float Dt);
 	/** 撞击：A 撞 B（B 为空 = 墙 / 柱） */
 	void OnImpact(ATop* A, ATop* B, const FVector2D& Point, const FVector2D& Normal, float Closing);
 	/** 掉转速的唯一入口：处理护盾、反甲、倒下掉碎片 */
@@ -230,6 +253,8 @@ private:
 
 	void RenderPools();
 	void TickAutoTest(float DeltaSeconds);
+	/** G-7 物理实验（-TopPhysics），实现在 TopPhysicsLab.cpp */
+	void TickPhysicsLab(float Prev);
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;
@@ -253,6 +278,9 @@ private:
 	TArray<TWeakObjectPtr<ATop>> Tops;
 	TWeakObjectPtr<ATop> PlayerTop;
 	TArray<FTopPillar> Pillars;
+	TArray<FTopBall> Balls;
+	/** 陀螺盘的画面（G-7） */
+	TWeakObjectPtr<ATopStadiumVisual> StadiumVisual;
 	TArray<FTopZone> Zones;
 	TArray<FTopShard> Shards;
 	TArray<FTopBullet> Bullets;
@@ -309,5 +337,6 @@ private:
 	float ZoneTestWait = 0.f;
 	FVector2D ZoneTestStart = FVector2D::ZeroVector;
 	float TestCamWidth = 0.f;
+	FVector2D TestCamFocus = FVector2D::ZeroVector;
 	float G6At = 0.f;
 };

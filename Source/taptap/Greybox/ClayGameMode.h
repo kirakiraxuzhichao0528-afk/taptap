@@ -75,7 +75,7 @@ public:
 
 	/** F5：重新读取 JSON 并重建关卡 */
 	void ResetLevel();
-	/** F2（调试）：引导关（0）→ 关卡1 → 关卡2 → 音乐关02（4）→ 音乐关03（5）→ 陀螺关 → 引导关（决策 M1） */
+	/** F2（调试）：引导关（0）→ 关卡1 → 套圈关02（6）→ 关卡2 → 音乐关02（4）→ 音乐关03（5）→ 陀螺关 → 引导关（决策 M1、K1） */
 	void SwitchLevel();
 	/** 关卡名（提示文字用） */
 	static FString LevelDisplayName(int32 Index);
@@ -109,6 +109,10 @@ public:
 	/** 生成一把慢慢浮到 RiseToZ 的钥匙（音乐关02 泡泡破了，决策 M5） */
 	AActor* SpawnKey(const FVector2D& Pos, float Scale, float RiseToZ);
 	void OnStarCollected();
+	/** 水下的小星星（套圈关02，决策 K5）：只计数，不算目标 */
+	void OnCoinCollected();
+	/** 圆环（和需要时的奖励）都完成了就让出口出现；出现了返回 true */
+	bool TryOpenExit();
 	void OnExitReached();
 	/** 通关（关卡1 由出口门触发，关卡2 由上锁的门触发） */
 	void CompleteLevel();
@@ -201,6 +205,8 @@ public:
 	int32 RingsTotal = 0;
 	int32 StarsGot = 0;
 	int32 StarsTotal = 0;
+	int32 CoinsGot = 0;
+	int32 CoinsTotal = 0;
 	bool bExitOpen = false;
 	bool bComplete = false;
 	bool bShowLabels = false; // 名称标签默认隐藏，F1 可临时打开
@@ -235,6 +241,7 @@ private:
 	void TickAutoTestLevel2(float DeltaSeconds, float Prev);
 	void TickAutoTestLevel0(float DeltaSeconds, float Prev);
 	void TickAutoTestMusic(float DeltaSeconds, float Prev);
+	void TickAutoTestRing02(float DeltaSeconds, float Prev);
 	/** 掉到地面回起点（决策 M4） */
 	void TickFallReset();
 	void TickIris(float DeltaSeconds);

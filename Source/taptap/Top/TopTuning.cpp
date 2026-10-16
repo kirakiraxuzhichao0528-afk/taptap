@@ -24,6 +24,10 @@ void FTopTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 	};
 #define TOP_READ(Field) Read(TEXT(#Field), Field)
 	TOP_READ(ArenaWidth); TOP_READ(ArenaHeight);
+	TOP_READ(StadiumRadius); TOP_READ(StadiumFlat); TOP_READ(SlopeAccel); TOP_READ(SlopeExp); TOP_READ(GyroDown); TOP_READ(GyroSide);
+	TOP_READ(RailGrind); TOP_READ(RailGrindDecay); TOP_READ(RackGain); TOP_READ(RackLoss); TOP_READ(RackHold); TOP_READ(TiltStand); TOP_READ(TiltGrow); TOP_READ(TiltPrecess); TOP_READ(TiltWalk);
+	TOP_READ(TiltHit); TOP_READ(TiltHitMax); TOP_READ(TiltMax); TOP_READ(TiltScrape); TOP_READ(ScrapeDecay); TOP_READ(SlopeLean); TOP_READ(ShardSlide);
+	TOP_READ(SameSpinKick); TOP_READ(SameSpinDamage); TOP_READ(OppoSpinKick); TOP_READ(OppoSpinDamage); TOP_READ(SpinSteal); TOP_READ(LeftSpinChance); TOP_READ(TrailTime);
 	TOP_READ(PlayerRadius); TOP_READ(MassExponent);
 	TOP_READ(Accel); TOP_READ(Damping); TOP_READ(ReverseBoost);
 	TOP_READ(MaxSpin); TOP_READ(SpinDecay); TOP_READ(LowSpinFrac); TOP_READ(LowSpinAccelMul);

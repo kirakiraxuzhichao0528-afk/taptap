@@ -201,13 +201,31 @@ void ABackdrop::BeginPlay()
 		const FGreyArt BgArt = GreyArt::FromManifest(this, BackgroundKey, [this] { return GreyArt::Background(this); });
 		Background->SetArt(BgArt);
 		Background->SetRelativeLocation(FVector(Center.X, -400.0, Center.Y));
-		// 横向卷轴关卡：往右平铺，铺满整个关卡长度
-		const float TileW = FMath::Max((float)BgArt.Size.X, 1.f);
-		for (float X = Center.X + TileW; X - TileW * 0.5f < T.LevelLength + T.LevelWidth; X += TileW)
+		// 横向卷轴关卡：往右平铺，铺满整个关卡长度。
+		// 有游戏机边框的卷轴关卡（套圈关02）：背景图在可玩区外面还画了别的东西（操作提示黑板），只平铺可玩区那一块
+		const bool bCrop = T.PlayLeft > 0.f && T.LevelLength > T.LevelWidth + 1.f && BgArt.Size.X > T.LevelWidth;
+		// UV 往里收 6 像素（图在可玩区边上有一圈深色描边，拼起来会有一条黑缝），每块再多盖 2 像素
+		const FVector2D UVMin((T.PlayLeft + 6.f) / T.ScreenWidth, T.PlayTop / T.ScreenHeight);
+		const FVector2D UVMax((T.PlayRight - 6.f) / T.ScreenWidth, T.PlayBottom / T.ScreenHeight);
+		const FVector2D CropSize(T.LevelWidth + 2.f, T.LevelHeight);
+		if (bCrop)
+		{
+			Background->SetSize(CropSize);
+			Background->SetUVRect(UVMin, UVMax);
+			Background->SetRelativeLocation(FVector(T.LevelWidth * 0.5f, -400.0, T.LevelHeight * 0.5f));
+		}
+		const float TileW = bCrop ? T.LevelWidth : FMath::Max((float)BgArt.Size.X, 1.f);
+		const float FirstX = bCrop ? T.LevelWidth * 0.5f : Center.X;
+		for (float X = FirstX + TileW; X - TileW * 0.5f < T.LevelLength + T.LevelWidth; X += TileW)
 		{
 			UFlatSpriteComponent* Tile = AddRuntimeSprite(RootComponent);
 			Tile->SetArt(BgArt);
-			Tile->SetRelativeLocation(FVector(X, -400.0, Center.Y));
+			if (bCrop)
+			{
+				Tile->SetSize(CropSize);
+				Tile->SetUVRect(UVMin, UVMax);
+			}
+			Tile->SetRelativeLocation(FVector(X, -400.0, bCrop ? T.LevelHeight * 0.5f : Center.Y));
 			Tile->SetLayer(ClayLayer::Background);
 		}
 	}
@@ -900,6 +918,25 @@ void ARing::SetVelocity2D(const FVector2D& Velocity)
 	}
 }
 
+void ARing::SetHeld(bool bInHeld)
+{
+	if (bHeld == bInHeld || State != EState::Free)
+	{
+		return;
+	}
+	bHeld = bInHeld;
+	if (bHeld)
+	{
+		Sphere->SetSimulatePhysics(false);
+		Sphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	}
+	else
+	{
+		SetFree(); // 从当前位置自由下落
+		ReleaseGrace = 0.f;
+	}
+}
+
 void ARing::Launch(const FVector2D& Velocity)
 {
 	if (State == EState::Free)
@@ -921,6 +958,10 @@ void ARing::Tick(float DeltaSeconds)
 	const FClayTuning& T = FClayTuning::Get();
 	FVector Loc = GetActorLocation();
 
+	if (bHeld)
+	{
+		return; // 被送圈平台托着：位置由平台设置
+	}
 	if (State == EState::Free)
 	{
 		const FVector Vel = Sphere->GetPhysicsLinearVelocity();
@@ -932,17 +973,31 @@ void ARing::Tick(float DeltaSeconds)
 			return;
 		}
 		const FFlowSample Flow = GM->SampleFlow(Loc, this);
-		Sphere->AddForce(GM->FlowAccel(Flow, Loc, Vel, T.RingGravity), NAME_None, true);
+		// 有水位线的关卡（决策 K2）：水面以上掉得快，进水后变慢
+		const bool bAir = T.HasWaterLine() && !T.IsWaterAt(Loc.Z);
+		if (T.HasWaterLine())
+		{
+			Sphere->SetLinearDamping(bAir ? T.AirRingDamping : T.RingDamping);
+		}
+		Sphere->AddForce(GM->FlowAccel(Flow, Loc, Vel, bAir ? T.AirRingGravity : T.RingGravity), NAME_None, true);
 
-		// 掉到地面：1 秒后回原位（决策 M10）
-		FloorTime = (T.bFallReset && Loc.Z - T.RingOuter < T.FloorZ + 8.f) ? FloorTime + DeltaSeconds : 0.f;
+		// 掉到地面：1 秒后回原位（决策 M10）；跷跷板的圆环回到跷跷板上（决策 K8）
+		const bool bResets = T.bFallReset || ResetSeesaw.IsValid();
+		FloorTime = (bResets && Loc.Z - T.RingOuter < T.FloorZ + 8.f && (!ResetSeesaw.IsValid() || Vel.Size() < 60.f)) ? FloorTime + DeltaSeconds : 0.f;
 		if (FloorTime > 1.f)
 		{
 			FloorTime = 0.f;
-			SetActorLocation(Home, false, nullptr, ETeleportType::TeleportPhysics);
-			Sphere->SetPhysicsLinearVelocity(FVector::ZeroVector);
-			GM->ShowMessage(TEXT("圆环掉到地上，回到原来的位置"), 2.f);
-			UE_LOG(LogTemp, Display, TEXT("[Ring] %s 掉到地面，回到 (%.0f, %.0f)"), *Label, Home.X, Home.Z);
+			if (ASeesaw* Seesaw = ResetSeesaw.Get())
+			{
+				Seesaw->RearmRing(this);
+			}
+			else
+			{
+				SetActorLocation(Home, false, nullptr, ETeleportType::TeleportPhysics);
+				Sphere->SetPhysicsLinearVelocity(FVector::ZeroVector);
+			}
+			GM->ShowMessage(ResetSeesaw.IsValid() ? TEXT("圆环掉到水底，回到跷跷板上") : TEXT("圆环掉到地上，回到原来的位置"), 2.f);
+			UE_LOG(LogTemp, Display, TEXT("[Ring] %s 掉到地面，回到 (%.0f, %.0f)"), *Label, GetActorLocation().X, GetActorLocation().Z);
 			return;
 		}
 
@@ -1124,16 +1179,18 @@ void AFish::Configure(const FJsonObject& Json)
 	bFlip = Bool(Json, TEXT("flip"), false);
 	// 原点 = 鱼身中心。碰撞是横向胶囊，按美术图里身体的大小
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), 0.0)));
-	const float HalfW = FClayLevelArt::Get(TEXT("Fish.BodyHalfW"), 66.f) + 2.f;
-	const float HalfH = FClayLevelArt::Get(TEXT("Fish.BodyHalfH"), 30.f);
+	// "scale"：整体放大（套圈关02 的鱼当障碍，完整形态从下面过不去，决策 K2）
+	Scale = Num(Json, TEXT("scale"), 1.0);
+	const float HalfW = (FClayLevelArt::Get(TEXT("Fish.BodyHalfW"), 66.f) + 2.f) * Scale;
+	const float HalfH = FClayLevelArt::Get(TEXT("Fish.BodyHalfH"), 30.f) * Scale;
 	Body->SetCapsuleSize(HalfH, FMath::Max(HalfW, HalfH));
 	LabelOffsetZ = -(HalfH + 40.f);
 
 	const float Sign = bFlip ? -1.f : 1.f;
 	if (GreyArt::HasManifestArt(this, TEXT("L1.Fish")))
 	{
-		Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Fish"), [this] { return GreyArt::Fish(this); }), FClayLevelArt::Size(TEXT("Fish"), FVector2D(200.0, 120.0)));
-		Sprite->SetRelativeLocation(FVector(Sign * FClayLevelArt::Get(TEXT("Fish.ImageOffsetX"), 0.f), 0.0, FClayLevelArt::Get(TEXT("Fish.ImageOffsetY"), 0.f)));
+		Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Fish"), [this] { return GreyArt::Fish(this); }), FClayLevelArt::Size(TEXT("Fish"), FVector2D(200.0, 120.0)) * Scale);
+		Sprite->SetRelativeLocation(FVector(Sign * FClayLevelArt::Get(TEXT("Fish.ImageOffsetX"), 0.f) * Scale, 0.0, FClayLevelArt::Get(TEXT("Fish.ImageOffsetY"), 0.f) * Scale));
 	}
 	else
 	{
@@ -1150,6 +1207,10 @@ void AFish::BeginPlay()
 	if (!GM)
 	{
 		return;
+	}
+	if (!bHasRing)
+	{
+		return; // 不带圆环的鱼只是障碍，背鳍不当尖刺
 	}
 	const FClayTuning& T = FClayTuning::Get();
 	const FVector Loc = GetActorLocation();
@@ -1262,6 +1323,7 @@ void ASeesaw::Configure(const FJsonObject& Json)
 	Half = Num(Json, TEXT("half"), 125.0);
 	MaxAngle = Num(Json, TEXT("maxAngle"), 14.0);
 	bHasRing = Bool(Json, TEXT("ring"), true);
+	bRingReset = Bool(Json, TEXT("ringReset"), false);
 	RingLabel = TEXT("圆环");
 	Json.TryGetStringField(TEXT("ringLabel"), RingLabel);
 	const TArray<TSharedPtr<FJsonValue>>* Launch;
@@ -1305,10 +1367,33 @@ void ASeesaw::BeginPlay()
 	{
 		if (AClayGameMode* GM = AClayGameMode::Get(this))
 		{
-			const FVector CupLocal(Half - 8.0 - CupWidth() * 0.5, 0.0, 18.0 + FClayTuning::Get().RingOuter + 2.0);
-			const FVector World = Arm->GetComponentTransform().TransformPosition(CupLocal);
-			GM->SpawnRing(Clay2D::To2D(World), RingLabel);
+			if (ARing* Ring = GM->SpawnRing(CupPosition(), RingLabel))
+			{
+				if (bRingReset)
+				{
+					Ring->ResetSeesaw = this;
+				}
+			}
 		}
+	}
+}
+
+FVector2D ASeesaw::CupPosition() const
+{
+	const FVector CupLocal(Half - 8.0 - CupWidth() * 0.5, 0.0, 18.0 + FClayTuning::Get().RingOuter + 2.0);
+	return Clay2D::To2D(Arm->GetComponentTransform().TransformPosition(CupLocal));
+}
+
+void ASeesaw::RearmRing(ARing* Ring)
+{
+	// 跷跷板回到初始角度（圆环那头落下），圆环放回槽里
+	Angle = TargetAngle = -MaxAngle;
+	FlipTimer = 0.f;
+	Arm->SetRelativeRotation(Clay2D::AngleToRot(Angle), false, nullptr, ETeleportType::TeleportPhysics);
+	if (Ring)
+	{
+		Ring->SetActorLocation(Clay2D::To3D(CupPosition()), false, nullptr, ETeleportType::TeleportPhysics);
+		Ring->SetFree();
 	}
 }
 
@@ -1438,6 +1523,9 @@ void AExitGate::Configure(const FJsonObject& Json)
 {
 	Super::Configure(Json);
 	Rise = Num(Json, TEXT("rise"), 140.0);
+	bNeedStars = Bool(Json, TEXT("needStars"), false);
+	Json.TryGetStringField(TEXT("openMessage"), OpenMessage);
+	const bool bShowPlatform = Bool(Json, TEXT("platform"), true);
 	// 原点 = 平台顶面中心。平台借用「平台」美术图（346x22），门 102x152；两者都不跟着 objectScale 缩放，否则门比主角还小
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 800.0), 0.0, Num(Json, TEXT("z"), 690.0)));
 	const bool bPlatformArt = GreyArt::HasManifestArt(this, TEXT("L1.Platform"));
@@ -1447,6 +1535,14 @@ void AExitGate::Configure(const FJsonObject& Json)
 	PlatformSprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Platform"), [this, Plat] { return GreyArt::Platform(this, Plat.X, Plat.Y); }), Plat);
 	PlatformSprite->PlaceBottom(0.f, -Plat.Y);
 	PlatformSprite->SetLayer(ClayLayer::Prop);
+	if (!bShowPlatform)
+	{
+		// 门直接立在地面上（套圈关02 的出口在水底）
+		PlatformSprite->SetVisibility(false);
+		PlatformBox->SetBoxExtent(FVector(1.0, 1.0, 1.0));
+		PlatformBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		bNoPlatform = true;
+	}
 
 	const bool bDoorArt = GreyArt::HasManifestArt(this, TEXT("L1.Door"));
 	DoorSprite->SetArt(GreyArt::FromManifest(this, TEXT("L1.Door"), [this] { return GreyArt::ExitDoor(this); }), bDoorArt ? FClayLevelArt::SizeRaw(TEXT("Door"), FVector2D(100.0, 150.0)) : FVector2D::ZeroVector);
@@ -1473,7 +1569,7 @@ void AExitGate::ApplyRise(float Alpha)
 	PlatformSprite->SetOpacity(bOpen ? Opacity : 0.f);
 	DoorSprite->SetOpacity(Opacity);
 	const bool bSolid = bOpen && Alpha >= 1.f;
-	PlatformBox->SetCollisionEnabled(bSolid ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+	PlatformBox->SetCollisionEnabled(bSolid && !bNoPlatform ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	DoorTrigger->SetCollisionEnabled(bSolid ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 }
 

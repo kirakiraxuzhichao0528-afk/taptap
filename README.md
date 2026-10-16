@@ -107,7 +107,8 @@ git lfs unlock Content/Maps/L_Room.umap
 | 引导关布局与调参 | `Content/Greybox/Level0_Layout.json`；启动参数加 `-GreyboxLevel=0` 进入引导关（床铺），旁白、教学步骤的文字也在这个文件里 |
 | 关卡2 布局与调参 | `Content/Greybox/Level2_Layout.json`；启动参数加 `-GreyboxLevel=2` 进入关卡2 |
 | 音乐关02 / 03 布局与调参 | `Content/Greybox/Level4_Layout.json`、`Level5_Layout.json`；启动参数加 `-GreyboxLevel=4` / `5`（掉到地面回起点；机关代码在 `Source/taptap/Greybox/MusicActors.*`） |
-| 陀螺关布局与调参 | `Content/Greybox/Level3_Layout.json`；启动参数加 `-GreyboxLevel=3` 进入陀螺关，或在音乐关03 按 **F2**（代码在 `Source/taptap/Top/`） |
+| 套圈关02 布局与调参 | `Content/Greybox/Level6_Layout.json`（初稿由 `Tools/prepare_ring02_layout.py` 按草图生成，重新生成会覆盖手改）；启动参数加 `-GreyboxLevel=6`，或在关卡1 按 **F2**（机关代码在 `Source/taptap/Greybox/Level6Actors.*`）；自动测试加 `-GreyboxShot=1 -GreyboxTest` |
+| 陀螺关布局与调参 | `Content/Greybox/Level3_Layout.json`（圆形陀螺盘，物件用极坐标 `at`）；启动参数加 `-GreyboxLevel=3` 进入陀螺关，或在音乐关03 按 **F2**（代码在 `Source/taptap/Top/`）；物理实验加 `-GreyboxShot=1 -GreyboxTest -TopPhysics`（坡度 / 倾斜 / 对撞 / 擦边，G-8 起还有冰面、山包、漩涡、齿条、搅拌臂、跳台、钢珠和配件标签的对比） |
 | 陀螺关操作 | WASD 移动、空格 冲刺、Shift 稳住、Esc 暂停菜单（和 2D 关卡同一套）、H 重看教学、R 重来；第一次进关会弹操作教学（看过的记录在 `Saved/Config/<平台>/GameUserSettings.ini` 的 `[TopLevel] TutorialSeen`，删掉这一行会重新弹） |
 | 剧情漫画更新后 | `py -3 -I Tools/prepare_story.py`，再 `import_art.py`（key 以 `Story.` 开头）；漫画格的位置、台词在布局 JSON 的 `"story"` 里，进关气泡在 `"intro"` 里 |
 | 关卡物件美术更新后 | 引导关：`prepare_level0.py`，关卡1：`prepare_level.py`，关卡2：`prepare_level2.py`，然后 `import_art.py` |
