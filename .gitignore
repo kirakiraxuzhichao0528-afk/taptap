@@ -34,3 +34,7 @@ Build/
 *.suo
 *.sdf
 *.VC.db
+
+# ---- 本机工具，不提交 ----
+jiyi/Plugins/UnrealClaude/
+jiyi/.claude/
