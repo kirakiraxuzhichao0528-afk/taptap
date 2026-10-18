@@ -275,6 +275,9 @@ void AClayGameMode::BuildLevel()
 		StartIntro();
 	}
 
+	bRockFilter = Root.IsValid() && AGreyboxActor::Bool(*Root, TEXT("rockFilter"), false);
+	RockBlend = 0.f;
+
 	// Mission 面板内容
 	Mission = FMissionInfo();
 	const TSharedPtr<FJsonObject>* MissionJson = nullptr;
@@ -376,7 +379,13 @@ void AClayGameMode::SpawnFromJson(const FJsonObject& Obj)
 	else if (Type == TEXT("Cord")) { SpawnLevelActor<ACord>(FVector::ZeroVector, &Obj); }
 	else if (Type == TEXT("Switch")) { SpawnLevelActor<ASwitchButton>(FVector::ZeroVector, &Obj); }
 	else if (Type == TEXT("Key")) { SpawnLevelActor<AKeyItem>(FVector::ZeroVector, &Obj); }
-	else if (Type == TEXT("Tuba")) { SpawnLevelActor<ATuba>(FVector::ZeroVector, &Obj); }
+	else if (Type == TEXT("Tuba"))
+	{
+		SpawnLevelActor<ATuba>(FVector::ZeroVector, &Obj);
+		// 开窗大号里放着的奖励（决策 R23）：钻过管道拿到，算一个收集物
+		bool bReward = false;
+		StarsTotal += Obj.TryGetBoolField(TEXT("reward"), bReward) && bReward ? 1 : 0;
+	}
 	else if (Type == TEXT("LockedDoor")) { SpawnLevelActor<ALockedDoor>(FVector::ZeroVector, &Obj); }
 	// ---- 音乐关02 / 03 ----
 	else if (Type == TEXT("Mover")) { SpawnLevelActor<AMovingPlatform>(FVector::ZeroVector, &Obj); }
@@ -666,6 +675,7 @@ void AClayGameMode::Tick(float DeltaSeconds)
 	Pieces.RemoveAll([](const TWeakObjectPtr<AClayPiece>& P) { return !P.IsValid(); });
 	TickIris(DeltaSeconds);
 	TickFallReset();
+	TickRockFilter(DeltaSeconds);
 	TickAutoTest(DeltaSeconds);
 }
 
@@ -1168,6 +1178,31 @@ void AClayGameMode::OnRockOn()
 {
 	bRockOn = true;
 	ShowMessage(TEXT("摇滚乐响起来了！"), 2.5f);
+}
+
+void AClayGameMode::TickRockFilter(float DeltaSeconds)
+{
+	const float Target = bRockFilter && bRockOn ? 1.f : 0.f;
+	if (!Camera || RockBlend == Target)
+	{
+		return;
+	}
+	// 美术用渐变映射做的效果：先去色（只剩亮度），再乘红色——黑还是黑、亮的地方变成大红。
+	// 用相机后处理的调色（去饱和 + 增益）实现，不用额外的材质；HUD 在后处理之后画，不受影响。0.8 秒渐变过去
+	RockBlend = FMath::FInterpConstantTo(RockBlend, Target, DeltaSeconds, 1.f / 0.8f);
+	const float A = RockBlend;
+	FPostProcessSettings& PP = Camera->GetCameraComponent()->PostProcessSettings;
+	PP.bOverride_ColorSaturation = true;
+	PP.ColorSaturation = FVector4(1.0, 1.0, 1.0, FMath::Lerp(1.0, 0.0, A));
+	PP.bOverride_ColorGain = true;
+	// 增益在引擎的工作色域（AP1）里乘，换回 sRGB 时红色会把绿、蓝往下拉：绿 0.126、蓝 0.05 出来正好是效果图的红（绿≈蓝≈红的 1/9）。
+	// 对比度加大，让暗部沉下去（效果图里地板是黑的、墙的上半截是深红）
+	PP.ColorGain = FVector4(1.0, FMath::Lerp(1.0, 0.126, A), FMath::Lerp(1.0, 0.05, A), 1.0);
+	PP.bOverride_ColorContrast = true;
+	PP.ColorContrast = FVector4(1.0, 1.0, 1.0, FMath::Lerp(1.0, 1.45, A));
+	// 红色通道减一点：深色（地板、横条）压成黑色（只减红色，绿、蓝本来就很小，减了会变成负数被截掉、颜色偏掉）
+	PP.bOverride_ColorOffset = true;
+	PP.ColorOffset = FVector4(FMath::Lerp(0.0, -0.035, A), 0.0, 0.0, 0.0);
 }
 
 void AClayGameMode::OnKeyTaken()

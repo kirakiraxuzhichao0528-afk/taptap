@@ -117,6 +117,7 @@ git lfs unlock Content/Maps/L_Room.umap
 | 剧情漫画更新后 | `py -3 -I Tools/prepare_story.py`，再 `import_art.py`（key 以 `Story.` 开头）；漫画格的位置、台词在布局 JSON 的 `"story"` 里，进关气泡在 `"intro"` 里 |
 | 关卡物件美术更新后 | 引导关：`prepare_level0.py`，关卡1：`prepare_level.py`，关卡2：`prepare_level2.py`，然后 `import_art.py` |
 | 海底背景 / 外壳装饰 / 海胆更新后 | `py -3 -I Tools/prepare_sea_backdrop.py`，再 `import_art.py`（key 以 `Sea.`、`Frame.` 开头和 `L1.Urchin`）；每层的位置、摆动、视差在 `Content/Art/Backdrop_Sea.json`，外壳装饰位置在 `Content/Art/FrameDecor_Sea.json`（重跑脚本会覆盖手改） |
+| 音乐关素材更新后 | `py -3 -I Tools/prepare_level2.py`，再 `import_art.py`（key 以 `L2.` 开头）；窗户 / 五线谱 / 地板 / 手环的位置由 `py -3 -I Tools/prepare_music_backdrop.py` 生成 `Content/Art/Backdrop_Music01.json`（音乐关01）、`Backdrop_Music.json`（02 / 03）；地面高度 `GROUND` 在这个脚本和 `prepare_music_layout.py` 里要一致；摇滚滤镜由布局根节点 `rockFilter` 打开 |
 | 粘土变形动画更新后 | `prepare_morph.py` → `import_art.py`，详见 Docs/技术档案/2D关卡-粘土变形动画.md |
 | 改完 JSON 立即生效 | 游戏里按 **F5** |
 | 切换关卡（调试：引导关 → 关卡1 → 关卡2 → 音乐关02 → 音乐关03 → 陀螺关 → 引导关） | 游戏里按 **F2**（进出陀螺关会重新加载场景，闪一下） |

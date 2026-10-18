@@ -302,51 +302,6 @@
 			"asset": "/Game/Art/UI/T_UI_CompleteL2"
 		},
 		{
-			"key": "L0.Table",
-			"source": "art/引导关切图/Table.png",
-			"asset": "/Game/Art/Level0/T_L0_Table"
-		},
-		{
-			"key": "L0.Sofa",
-			"source": "art/引导关切图/Sofa.png",
-			"asset": "/Game/Art/Level0/T_L0_Sofa"
-		},
-		{
-			"key": "L0.Bed",
-			"source": "art/引导关切图/Bed.png",
-			"asset": "/Game/Art/Level0/T_L0_Bed"
-		},
-		{
-			"key": "L0.Cabinet",
-			"source": "art/引导关切图/Cabinet.png",
-			"asset": "/Game/Art/Level0/T_L0_Cabinet"
-		},
-		{
-			"key": "L0.Bear",
-			"source": "art/引导关切图/Bear.png",
-			"asset": "/Game/Art/Level0/T_L0_Bear"
-		},
-		{
-			"key": "L0.Console",
-			"source": "art/引导关切图/Console.png",
-			"asset": "/Game/Art/Level0/T_L0_Console"
-		},
-		{
-			"key": "L0.Window",
-			"source": "art/引导关切图/Window.png",
-			"asset": "/Game/Art/Level0/T_L0_Window"
-		},
-		{
-			"key": "L0.Lamp",
-			"source": "art/引导关切图/Lamp.png",
-			"asset": "/Game/Art/Level0/T_L0_Lamp"
-		},
-		{
-			"key": "L0.Background",
-			"source": "art/引导关切图/Background.png",
-			"asset": "/Game/Art/Level0/T_L0_Background"
-		},
-		{
 			"key": "Top.Staff",
 			"source": "art/陀螺关切图/Staff.png",
 			"asset": "/Game/Art/Top/T_Top_Staff"
@@ -430,86 +385,6 @@
 			"key": "Story.L2.Sneaky",
 			"source": "art/剧情切图/L2_Sneaky.png",
 			"asset": "/Game/Art/Story/T_Story_L2_Sneaky"
-		},
-		{
-			"key": "L2.Platform",
-			"source": "art/关卡2切图/Platform.png",
-			"asset": "/Game/Art/Level2/T_L2_Platform"
-		},
-		{
-			"key": "L2.Door",
-			"source": "art/关卡2切图/Door.png",
-			"asset": "/Game/Art/Level2/T_L2_Door"
-		},
-		{
-			"key": "L2.Key",
-			"source": "art/关卡2切图/Key.png",
-			"asset": "/Game/Art/Level2/T_L2_Key"
-		},
-		{
-			"key": "L2.Cord",
-			"source": "art/关卡2切图/Cord.png",
-			"asset": "/Game/Art/Level2/T_L2_Cord"
-		},
-		{
-			"key": "L2.CordCut",
-			"source": "art/关卡2切图/CordCut.png",
-			"asset": "/Game/Art/Level2/T_L2_CordCut"
-		},
-		{
-			"key": "L2.Album",
-			"source": "art/关卡2切图/Album.png",
-			"asset": "/Game/Art/Level2/T_L2_Album"
-		},
-		{
-			"key": "L2.Poster",
-			"source": "art/关卡2切图/Poster.png",
-			"asset": "/Game/Art/Level2/T_L2_Poster"
-		},
-		{
-			"key": "L2.Ticket",
-			"source": "art/关卡2切图/Ticket.png",
-			"asset": "/Game/Art/Level2/T_L2_Ticket"
-		},
-		{
-			"key": "L2.Pick",
-			"source": "art/关卡2切图/Pick.png",
-			"asset": "/Game/Art/Level2/T_L2_Pick"
-		},
-		{
-			"key": "L2.Guitar",
-			"source": "art/关卡2切图/Guitar.png",
-			"asset": "/Game/Art/Level2/T_L2_Guitar"
-		},
-		{
-			"key": "L2.Speaker1",
-			"source": "art/关卡2切图/Speaker1.png",
-			"asset": "/Game/Art/Level2/T_L2_Speaker1"
-		},
-		{
-			"key": "L2.Speaker2",
-			"source": "art/关卡2切图/Speaker2.png",
-			"asset": "/Game/Art/Level2/T_L2_Speaker2"
-		},
-		{
-			"key": "L2.SeesawPlank",
-			"source": "art/关卡2切图/SeesawPlank.png",
-			"asset": "/Game/Art/Level2/T_L2_SeesawPlank"
-		},
-		{
-			"key": "L2.SeesawPivot",
-			"source": "art/关卡2切图/SeesawPivot.png",
-			"asset": "/Game/Art/Level2/T_L2_SeesawPivot"
-		},
-		{
-			"key": "L2.Tuba",
-			"source": "art/关卡2切图/Tuba.png",
-			"asset": "/Game/Art/Level2/T_L2_Tuba"
-		},
-		{
-			"key": "L2.Background",
-			"source": "art/关卡2切图/Background.png",
-			"asset": "/Game/Art/Level2/T_L2_Background"
 		},
 		{
 			"key": "Clay.Morph.Block",
@@ -775,6 +650,201 @@
 			"key": "L1.Background",
 			"source": "art/第一关png导出 1018/优化后背景.png",
 			"asset": "/Game/Art/Level1/T_L1_Background"
+		},
+		{
+			"key": "L2.Platform",
+			"source": "art/关卡2切图/Platform.png",
+			"asset": "/Game/Art/Level2/T_L2_Platform"
+		},
+		{
+			"key": "L2.Door",
+			"source": "art/关卡2切图/Door.png",
+			"asset": "/Game/Art/Level2/T_L2_Door"
+		},
+		{
+			"key": "L2.Key",
+			"source": "art/关卡2切图/Key.png",
+			"asset": "/Game/Art/Level2/T_L2_Key"
+		},
+		{
+			"key": "L2.Cord",
+			"source": "art/关卡2切图/Cord.png",
+			"asset": "/Game/Art/Level2/T_L2_Cord"
+		},
+		{
+			"key": "L2.CordCut",
+			"source": "art/关卡2切图/CordCut.png",
+			"asset": "/Game/Art/Level2/T_L2_CordCut"
+		},
+		{
+			"key": "L2.Album",
+			"source": "art/关卡2切图/Album.png",
+			"asset": "/Game/Art/Level2/T_L2_Album"
+		},
+		{
+			"key": "L2.Poster",
+			"source": "art/关卡2切图/Poster.png",
+			"asset": "/Game/Art/Level2/T_L2_Poster"
+		},
+		{
+			"key": "L2.Ticket",
+			"source": "art/关卡2切图/Ticket.png",
+			"asset": "/Game/Art/Level2/T_L2_Ticket"
+		},
+		{
+			"key": "L2.Pick",
+			"source": "art/关卡2切图/Pick.png",
+			"asset": "/Game/Art/Level2/T_L2_Pick"
+		},
+		{
+			"key": "L2.Guitar",
+			"source": "art/关卡2切图/Guitar.png",
+			"asset": "/Game/Art/Level2/T_L2_Guitar"
+		},
+		{
+			"key": "L2.Band",
+			"source": "art/关卡2切图/Band.png",
+			"asset": "/Game/Art/Level2/T_L2_Band"
+		},
+		{
+			"key": "L2.BandPile",
+			"source": "art/关卡2切图/BandPile.png",
+			"asset": "/Game/Art/Level2/T_L2_BandPile"
+		},
+		{
+			"key": "L2.Window1",
+			"source": "art/关卡2切图/Window1.png",
+			"asset": "/Game/Art/Level2/T_L2_Window1"
+		},
+		{
+			"key": "L2.Window2",
+			"source": "art/关卡2切图/Window2.png",
+			"asset": "/Game/Art/Level2/T_L2_Window2"
+		},
+		{
+			"key": "L2.Clef",
+			"source": "art/关卡2切图/Clef.png",
+			"asset": "/Game/Art/Level2/T_L2_Clef"
+		},
+		{
+			"key": "L2.StaffNotes",
+			"source": "art/关卡2切图/StaffNotes.png",
+			"asset": "/Game/Art/Level2/T_L2_StaffNotes"
+		},
+		{
+			"key": "L2.Floor",
+			"source": "art/关卡2切图/Floor.png",
+			"asset": "/Game/Art/Level2/T_L2_Floor"
+		},
+		{
+			"key": "L2.FloorStrip",
+			"source": "art/关卡2切图/FloorStrip.png",
+			"asset": "/Game/Art/Level2/T_L2_FloorStrip"
+		},
+		{
+			"key": "L2.StaffWave",
+			"source": "art/关卡2切图/StaffWave.png",
+			"asset": "/Game/Art/Level2/T_L2_StaffWave"
+		},
+		{
+			"key": "L2.Speaker1",
+			"source": "art/关卡2切图/Speaker1.png",
+			"asset": "/Game/Art/Level2/T_L2_Speaker1"
+		},
+		{
+			"key": "L2.Speaker2",
+			"source": "art/关卡2切图/Speaker2.png",
+			"asset": "/Game/Art/Level2/T_L2_Speaker2"
+		},
+		{
+			"key": "L2.SeesawPlank",
+			"source": "art/关卡2切图/SeesawPlank.png",
+			"asset": "/Game/Art/Level2/T_L2_SeesawPlank"
+		},
+		{
+			"key": "L2.SeesawPivot",
+			"source": "art/关卡2切图/SeesawPivot.png",
+			"asset": "/Game/Art/Level2/T_L2_SeesawPivot"
+		},
+		{
+			"key": "L2.Tuba",
+			"source": "art/关卡2切图/Tuba.png",
+			"asset": "/Game/Art/Level2/T_L2_Tuba"
+		},
+		{
+			"key": "L2.TubaWin",
+			"source": "art/关卡2切图/TubaWin.png",
+			"asset": "/Game/Art/Level2/T_L2_TubaWin"
+		},
+		{
+			"key": "L2.TubaWinEmpty",
+			"source": "art/关卡2切图/TubaWinEmpty.png",
+			"asset": "/Game/Art/Level2/T_L2_TubaWinEmpty"
+		},
+		{
+			"key": "L2.Background",
+			"source": "art/关卡2切图/Background.png",
+			"asset": "/Game/Art/Level2/T_L2_Background"
+		},
+		{
+			"key": "L0.Table",
+			"source": "art/引导关切图/Table.png",
+			"asset": "/Game/Art/Level0/T_L0_Table"
+		},
+		{
+			"key": "L0.Sofa",
+			"source": "art/引导关切图/Sofa.png",
+			"asset": "/Game/Art/Level0/T_L0_Sofa"
+		},
+		{
+			"key": "L0.Bed",
+			"source": "art/引导关切图/Bed.png",
+			"asset": "/Game/Art/Level0/T_L0_Bed"
+		},
+		{
+			"key": "L0.Cabinet",
+			"source": "art/引导关切图/Cabinet.png",
+			"asset": "/Game/Art/Level0/T_L0_Cabinet"
+		},
+		{
+			"key": "L0.Bear",
+			"source": "art/引导关切图/Bear.png",
+			"asset": "/Game/Art/Level0/T_L0_Bear"
+		},
+		{
+			"key": "L0.Console",
+			"source": "art/引导关切图/Console.png",
+			"asset": "/Game/Art/Level0/T_L0_Console"
+		},
+		{
+			"key": "L0.Window",
+			"source": "art/引导关切图/Window.png",
+			"asset": "/Game/Art/Level0/T_L0_Window"
+		},
+		{
+			"key": "L0.Bookshelf",
+			"source": "art/引导关切图/Bookshelf.png",
+			"asset": "/Game/Art/Level0/T_L0_Bookshelf"
+		},
+		{
+			"key": "L0.CeilingLamp",
+			"source": "art/引导关切图/CeilingLamp.png",
+			"asset": "/Game/Art/Level0/T_L0_CeilingLamp"
+		},
+		{
+			"key": "L0.WallShelf",
+			"source": "art/引导关切图/WallShelf.png",
+			"asset": "/Game/Art/Level0/T_L0_WallShelf"
+		},
+		{
+			"key": "L0.Lamp",
+			"source": "art/引导关切图/Lamp.png",
+			"asset": "/Game/Art/Level0/T_L0_Lamp"
+		},
+		{
+			"key": "L0.Background",
+			"source": "art/引导关切图/Background.png",
+			"asset": "/Game/Art/Level0/T_L0_Background"
 		}
 	],
 	"fonts": [

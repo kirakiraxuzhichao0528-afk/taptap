@@ -44,6 +44,8 @@
 	},
 	"objects": [
 		{ "type": "Furniture", "label": "窗户", "art": "L0.Window", "x": 1250, "z": 470, "decor": true },
+		{ "type": "Furniture", "label": "墙上的装饰壁画（10-18 新图，效果图左上角）", "art": "L0.WallShelf", "x": 310, "z": 800, "decor": true },
+		{ "type": "Furniture", "label": "吊灯 + 光锥（10-18 新图；光锥是程序画的，等美术出图，决策 F17）", "art": "L0.CeilingLamp", "x": 650, "z": 880, "decor": true, "cone": [110, 430] },
 
 		{ "type": "Spawn", "x": 200, "z": 170 },
 		{ "type": "Furniture", "label": "出生点（纸箱，还没有图）", "x": 200, "w": 180, "h": 140, "checkpoint": true },
@@ -51,13 +53,13 @@
 		{ "type": "Furniture", "label": "一摞书（还没有图）", "x": 650, "w": 130, "h": 110 },
 		{ "type": "Furniture", "label": "小桌子", "art": "L0.Table", "x": 960, "boxes": [[0, 180, 350, 215]] },
 		{ "type": "Star", "label": "奖励1：游戏机", "art": "L0.Console", "x": 960, "z": 250 },
-		{ "type": "Furniture", "label": "懒人沙发", "art": "L0.Sofa", "x": 1350, "boxes": [[20, 0, 407, 205], [55, 0, 372, 228], [90, 0, 340, 240]], "_note": "顶面压到沙发上那块阴影的高度，角色的脚踩在阴影里而不是沙发顶上（决策 T32）" },
+		{ "type": "Furniture", "label": "懒人沙发", "art": "L0.Sofa", "x": 1350, "boxes": [[20, 0, 407, 140], [55, 0, 372, 170], [90, 0, 340, 186]], "_note": "顶面压到沙发顶面（浅色那一圈）中间的高度，角色的脚踩在顶面里而不是沙发最上沿（决策 T32；10-18 新图矮了 83，重新量）" },
 		{ "type": "Furniture", "label": "散落的拖鞋 ①（还没有图）", "x": 1700, "w": 120, "h": 30, "checkpoint": true },
 
-		{ "type": "Furniture", "label": "低矮的书柜（还没有图）", "x": 2230, "w": 380, "h": 150, "checkpoint": true },
-		{ "type": "Star", "label": "奖励2：陪睡的小熊", "art": "L0.Bear", "x": 2230, "z": 228 },
+		{ "type": "Furniture", "label": "小书柜（10-18 新图）", "art": "L0.Bookshelf", "x": 2230, "checkpoint": true },
+		{ "type": "Star", "label": "奖励2：陪睡的小熊", "art": "L0.Bear", "x": 2230, "z": 244 },
 
-		{ "type": "Furniture", "label": "床（被子：本体 4 块以上动不了）", "art": "L0.Bed", "x": 2991, "boxes": [[90, 0, 860, 300], [866, 0, 907, 492]], "checkpoint": true, "stickyBody": 4 },
+		{ "type": "Furniture", "label": "床（被子：本体 4 块以上动不了）", "art": "L0.Bed", "x": 3007, "boxes": [[85, 0, 815, 300], [821, 0, 868, 492]], "_note": "10-18 新图窄了 39：右边（床头）对齐原来的位置，紧挨床头柜", "checkpoint": true, "stickyBody": 4 },
 		{ "type": "Furniture", "label": "床头柜", "art": "L0.Cabinet", "x": 3431, "boxes": [[0, 0, 178, 505]] },
 		{ "type": "Lamp", "label": "台灯（碰到就关灯）", "x": 3431, "z": 434 },
 

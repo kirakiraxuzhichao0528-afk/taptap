@@ -208,6 +208,10 @@ public:
 	bool bHasKey = false;
 	bool bSongOff = false;
 	bool bRockOn = false;
+	/** 摇滚滤镜（决策 R27）：布局 JSON 根节点 rockFilter = true 的关卡，摇滚乐响起后整个画面渐变成红色的渐变映射 */
+	bool bRockFilter = false;
+	float RockBlend = 0.f;
+	void TickRockFilter(float DeltaSeconds);
 
 	// ---- 交互（E） ----
 	/** 由可交互物件每帧调用：角色在旁边时显示提示 */
@@ -305,5 +309,10 @@ private:
 	float L2StageTime = 0.f;
 	int32 MusicStage = 0;
 	float MusicStageTime = 0.f;
+	/** 被音箱震到移动平台上：平台的横向速度（每帧量），起跳那一刻决定这次要不要飞过去 */
+	float BounceMoverPrevX = 0.f;
+	float BounceMoverVX = 0.f;
+	bool bBounceGo = true;
+	bool bBounceWasGround = true;
 	int32 FallCount = 0;
 };

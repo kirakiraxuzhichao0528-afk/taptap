@@ -19,6 +19,11 @@ ALBUM = (212, 188); POSTER = (181, 269); PIANO = (227, 45)
 # 横向坐标先按原比例算，最后由 stretch_x() 把「物件占的地方」拉宽 1.3 倍、物件之间的空隙保持原样
 # （跳跃距离、长条桥的缺口、摆锤够不够得着都是按空隙调好的，主角的跳跃能力没变）
 OS = 1.3
+# 地面在画面上的 y（10-18 加了地板和贴墙横条，地面往上挪 80，决策 R25；和 Tools/prepare_music_backdrop.py 的 GROUND 一致）。
+# playTop 跟着往上挪到画面外，关卡高度（顶上的墙）还是 1080
+GROUND = 1000
+# 摆锤画成波浪五线谱 + 飘着的音符，抓手是高音谱号（决策 R26）
+STAFF_ART = dict(art="L2.StaffWave", artTile=True, notes="L2.StaffNotes", bob="hook", hookArt="L2.Clef")
 
 # ============================== 音乐关02 ==============================
 S = 1.25; X0 = 70; FLOOR = 1416
@@ -43,7 +48,7 @@ o.append(collections.OrderedDict(type="Mover", label="海报（上下移动）",
 # 五线谱摆锤
 RAIL = 760; ROPE = 110
 o.append(collections.OrderedDict(type="Staff", label="五线谱摆锤", path=[[r1(gx(1870)), RAIL], [r1(gx(2364)), RAIL]],
-    rope=ROPE, amplitude=35, period=1.8, speed=200, release=[1.4, 380], grab=24, artCenter=[r1(gx(2117)), RAIL + 10], artWidth=r1(gx(2420) - gx(1820))))
+    rope=ROPE, amplitude=35, period=1.8, speed=200, release=[1.4, 380], grab=24, artCenter=[r1(gx(2117)), RAIL + 10], artWidth=r1(gx(2420) - gx(1820)), **STAFF_ART))
 o.append(star("奖励2：小吉他（挂在摆锤上滑过去时拿到）", "L2.Guitar", gx(2073), RAIL - ROPE - 70 * OS))
 ew, eh = gx(2444) - gx(2361), (gx(2444) - gx(2361)) * ALBUM[1] / ALBUM[0]
 o.append(collections.OrderedDict(type="Platform", label="摆锤终点旁的专辑", art="L2.Album", scale=r1(ew / ALBUM[0] / OS * 1000) / 1000, x=r1(gx(2402.5)), z=r1(gz(1017) - eh / 2)))
@@ -84,9 +89,9 @@ o.append(plat("门下的台子（离海报 125）", gx(5340) + SH - 30, gx(5475)
 o.append(collections.OrderedDict(type="LockedDoor", label="上锁的门（出口）", x=r1(gx(5407) + SH - 30), z=r1(gz(1052)), scale=0.71))
 L4 = collections.OrderedDict()
 L4["_comment"] = "音乐关02（关卡 4）灰盒布局：横向卷轴，按草图比例（高清草图 art/聚光灯游戏设计文档/图片和附件/1015_music02_hd.png 的像素 × 1.25，原点 = 草图边框左下角）。单位同关卡2；Platform 的 z 是中心。改完按 F5 重载。设计见 Docs/系统设计/2D关卡-音乐关02-03.md。"
-L4["background"] = "L2.Background"; L4["levelArt"] = "Art/LevelArt_L2.json"; L4["frame"] = ""; L4["uiLayout"] = "Art/UILayout_L2.json"
+L4["background"] = "L2.Background"; L4["backdrop"] = "Art/Backdrop_Music.json"; L4["levelArt"] = "Art/LevelArt_L2.json"; L4["frame"] = ""; L4["uiLayout"] = "Art/UILayout_L2.json"
 L4["mission"] = collections.OrderedDict(title="本关：音乐关02", items=[{"line1": "集齐全部收集物{count}", "counter": "stars"}, {"line1": "抵达出口", "counter": "exit"}], footer="加油口牙^_—☆")
-L4["tuning"] = collections.OrderedDict(underwater=False, fallReset=True, playLeft=0, playTop=0, playRight=1920, playBottom=1080, upperLineZ=2000, levelLength=6900, objectScale=OS,
+L4["tuning"] = collections.OrderedDict(underwater=False, fallReset=True, playLeft=0, playTop=GROUND - 1080, playRight=1920, playBottom=GROUND, upperLineZ=2000, levelLength=6900, objectScale=OS,
     placeRange=600, clayScale=0.666667, jumpBase=600, jumpPerSplit=40, clayGravity=1400, clayDamping=0.5)
 L4["objects"] = o
 
@@ -104,7 +109,7 @@ o.append(collections.OrderedDict(type="Speaker", id="S1", label="出生的音箱
 RAIL1 = 740; ROPE1 = 130
 S1R = 270
 o.append(collections.OrderedDict(type="Staff", label="五线谱摆锤1", path=[[r1(S1R), RAIL1], [r1(gx(420)), RAIL1]], rope=ROPE1, amplitude=35, period=2.0, speed=220,
-    release=[1.4, 380], grab=26, artCenter=[r1((S1R + gx(420)) / 2), RAIL1 + 10], artWidth=r1(gx(420) - S1R + 300)))
+    release=[1.4, 380], grab=26, artCenter=[r1((S1R + gx(420)) / 2), RAIL1 + 10], artWidth=r1(gx(420) - S1R + 300), **STAFF_ART))
 PH = 45 * OS  # 钢琴键的厚度
 def piano(label, a, b, top, dz=0, extra=None):
     w = (b - a) * S
@@ -149,7 +154,7 @@ o.append(collections.OrderedDict(type="Mover", label="海报（上下移动）",
     **{"from": [r1(cx3), r1(gz(251) + ph3 / 2)], "to": [r1(cx3), r1(gz(43) - ph3 / 2)]}, speed=r1(110 * travel3 / travel3_0)))
 RAIL2 = 820; ROPE2 = 130
 o.append(collections.OrderedDict(type="Staff", label="五线谱摆锤2", path=[[r1(gx(2524)), RAIL2], [r1(gx(2850)), RAIL2]], rope=ROPE2, amplitude=35, period=2.0, speed=220,
-    release=[1.4, 380], grab=26, artCenter=[r1((gx(2524) + gx(2850)) / 2), RAIL2 + 10], artWidth=r1(gx(2850) - gx(2524) + 300)))
+    release=[1.4, 380], grab=26, artCenter=[r1((gx(2524) + gx(2850)) / 2), RAIL2 + 10], artWidth=r1(gx(2850) - gx(2524) + 300), **STAFF_ART))
 piano("钢琴键P", 2879, 2945, gz(109))
 piano("钢琴键Q", 2973, 3039, gz(151))
 piano("钢琴键R", 3073, 3139, gz(193))
@@ -159,11 +164,11 @@ piano("钢琴键T（门在上面）", 3383, 3460, gz(103))
 o.append(collections.OrderedDict(type="LockedDoor", label="上锁的门（出口）", x=r1(gx(3440)), z=r1(gz(103)), scale=0.55))
 L5 = collections.OrderedDict()
 L5["_comment"] = "音乐关03（关卡 5）灰盒布局：横向卷轴，按草图比例（草图 art/聚光灯游戏设计文档/图片和附件/1015_p19_32.png 的像素 × 3，原点 = 草图边框左下角；长条桥以后整体左移 12）。单位同关卡2；Platform 的 z 是中心。改完按 F5 重载。设计见 Docs/系统设计/2D关卡-音乐关02-03.md。"
-L5["background"] = "L2.Background"; L5["levelArt"] = "Art/LevelArt_L2.json"; L5["frame"] = ""; L5["uiLayout"] = "Art/UILayout_L2.json"
+L5["background"] = "L2.Background"; L5["backdrop"] = "Art/Backdrop_Music.json"; L5["levelArt"] = "Art/LevelArt_L2.json"; L5["frame"] = ""; L5["uiLayout"] = "Art/UILayout_L2.json"
 L5["levelArtOverride"] = collections.OrderedDict([("_comment", "长条加长到 260（决策 M8）；木棍 / 圆环借用关卡1 的尺寸"), ("ClayBar.W", 18), ("ClayBar.H", 390),
     ("Stake.W", 112), ("Stake.H", 445), ("Stake.BallTop", 137), ("Stake.BallBottom", 58)])
 L5["mission"] = collections.OrderedDict(title="本关：音乐关03", items=[{"line1": "集齐全部收集物{count}", "counter": "stars"}, {"line1": "抵达出口", "counter": "exit"}], footer="加油口牙^_—☆")
-L5["tuning"] = collections.OrderedDict(underwater=False, fallReset=True, playLeft=0, playTop=0, playRight=1920, playBottom=1080, upperLineZ=2000, levelLength=10500, objectScale=OS,
+L5["tuning"] = collections.OrderedDict(underwater=False, fallReset=True, playLeft=0, playTop=GROUND - 1080, playRight=1920, playBottom=GROUND, upperLineZ=2000, levelLength=10500, objectScale=OS,
     placeRange=600, clayScale=0.666667, jumpBase=600, jumpPerSplit=40, clayGravity=1400, clayDamping=0.5,
     ringGravity=1400, ringDamping=0.3, ringOuter=r1(40 * OS), ringInner=r1(34 * OS), pegCatch=r1(40 * OS))
 L5["objects"] = o

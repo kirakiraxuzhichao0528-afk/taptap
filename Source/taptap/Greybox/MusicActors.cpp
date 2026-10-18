@@ -292,6 +292,37 @@ void AStaffRail::Configure(const FJsonObject& Json)
 			Piece(Body, X, W, W / BodyW, false);
 		}
 	}
+	else if (Bool(Json, TEXT("artTile"), false) && GreyArt::HasManifestArt(this, ArtKey))
+	{
+		// 波浪五线谱（决策 R26）：图按关卡物件缩放、原样高度，沿轨道一张接一张铺，最后一张按剩下的长度截
+		StaffSprite->SetVisibility(false);
+		const float K = FClayTuning::Get().ObjectScale;
+		const FGreyArt Staff = GreyArt::FromManifest(this, ArtKey, [this] { return GreyArt::Platform(this, 100.f, 20.f); });
+		const FVector2D TileSize = Staff.Size * K;
+		const float Left = ArtCenter.X - ArtW * 0.5f, Right = ArtCenter.X + ArtW * 0.5f;
+		for (float X = Left; X < Right - 0.5f; X += TileSize.X - 1.f)
+		{
+			const float W = FMath::Min((float)TileSize.X, Right - X);
+			UFlatSpriteComponent* S = AddRuntimeSprite(RootComponent);
+			S->SetArt(Staff, FVector2D(W, TileSize.Y));
+			S->SetUVRect(FVector2D(0.0, 0.0), FVector2D(W / TileSize.X, 1.0));
+			S->SetRelativeLocation(FVector(X + W * 0.5f, -80.0, ArtCenter.Y));
+			S->SetLayer(ClayLayer::BackProp);
+		}
+		// 飘在五线谱上的装饰音符：同样缩放，从左边开始截到五线谱的长度
+		FString NotesKey;
+		if (Json.TryGetStringField(TEXT("notes"), NotesKey) && GreyArt::HasManifestArt(this, NotesKey))
+		{
+			const FGreyArt Notes = GreyArt::FromManifest(this, NotesKey, [this] { return GreyArt::Platform(this, 100.f, 20.f); });
+			const FVector2D NS = Notes.Size * K;
+			const float W = FMath::Min((float)NS.X, ArtW);
+			UFlatSpriteComponent* S = AddRuntimeSprite(RootComponent);
+			S->SetArt(Notes, FVector2D(W, NS.Y));
+			S->SetUVRect(FVector2D(0.0, 0.0), FVector2D(W / NS.X, 1.0));
+			S->SetRelativeLocation(FVector(Left + W * 0.5f, -79.0, ArtCenter.Y + Num(Json, TEXT("notesY"), 0.0)));
+			S->SetLayer(ClayLayer::BackProp, 1.f);
+		}
+	}
 	else if (!ArtKey.IsEmpty() && GreyArt::HasManifestArt(this, ArtKey))
 	{
 		const FGreyArt Staff = GreyArt::FromManifest(this, ArtKey, [this] { return GreyArt::Platform(this, 100.f, 20.f); });
@@ -314,11 +345,14 @@ void AStaffRail::Configure(const FJsonObject& Json)
 	BobSprite->SetLayer(ClayLayer::Prop + 5);
 	SliderSprite->SetArt(SliderArt(this));
 	SliderSprite->SetLayer(ClayLayer::Prop + 5);
-	bHook = BobStyle == TEXT("hook") && GreyArt::HasManifestArt(this, TEXT("L1.ZipHook"));
+	// 挂钩的图：默认带鱼滑索的挂钩，音乐关用高音谱号（hookArt，决策 R26）
+	FString HookKey = TEXT("L1.ZipHook");
+	Json.TryGetStringField(TEXT("hookArt"), HookKey);
+	bHook = BobStyle == TEXT("hook") && GreyArt::HasManifestArt(this, HookKey);
 	if (bHook)
 	{
 		// 挂钩：顶上的环挂在轨道上，钩子弯的地方就是抓手（绳长 + 抓取半径）
-		const FGreyArt Hook = GreyArt::FromManifest(this, TEXT("L1.ZipHook"), [this] { return GripArt(this, GrabRadius); });
+		const FGreyArt Hook = GreyArt::FromManifest(this, HookKey, [this] { return GripArt(this, GrabRadius); });
 		HookLen = Rope + GrabRadius;
 		BobSprite->SetArt(Hook, FVector2D(HookLen * Hook.Size.X / FMath::Max(Hook.Size.Y, 1.f), HookLen));
 		RopeSprite->SetVisibility(false);

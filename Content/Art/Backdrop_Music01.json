@@ -1,0 +1,56 @@
+{
+	"_comment": "音乐关01（关卡2）的背景装饰，由 Tools/prepare_music_backdrop.py 生成，请勿手改",
+	"keepBackground": true,
+	"layers": [
+		{
+			"art": "L2.Window1",
+			"x": 525,
+			"y": 175,
+			"depth": 0,
+			"every": 100000,
+			"order": 9
+		},
+		{
+			"art": "L2.StaffWave",
+			"x": 0,
+			"y": 60,
+			"depth": 0,
+			"mirror": true,
+			"order": 10
+		},
+		{
+			"art": "L2.StaffNotes",
+			"x": 420,
+			"y": 52,
+			"depth": 0,
+			"bob": 4,
+			"period": 5,
+			"order": 11
+		},
+		{
+			"art": "L2.BandPile",
+			"x": 948,
+			"y": 926,
+			"scale": 0.75,
+			"depth": 0,
+			"every": 100000,
+			"order": 12
+		},
+		{
+			"art": "L2.FloorStrip",
+			"tileArt": "L2.FloorStrip",
+			"tileX": 0,
+			"y": 987,
+			"depth": 0,
+			"order": 11
+		},
+		{
+			"art": "L2.Floor",
+			"tileArt": "L2.Floor",
+			"tileX": 0,
+			"y": 1030,
+			"depth": 0,
+			"order": 12
+		}
+	]
+}

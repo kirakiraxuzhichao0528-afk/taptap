@@ -225,6 +225,7 @@ void ABackdrop::BuildLayers(const FString& RelPath)
 		return Default;
 	};
 	FRandomStream Rng(1018);
+	bKeepBackground = Bool(*Root, TEXT("keepBackground"), false);
 	const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
 	if (Root->TryGetArrayField(TEXT("layers"), Arr))
 	{
@@ -249,7 +250,7 @@ void ABackdrop::BuildLayers(const FString& RelPath)
 			const bool bTileArt = bScroll && !TileKey.IsEmpty() && GreyArt::HasManifestArt(this, TileKey);
 			L.Main = GreyArt::FromManifest(this, bTileArt ? TileKey : Key, [this] { return GreyArt::Background(this); });
 			L.Alt = AltKey.IsEmpty() ? L.Main : GreyArt::FromManifest(this, AltKey, [&] { return L.Main; });
-			L.Size = L.Main.Size;
+			L.Size = L.Main.Size * Num(*O, TEXT("scale"), 1.0);
 			const float X = Num(*O, bTileArt ? TEXT("tileX") : TEXT("x"), 0.0), Y = Num(*O, TEXT("y"), 0.0);
 			L.Center = FVector2D(X + L.Size.X * 0.5f, Y + L.Size.Y * 0.5f);
 			L.Sway = Num(*O, TEXT("sway"), 0.0);
@@ -259,11 +260,14 @@ void ABackdrop::BuildLayers(const FString& RelPath)
 			L.Wrap = Num(*O, TEXT("wrap"), 0.0);
 			L.Bob = Num(*O, TEXT("bob"), 0.0);
 			L.Opacity = Num(*O, TEXT("opacity"), 1.0);
+			L.Angle = Num(*O, TEXT("angle"), 0.0);
 			L.Pulse = Vec3(*O, TEXT("pulse"), FVector3f(1.f, 1.f, 1.f));
 			L.Blink = Vec3(*O, TEXT("blink"), FVector3f(0.f, 0.f, 0.f));
 			const int32 Order = (int32)Num(*O, TEXT("order"), 0.0);
-			// 拷贝：卷轴关卡里 depth < 1 的层每 TileW（沙地每张图宽）重复；漂移的层多一份接在 wrap 后面
-			const float Period = bTileArt ? L.Size.X - 2.f : TileW;
+			// mirror：重复的那几份隔一份左右翻转（两头接不上的图，比如波浪五线谱，翻过来正好接上）
+			const bool bMirror = Bool(*O, TEXT("mirror"), false);
+			// 拷贝：卷轴关卡里 depth < 1 的层每 TileW（沙地每张图宽；every 指定时每 every 像素，比如两扇窗户隔屏交替）重复；漂移的层多一份接在 wrap 后面
+			const float Period = bTileArt ? L.Size.X - 2.f : FMath::Max(1.f, (float)Num(*O, TEXT("every"), TileW));
 			const int32 Copies = (bScroll && L.Depth < 0.99f) ? FMath::CeilToInt((T.LevelLength + T.LevelWidth) * (1.f - L.Depth) / Period) + 2 : 1;
 			for (int32 k = 0; k < Copies; ++k)
 			{
@@ -274,7 +278,8 @@ void ABackdrop::BuildLayers(const FString& RelPath)
 					Copy.NextBlink = Rng.FRandRange(L.Blink.X, FMath::Max(L.Blink.X, L.Blink.Y));
 					Copy.Phase += k * 1.3f;
 					UFlatSpriteComponent* S = AddRuntimeSprite(RootComponent);
-					S->SetArt(Copy.Main);
+					S->SetArt(Copy.Main, Copy.Size);
+					S->SetFlipX(bMirror && (k % 2) == 1);
 					S->SetOpacity(Copy.Opacity);
 					S->SetLayer(ClayLayer::Background - 8 + Order, Order * 2.f);
 					Copy.SpriteIndex = LayerSprites.Add(S);
@@ -334,11 +339,11 @@ void ABackdrop::TickLayers(float DeltaSeconds)
 		// 画面像素 → 关卡坐标；depth 越大越跟着相机走（1 = 固定在屏幕上）
 		FVector2D W = T.ScreenToLevel(C.X, C.Y);
 		W.X += ScrollX * L.Depth;
-		float Angle = 0.f;
+		float Angle = L.Angle;
 		if (L.Sway != 0.f)
 		{
 			// 水草绕根部（图片底边中点）摆动
-			Angle = L.Sway * FMath::Sin(2.f * PI * Tm / L.Period + L.Phase);
+			Angle += L.Sway * FMath::Sin(2.f * PI * Tm / L.Period + L.Phase);
 			const FVector2D Root = W - FVector2D(0.0, L.Size.Y * 0.5f);
 			W = Root + Clay2D::Rotate(FVector2D(0.0, L.Size.Y * 0.5f), Angle);
 		}
@@ -355,14 +360,14 @@ void ABackdrop::TickLayers(float DeltaSeconds)
 				L.BlinkLeft -= DeltaSeconds;
 				if (L.BlinkLeft <= 0.f)
 				{
-					S->SetArt(L.Main);
+					S->SetArt(L.Main, L.Size);
 				}
 			}
 			else if ((L.NextBlink -= DeltaSeconds) <= 0.f)
 			{
 				L.BlinkLeft = L.Blink.Z;
 				L.NextBlink = FMath::FRandRange(L.Blink.X, FMath::Max(L.Blink.X, L.Blink.Y));
-				S->SetArt(L.Alt);
+				S->SetArt(L.Alt, L.Size);
 			}
 		}
 	}
@@ -412,7 +417,7 @@ void ABackdrop::BeginPlay()
 	}
 
 	// 背景：美术图是整张 1920x1080，对准画面中心；没有时用灰盒背景铺满可玩区
-	if (Layers.Num() > 0)
+	if (Layers.Num() > 0 && !bKeepBackground)
 	{
 		Background->SetVisibility(false);
 	}

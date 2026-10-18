@@ -3,7 +3,8 @@
 用法（在项目根目录）：
     python Tools/prepare_level0.py
 
-素材：art/引导关素材导出/（由 art/引导关素材导出.zip 解压，10-12）
+素材：art/引导关素材导出/（由 art/引导关素材导出.zip 解压，10-12）；
+     art/1018引导关优化/（10-18 美术优化：背景、床、懒人沙发、小桌子、台灯重画，新增吊灯、墙上装饰壁画、小书柜，决策 F15～F18）
 输出：
     art/引导关切图/*.png               处理后的物件图
     Content/Art/LevelArt_L0.json      量出来的尺寸（生成文件，请勿手改）。单位：图片像素；
@@ -23,6 +24,7 @@ from scipy import ndimage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "art", "引导关素材导出")
+NEW = os.path.join(ROOT, "art", "1018引导关优化")
 OUT = os.path.join(ROOT, "art", "引导关切图")
 METRICS_OUT = os.path.join(ROOT, "Content", "Art", "LevelArt_L0.json")
 MANIFEST = os.path.join(ROOT, "Content", "Art", "ArtManifest.json")
@@ -33,7 +35,9 @@ entries, metrics = [], {}
 
 
 def load(name):
-    return Image.open(os.path.join(SRC, name)).convert("RGBA")
+    """10-18 优化过的图优先，没有的还用 10-12 那版。"""
+    path = os.path.join(NEW, name)
+    return Image.open(path if os.path.isfile(path) else os.path.join(SRC, name)).convert("RGBA")
 
 
 def clean(img, solid=ALPHA_MIN):
@@ -71,9 +75,10 @@ def tops(mask, step):
 
 def main():
     for src, name in (("小桌子.png", "Table"), ("懒人沙发.png", "Sofa"), ("床.png", "Bed"), ("床头柜.png", "Cabinet"),
-                      ("小熊.png", "Bear"), ("游戏机2.png", "Console"), ("窗户.png", "Window")):
+                      ("小熊.png", "Bear"), ("游戏机2.png", "Console"), ("窗户.png", "Window"),
+                      ("小书柜.png", "Bookshelf"), ("吊灯.png", "CeilingLamp"), ("墙上装饰壁画.png", "WallShelf")):
         m = save(clean(load(src)), name)
-        if name in ("Table", "Sofa", "Bed"):
+        if name in ("Table", "Sofa", "Bed", "Bookshelf"):
             print(f"  {name} {m.shape[1]}x{m.shape[0]} 顶面：", tops(m, 30 if name != "Bed" else 40))
 
     # 台灯：原图 1738 宽，左边是几乎透明的杂点（隐约是床和桌子的轮廓），只保留灯本身

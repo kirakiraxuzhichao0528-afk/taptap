@@ -1,11 +1,12 @@
 {
 	"_comment": "音乐关02（关卡 4）灰盒布局：横向卷轴，按草图比例（高清草图 art/聚光灯游戏设计文档/图片和附件/1015_music02_hd.png 的像素 × 1.25，原点 = 草图边框左下角）。单位同关卡2；Platform 的 z 是中心。改完按 F5 重载。设计见 Docs/系统设计/2D关卡-音乐关02-03.md。",
 	"background": "L2.Background",
+	"backdrop": "Art/Backdrop_Music.json",
 	"levelArt": "Art/LevelArt_L2.json",
 	"frame": "",
 	"uiLayout": "Art/UILayout_L2.json",
 	"mission": {"title": "本关：音乐关02", "items": [{"line1": "集齐全部收集物{count}", "counter": "stars"}, {"line1": "抵达出口", "counter": "exit"}], "footer": "加油口牙^_—☆"},
-	"tuning": {"underwater": false, "fallReset": true, "playLeft": 0, "playTop": 0, "playRight": 1920, "playBottom": 1080, "upperLineZ": 2000, "levelLength": 8330.3, "objectScale": 1.3, "placeRange": 600, "clayScale": 0.666667, "jumpBase": 600, "jumpPerSplit": 40, "clayGravity": 1400, "clayDamping": 0.5},
+	"tuning": {"underwater": false, "fallReset": true, "playLeft": 0, "playTop": -80, "playRight": 1920, "playBottom": 1000, "upperLineZ": 2000, "levelLength": 8330.3, "objectScale": 1.3, "placeRange": 600, "clayScale": 0.666667, "jumpBase": 600, "jumpPerSplit": 40, "clayGravity": 1400, "clayDamping": 0.5},
 	"objects": [
 		{"type": "Spawn", "x": 138.7, "z": 510.0},
 		{"type": "Platform", "label": "出生平台", "art": "L2.Platform", "x": 138.7, "z": 503.0, "w": 167.4, "h": 14},
@@ -19,7 +20,7 @@
 		{"type": "Platform", "label": "平台7", "art": "L2.Platform", "x": 2237.7, "z": 403.0, "w": 167.4, "h": 14},
 		{"type": "Star", "label": "奖励1：拨片", "art": "L2.Pick", "x": 1210.8, "z": 639.8},
 		{"type": "Mover", "label": "海报（上下移动）", "art": "L2.Poster", "scale": 0.47, "from": [2435.5, 337.2], "to": [2435.5, 461.6], "speed": 80},
-		{"type": "Staff", "label": "五线谱摆锤", "path": [[2644.5, 760], [3447.2, 760]], "rope": 110, "amplitude": 35, "period": 1.8, "speed": 200, "release": [1.4, 380], "grab": 24, "artCenter": [3045.9, 770], "artWidth": 975.0},
+		{"type": "Staff", "label": "五线谱摆锤", "path": [[2644.5, 760], [3447.2, 760]], "rope": 110, "amplitude": 35, "period": 1.8, "speed": 200, "release": [1.4, 380], "grab": 24, "artCenter": [3045.9, 770], "artWidth": 975.0, "art": "L2.StaffWave", "artTile": true, "notes": "L2.StaffNotes", "bob": "hook", "hookArt": "L2.Clef"},
 		{"type": "Star", "label": "奖励2：小吉他（挂在摆锤上滑过去时拿到）", "art": "L2.Guitar", "x": 2974.4, "z": 559.0},
 		{"type": "Platform", "label": "摆锤终点旁的专辑", "art": "L2.Album", "scale": 0.3765, "x": 3507.3, "z": 452.7},
 		{"type": "Platform", "label": "平台8", "art": "L2.Platform", "x": 3773.6, "z": 448.0, "w": 167.4, "h": 14},

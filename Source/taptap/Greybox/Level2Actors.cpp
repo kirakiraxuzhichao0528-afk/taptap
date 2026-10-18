@@ -865,6 +865,7 @@ void ATuba::Configure(const FJsonObject& Json)
 	}
 
 	bBellPlatform = GreyArt::HasManifestArt(this, TEXT("L2.Tuba"));
+	bReward = Bool(Json, TEXT("reward"), false);
 	if (bBellPlatform)
 	{
 		// 美术图（决策 R14）：原点 = 图片底边中心。碰撞是一整块，顶面 = 喇叭口（能站）；
@@ -874,11 +875,11 @@ void ATuba::Configure(const FJsonObject& Json)
 		const float BellL = FClayLevelArt::Get(TEXT("Tuba.BellLeft"), -Size.X * 0.5f);
 		const float BellR = FClayLevelArt::Get(TEXT("Tuba.BellRight"), Size.X * 0.5f);
 		SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), FClayTuning::Get().FloorZ)));
-		// 管身分上下两块（量自美术图的轮廓）：下半截（0～27% 高）只到图左边 14% 处，左下角的细管口外面空出来当出口（决策 T25）；
-		// 上半截（27% 高～喇叭口）往左宽到 37%
-		const float SplitZ = Size.Y * 0.27f;
-		const float LowL = -Size.X * 0.14f, LowR = Size.X * 0.49f;
-		const float UpL = -Size.X * 0.37f, UpR = Size.X * 0.45f;
+		// 管身分上下两块（量自美术图的轮廓，尺寸文件里的 Tuba.SplitZ / LowLeft / ...）：下半截只到大圈的左边，
+		// 左下角的细管口外面空出来当出口（决策 T25）；上半截（SplitZ～喇叭口）是大圈 + 喇叭管
+		const float SplitZ = FClayLevelArt::Get(TEXT("Tuba.SplitZ"), Size.Y * 0.27f);
+		const float LowL = FClayLevelArt::Get(TEXT("Tuba.LowLeft"), -Size.X * 0.14f), LowR = FClayLevelArt::Get(TEXT("Tuba.LowRight"), Size.X * 0.49f);
+		const float UpL = FClayLevelArt::Get(TEXT("Tuba.UpLeft"), -Size.X * 0.37f), UpR = FClayLevelArt::Get(TEXT("Tuba.UpRight"), Size.X * 0.45f);
 		BodyBox->SetBoxExtent(FVector((LowR - LowL) * 0.5f, 60.0, SplitZ * 0.5f));
 		BodyBox->SetRelativeLocation(FVector((LowL + LowR) * 0.5f, 0.0, SplitZ * 0.5f));
 		UpperBox->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -900,7 +901,8 @@ void ATuba::Configure(const FJsonObject& Json)
 		EnterTrigger->SetBoxExtent(FVector(LipLen * 0.5f, 50.0, 14.0));
 		EnterTrigger->SetRelativeLocation(Clay2D::To3D(LipMid + LipUp * 12.f));
 		EnterTrigger->SetRelativeRotation(Clay2D::AngleToRot(LipAngle));
-		BodySprite->SetArt(GreyArt::FromManifest(this, TEXT("L2.Tuba"), [&] { return TubaArt(this, Size.X, Size.Y); }), Size);
+		const TCHAR* BodyKey = bReward && GreyArt::HasManifestArt(this, TEXT("L2.TubaWin")) ? TEXT("L2.TubaWin") : TEXT("L2.Tuba");
+		BodySprite->SetArt(GreyArt::FromManifest(this, BodyKey, [&] { return TubaArt(this, Size.X, Size.Y); }), Size);
 		BodySprite->PlaceBottom(0.f, 0.f);
 		BodySprite->SetLayer(ClayLayer::Prop);
 		PathStart = Clay2D::To2D(GetActorLocation()) + LipMid;
@@ -1027,6 +1029,19 @@ void ATuba::FinishRide()
 	Move->SetMovementMode(MOVE_Falling);
 	Move->Velocity = Clay2D::To3D(ExitVelocity);
 	UE_LOG(LogTemp, Display, TEXT("[Tuba] 从管道出来 (%.0f, %.0f)"), Player->GetActorLocation().X, Player->GetActorLocation().Z);
+	if (bReward && !bRewardTaken)
+	{
+		// 开窗大号：路过小窗时顺手拿走了里面的奖励，窗户里只剩栏杆
+		bRewardTaken = true;
+		if (GreyArt::HasManifestArt(this, TEXT("L2.TubaWinEmpty")))
+		{
+			BodySprite->SetArt(GreyArt::FromManifest(this, TEXT("L2.TubaWinEmpty"), [this] { return TubaArt(this, 268.f, 480.f); }), FClayLevelArt::Size(TEXT("Tuba"), FVector2D(268.0, 480.0)));
+		}
+		if (AClayGameMode* GM = AClayGameMode::Get(this))
+		{
+			GM->OnStarCollected();
+		}
+	}
 }
 
 void ATuba::Tick(float DeltaSeconds)

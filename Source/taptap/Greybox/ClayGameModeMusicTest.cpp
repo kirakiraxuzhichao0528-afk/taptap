@@ -568,10 +568,36 @@ void AClayGameMode::TickAutoTestMusic(float DeltaSeconds, float Prev)
 		}
 		const FBox TB = BoxOf(Target);
 		const float Dir = TB.GetCenter().X >= Loc.X ? 1.f : -1.f;
+		// 目标是左右移动的平台（唱片）：起跳那一刻估一下飞到唱片高度时（约 0.9 秒后、往前飞 285，再远就低于唱片顶面了）唱片在不在脚下，
+		// 不在就不往前飞，落回音箱等下一拍。
+		// 不等的话，前面挂摆锤早一个周期或晚一个周期，到这里唱片的位置就不一样，有时会掉到地上
+		if (Cast<AMovingPlatform>(Target))
+		{
+			const float MX = TB.GetCenter().X;
+			BounceMoverVX = (MusicStageTime > DeltaSeconds * 1.5f && DeltaSeconds > 0.f) ? (MX - BounceMoverPrevX) / DeltaSeconds : 0.f;
+			BounceMoverPrevX = MX;
+			if (bGround)
+			{
+				bBounceGo = false;
+			}
+			else if (bBounceWasGround)
+			{
+				const float Land = Loc.X + Dir * 285.f;
+				// 只在唱片朝这边走的时候飞：停在近端的那一下不知道还要停多久，飞到一半它往回走就落空了
+				bBounceGo = BounceMoverVX * Dir < -20.f && FMath::Abs(MX + BounceMoverVX * 0.9f - Land) < TB.GetExtent().X - 15.f;
+				UE_LOG(LogMusicTest, Display, TEXT("[Music] 段 %d 起跳：唱片 x=%.0f 速度 %.0f 半宽 %.0f，预计落点 %.0f → %s"), MusicStage, MX, BounceMoverVX, TB.GetExtent().X, Land, bBounceGo ? TEXT("飞过去") : TEXT("等下一拍"));
+			}
+			bBounceWasGround = bGround;
+		}
+		else
+		{
+			bBounceGo = true;
+		}
 		// 被震起来往上飞时就按方向键（音箱放大后变宽，要飞得更远，决策 T26）；在音箱上站着不动
-		const bool bAbove = Loc.X > TB.Min.X + 30.0 && Loc.X < TB.Max.X - 30.0;
+		// 移动平台要飞到中间附近才松手（落在边上的话，平台往外走就从脚下滑走了）
+		const bool bAbove = Cast<AMovingPlatform>(Target) ? FMath::Abs(Loc.X - TB.GetCenter().X) < 25.0 : (Loc.X > TB.Min.X + 30.0 && Loc.X < TB.Max.X - 30.0);
 		const bool bRising = P->GetVelocity().Z > 250.0;
-		P->MoveInput(!bGround && (Feet > TB.Max.Z + 10.0 || bRising) && !bAbove ? Dir : 0.f);
+		P->MoveInput(!bGround && bBounceGo && (Feet > TB.Max.Z + 10.0 || bRising) && !bAbove ? Dir : 0.f);
 		break;
 	}
 

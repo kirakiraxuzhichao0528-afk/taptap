@@ -394,10 +394,29 @@ void AClayPlayer::LimitSlideSpeed(float DeltaSeconds)
 		SlideTimer = 0.4f;
 		// 斜面的法线指向上坡的反方向：法线朝左 = 往左是下坡
 		SlideDownhillX = FMath::Abs(Hit.ImpactNormal.X) > 0.05 ? FMath::Sign((float)Hit.ImpactNormal.X) : 0.f;
+		// 架在很滑的斜面的边角上：算「在空中」但被托住、速度是 0，会一直卡着（音乐关02 斜放的海报）。
+		// 卡住一小会儿就往下坡（边角时往角色偏的那边）推一下，让它滑下去
+		UCharacterMovementComponent* Move = GetCharacterMovement();
+		if (Move->IsFalling() && Move->Velocity.SizeSquared() < 25.0 * 25.0)
+		{
+			SlideStuckTime += DeltaSeconds;
+			if (SlideStuckTime > 0.2f)
+			{
+				const float Side = SlideDownhillX != 0.f ? SlideDownhillX : (Loc.X >= Hit.ImpactPoint.X ? 1.f : -1.f);
+				Move->Velocity = FVector(Side * 120.0, 0.0, -60.0);
+				SlideStuckTime = 0.f;
+				UE_LOG(LogTemp, Display, TEXT("[Player] 卡在滑面边角上，往 %s 推一下 (%.0f, %.0f)"), Side > 0.f ? TEXT("右") : TEXT("左"), Loc.X, Loc.Z);
+			}
+		}
+		else
+		{
+			SlideStuckTime = 0.f;
+		}
 	}
 	else
 	{
 		SlideDownhillX = 0.f;
+		SlideStuckTime = 0.f;
 	}
 	if (SlideTimer > 0.f)
 	{

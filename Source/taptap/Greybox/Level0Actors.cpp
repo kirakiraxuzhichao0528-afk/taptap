@@ -53,6 +53,38 @@ namespace
 		});
 	}
 
+	bool ReadVec2(const FJsonObject& Json, const TCHAR* Key, FVector2D& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+		if (Json.TryGetArrayField(Key, Arr) && Arr->Num() == 2)
+		{
+			Out = FVector2D((*Arr)[0]->AsNumber(), (*Arr)[1]->AsNumber());
+			return true;
+		}
+		return false;
+	}
+
+	/** 吊灯的光锥：上窄下宽的梯形，两边虚化，越往下越淡，底下一圈椭圆光斑（美术出图前的临时画法） */
+	FGreyArt ConeLight(const UObject* Ctx, float TopW, float BottomW, float H)
+	{
+		const float W = BottomW + 40.f;
+		return Paint(Ctx, FString::Printf(TEXT("l0_cone_%d_%d_%d"), (int32)TopW, (int32)BottomW, (int32)H), W, H, FVector2D(0.5, 0.5), [&](FArtCanvas& C)
+		{
+			C.Paint([&](const FVector2f& P)
+			{
+				const float T = FMath::Clamp(P.Y / H, 0.f, 1.f);           // 0 = 顶（灯）、1 = 地板
+				const float Half = FMath::Lerp(TopW, BottomW, T) * 0.5f;
+				const float Dx = FMath::Abs(P.X - W * 0.5f);
+				const float Edge = FMath::Clamp((Half - Dx) / 18.f + 0.5f, 0.f, 1.f);
+				float A = Edge * FMath::Lerp(0.55f, 0.32f, T);
+				// 地板上的光斑
+				const FVector2f E((P.X - W * 0.5f) / (BottomW * 0.55f), (P.Y - (H - 14.f)) / 26.f);
+				A = FMath::Max(A, FMath::Clamp(1.f - E.Size(), 0.f, 1.f) * 0.45f);
+				return FLinearColor(0.78f, 1.f, 0.9f, A);
+			});
+		});
+	}
+
 	AClayPlayer* GetPlayer(const UWorld* World)
 	{
 		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
@@ -98,6 +130,16 @@ void AFurniture::Configure(const FJsonObject& Json)
 	Sprite->PlaceBottom(0.f, 0.f, bDecor ? -200.f : -30.f);
 	Sprite->SetLayer(Bool(Json, TEXT("front"), false) ? ClayLayer::FrontProp : (bDecor ? ClayLayer::BackProp : ClayLayer::Prop));
 	LabelOffsetZ = Size.Y + 24.f;
+
+	FVector2D ConeW;
+	if (ReadVec2(Json, TEXT("cone"), ConeW) && Z > T.FloorZ)
+	{
+		const float H = Z - T.FloorZ + 20.f;
+		Cone = AddRuntimeSprite(RootComponent);
+		Cone->SetArt(ConeLight(this, ConeW.X, ConeW.Y, H));
+		Cone->SetRelativeLocation(FVector(0.0, 40.0, -H * 0.5f + 12.f));
+		Cone->SetLayer(ClayLayer::FrontProp + 2);
+	}
 
 	bCheckpoint = Bool(Json, TEXT("checkpoint"), false);
 	StickyBody = (int32)Num(Json, TEXT("stickyBody"), 0.0);

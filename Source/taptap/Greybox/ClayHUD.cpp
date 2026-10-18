@@ -284,7 +284,9 @@ void AClayHUD::DrawPlayMask(const FLinearColor& Color)
 {
 	// 蒙版盖住可玩区（关卡1 是掌机屏幕，边框露在外面；关卡2 全屏）
 	const FClayTuning& T = FClayTuning::Get();
-	const FBox2D S = RefBox(FBox2D(FVector2D(T.PlayLeft, T.PlayTop), FVector2D(T.PlayRight, T.PlayBottom)));
+	// 没有边框（可玩区横向占满）的关卡：整个画面都盖住（音乐关的地板画在可玩区下边界以下，决策 R25）
+	const bool bFull = T.PlayLeft <= 0.f && T.PlayRight >= T.ScreenWidth;
+	const FBox2D S = RefBox(bFull ? FBox2D(FVector2D(0.0, 0.0), FVector2D(T.ScreenWidth, T.ScreenHeight)) : FBox2D(FVector2D(T.PlayLeft, T.PlayTop), FVector2D(T.PlayRight, T.PlayBottom)));
 	Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Color);
 }
 

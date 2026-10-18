@@ -1,6 +1,8 @@
 {
 	"_comment": "关卡2「录音机」灰盒布局（横向卷轴，约 2 屏宽）。单位同关卡1：1 = 1920x1080 画面中的 1 像素，原点在第一屏可玩区左下角。物件用 id 互相引用。改完在游戏里按 F5 重载。设计见 Docs/系统设计/2D关卡-关卡2录音机.md。",
 	"background": "L2.Background",
+	"backdrop": "Art/Backdrop_Music01.json",
+	"rockFilter": true,
 	"levelArt": "Art/LevelArt_L2.json",
 	"frame": "",
 	"uiLayout": "Art/UILayout_L2.json",
@@ -30,9 +32,9 @@
 	"tuning": {
 		"underwater": false,
 		"playLeft": 0,
-		"playTop": 0,
+		"playTop": -80,
 		"playRight": 1920,
-		"playBottom": 1080,
+		"playBottom": 1000,
 		"upperLineZ": 685,
 		"levelLength": 2700,
 		"placeRange": 600,
@@ -64,9 +66,8 @@
 		{ "type": "Platform", "label": "平台2", "art": "L2.Platform", "x": 2188, "z": 609 },
 		{ "type": "Key", "label": "钥匙", "x": 2275, "z": 660 },
 
-		{ "type": "Star", "label": "收集物：乐队徽章（还没有图）", "x": 2000, "z": 50 },
 
-		{ "type": "Tuba", "label": "大号（喇叭口是平台，状态 1 会被吸进去，从左下角的细管口出来）", "x": 2499, "z": 0, "path": [[2473, 250], [2473, 120], [2445, 60], [2418, 34]], "exitVelocity": [-170, 140] },
+		{ "type": "Tuba", "label": "开窗大号（喇叭口是平台，状态 1 会被吸进去，从左下角的细管口出来；管身小窗里放着第 4 个收集物，钻过管道就拿到，决策 R23）", "x": 2499, "z": 0, "reward": true, "path": [[2515, 300], [2512, 150], [2445, 50], [2385, 55], [2362, 82]], "exitVelocity": [-170, 140] },
 		{ "type": "LockedDoor", "label": "上锁的门（出口）", "x": 1650, "z": 0 }
 	]
 }

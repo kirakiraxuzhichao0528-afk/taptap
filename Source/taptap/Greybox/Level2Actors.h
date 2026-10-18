@@ -229,7 +229,8 @@ private:
  * 大号（管道）：喇叭口两侧有边沿，开口只有最小体型（状态 1）钻得进去（决策 R8）；
  * 进去后角色沿管道自动滑到出口。
  * 布局 JSON：x（喇叭口中心）、z（喇叭口边沿的顶）、gap（开口宽度）、rim（边沿高度）、body [w, h]（喇叭口下方的管身）、
- * path [[x, z], ...]（管道经过的点，最后一个是出口）、exitVelocity [vx, vz]
+ * path [[x, z], ...]（管道经过的点，最后一个是出口）、exitVelocity [vx, vz]、
+ * reward（开窗大号，决策 R23：管身的小窗里看得到奖励，钻过管道就拿到，窗户变成空栏杆；算一个收集物）
  */
 UCLASS()
 class TAPTAP_API ATuba : public AGreyboxActor
@@ -274,6 +275,8 @@ private:
 	int32 MaxBody = 1;
 	/** 美术图模式（决策 R14）：喇叭口是能站的面，状态 1 落上去被吸进去，更大的提示钻不进去 */
 	bool bBellPlatform = false;
+	bool bReward = false;
+	bool bRewardTaken = false;
 	FVector2D PathStart = FVector2D::ZeroVector;
 	double TooBigMessageTime = -10.0;
 	TWeakObjectPtr<AClayPlayer> Rider;

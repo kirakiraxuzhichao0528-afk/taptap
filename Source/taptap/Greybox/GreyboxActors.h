@@ -126,7 +126,7 @@ private:
 		FGreyArt Main, Alt;
 		FVector2D Center = FVector2D::ZeroVector; // 画面像素（y 朝下）
 		FVector2D Size = FVector2D::ZeroVector;
-		float Depth = 1.f, Sway = 0.f, Period = 6.f, Phase = 0.f, Drift = 0.f, Wrap = 0.f, Bob = 0.f, Opacity = 1.f;
+		float Depth = 1.f, Sway = 0.f, Period = 6.f, Phase = 0.f, Drift = 0.f, Wrap = 0.f, Bob = 0.f, Opacity = 1.f, Angle = 0.f;
 		FVector3f Pulse = FVector3f(1.f, 1.f, 1.f);   // 最低、最高、周期
 		FVector3f Blink = FVector3f(0.f, 0.f, 0.f);   // 最短间隔、最长间隔、持续
 		float NextBlink = 0.f, BlinkLeft = 0.f;
@@ -139,6 +139,8 @@ private:
 	FString FrameKey = TEXT("Common.Frame");
 	FString BackdropPath;
 	FString FrameDecorPath;
+	/** 分层背景的 keepBackground：照常画整张背景，图层叠在上面（音乐关的窗户、地板，决策 R25） */
+	bool bKeepBackground = false;
 	TArray<FFrameDecor> FrameDecor;
 	TArray<FSeaLayer> Layers;
 	UPROPERTY()
