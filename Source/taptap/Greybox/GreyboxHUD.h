@@ -39,8 +39,14 @@ protected:
 	bool DrawArt(const FString& Key, const FBox2D& RefRect, const FLinearColor& Tint = FLinearColor::White);
 	/** NoteBook 窗口（九宫格拉伸）；Title 为空时显示「NoteBook」标题图 */
 	void DrawNoteBook(const FBox2D& RefRect, const FString& Title = FString());
-	/** NoteBook 样式的一行提示，(CenterX, Top) 为窗口中上（参考坐标） */
+	/** NoteBook 样式的一行提示，(CenterX, Top) 为窗口中上（参考坐标）；bMissionNotice 时改用任务栏样式（陀螺关，决策 T30） */
 	void DrawNotice(const FString& Str, float CenterX, float Top, const FLinearColor& Color);
+	/**
+	 * 任务栏（Mission 面板）样式的底：紫色顶条 + 带横线和圆孔的黄纸 + 右下角折角，任意大小（决策 T29、T30）。
+	 * 用 UI.MissionPanel 拼：上 / 中间按 39 像素一行重复 / 下，每块再分左（圆孔那一列）/ 中间拉伸 / 右；没有图时画纸色方块
+	 */
+	void DrawMissionBox(const FBox2D& RefRect, float Opacity = 1.f);
+	bool bMissionNotice = false;
 	/** 半透明蒙版（默认盖住整个画面；关卡1 只盖掌机屏幕） */
 	virtual void DrawPlayMask(const FLinearColor& Color);
 	/** 选中 / 鼠标悬停的高亮 */

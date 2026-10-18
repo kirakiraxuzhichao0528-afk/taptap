@@ -2,6 +2,7 @@
 // 按路线一段一段真的走、跳、挂摆锤、放粘土；某一段做不到（超时 / 掉下去）就传送补上，日志里写明是哪一段、为什么。
 // 设计见 Docs/系统设计/2D关卡-音乐关02-03.md，技术档案《2D关卡-音乐关02-03》。
 #include "Greybox/ClayGameMode.h"
+#include "Greybox/ClayPlayerController.h"
 #include "Greybox/ClayPiece.h"
 #include "Greybox/ClayPlayer.h"
 #include "Greybox/GreyboxActors.h"
@@ -116,8 +117,9 @@ namespace
 			R = {
 				ShotStep(TEXT("shot_m3_start.png")),
 				// 出生点左右的地上放 4 块（分裂 4 块才会被震到高空）
-				PlaceStep(EClayShape::Block, FVector2D(300.0, 31.0)), PlaceStep(EClayShape::Block, FVector2D(362.0, 31.0)),
-				PlaceStep(EClayShape::Block, FVector2D(424.0, 31.0)), PlaceStep(EClayShape::Block, FVector2D(486.0, 31.0)),
+				// 素材放大 1.3 倍后音箱变宽（右边缘 286），紧贴着放（决策 T26）；粘土没放大，间隔还是 62；挂上摆锤时最远那块要在回收范围内
+				PlaceStep(EClayShape::Block, FVector2D(320.0, 31.0)), PlaceStep(EClayShape::Block, FVector2D(382.0, 31.0)),
+				PlaceStep(EClayShape::Block, FVector2D(444.0, 31.0)), PlaceStep(EClayShape::Block, FVector2D(506.0, 31.0)),
 				Step(E::Grab, TEXT("五线谱摆锤1")),
 				Step(E::Recall),
 				ShotStep(TEXT("shot_m3_hang.png")),
@@ -171,7 +173,7 @@ void AClayGameMode::TickAutoTestMusic(float DeltaSeconds, float Prev)
 		}
 		if (Crossed(AutoShotTime + 1.5f))
 		{
-			FPlatformMisc::RequestExit(false);
+			FinishAutoTest();
 		}
 		return;
 	}
@@ -357,7 +359,7 @@ void AClayGameMode::TickAutoTestMusic(float DeltaSeconds, float Prev)
 		}
 		else if (MusicStage > Route.Num() && MusicStageTime > 1.f)
 		{
-			FPlatformMisc::RequestExit(false);
+			FinishAutoTest();
 		}
 		return;
 	}
@@ -472,6 +474,19 @@ void AClayGameMode::TickAutoTestMusic(float DeltaSeconds, float Prev)
 				const float Thick = GreyArt::ClaySize(EClayShape::Bar).Y;
 				Pos = (From + To) * 0.5 + FVector2D(-D.Y, D.X) * (Thick * 0.5 + 1.0);
 				UE_LOG(LogMusicTest, Display, TEXT("[Music] 长条：(%.0f, %.0f) → (%.0f, %.0f)，长 %.0f（长条 %.0f），角度 %.1f°"), From.X, From.Y, To.X, To.Y, (To - From).Size(), GreyArt::ClaySize(EClayShape::Bar).X, Angle);
+				// 桥：用玩家拖放时的吸附算出来的位置放（验证决策 T24 的吸附）
+				FVector2D SnapPos = Pos;
+				float SnapAngle = Angle;
+				if (bBridge && AClayPlayerController::DebugSnapBar(GetWorld(), SnapPos, SnapAngle))
+				{
+					UE_LOG(LogMusicTest, Display, TEXT("[Music] 长条吸附：(%.0f, %.0f) %.1f° → (%.0f, %.0f) %.1f°"), Pos.X, Pos.Y, Angle, SnapPos.X, SnapPos.Y, SnapAngle);
+					Pos = SnapPos;
+					Angle = SnapAngle;
+				}
+				else if (bBridge)
+				{
+					UE_LOG(LogMusicTest, Warning, TEXT("[Music] 长条没有吸附到 C / D 的边角上"));
+				}
 			}
 		}
 		PlacePiece(S.Shape, Pos, Angle);
@@ -553,9 +568,10 @@ void AClayGameMode::TickAutoTestMusic(float DeltaSeconds, float Prev)
 		}
 		const FBox TB = BoxOf(Target);
 		const float Dir = TB.GetCenter().X >= Loc.X ? 1.f : -1.f;
-		// 往上飞、高过目标以后才按方向键（在音箱上站着不动）
+		// 被震起来往上飞时就按方向键（音箱放大后变宽，要飞得更远，决策 T26）；在音箱上站着不动
 		const bool bAbove = Loc.X > TB.Min.X + 30.0 && Loc.X < TB.Max.X - 30.0;
-		P->MoveInput(!bGround && Feet > TB.Max.Z + 10.0 && !bAbove ? Dir : 0.f);
+		const bool bRising = P->GetVelocity().Z > 250.0;
+		P->MoveInput(!bGround && (Feet > TB.Max.Z + 10.0 || bRising) && !bAbove ? Dir : 0.f);
 		break;
 	}
 
@@ -694,7 +710,7 @@ void AClayGameMode::TickAutoTestMusic(float DeltaSeconds, float Prev)
 		}
 		// 跳上小刀那头（左端）后站在左边：往跷跷板左端走
 		const FVector Pivot = Target->GetActorLocation();
-		const float GoalX = Pivot.X - 170.f;
+		const float GoalX = Pivot.X - 170.f * FClayTuning::Get().ObjectScale;
 		if (!bGround)
 		{
 			P->MoveInput(Loc.X < GoalX - 20.f ? 1.f : (Loc.X > GoalX + 20.f ? -1.f : 0.f));
@@ -712,7 +728,7 @@ void AClayGameMode::TickAutoTestMusic(float DeltaSeconds, float Prev)
 		if (Loc.X > FB.Max.X - 16.0)
 		{
 			const AMovingPlatform* M = Cast<AMovingPlatform>(FloorActor);
-			if (!M || M->GetAlpha() > 0.97f || Pivot.X - 260.f - Loc.X < 120.f)
+			if (!M || M->GetAlpha() > 0.97f || Pivot.X - 260.f * FClayTuning::Get().ObjectScale - Loc.X < 120.f)
 			{
 				P->JumpInput();
 				P->MoveInput(1.f);

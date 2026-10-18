@@ -126,6 +126,7 @@ TArray<FString> ATopHUD::Wrap(const FString& Str, int32 Size, float MaxWidth) co
 void ATopHUD::DrawHUD()
 {
 	Super::DrawHUD();
+	bMissionNotice = true; // 陀螺关的提示框用任务栏样式（决策 T30）
 	ATopGameMode* GM = ATopGameMode::Get(this);
 	ATopPlayerController* PC = Cast<ATopPlayerController>(PlayerOwner);
 	if (!GM || !Canvas || !HudFont)
@@ -401,6 +402,14 @@ void ATopHUD::DrawPaperWindow(const FBox2D& Rect, const FString& Title)
 	}
 }
 
+void ATopHUD::DrawMissionWindow(const FBox2D& Rect, const FString& Title)
+{
+	const FVector2D Size = Rect.GetSize();
+	RBox(Rect.Min.X + 6.f, Rect.Min.Y + 6.f, Size.X, Size.Y, FLinearColor(0.f, 0.f, 0.f, 0.18f));
+	DrawMissionBox(Rect);
+	RText(Title, Rect.Min.X + 22.f, Rect.Min.Y + 7.f, 18, FLinearColor::White);
+}
+
 // ============================================================================
 // 结算（完成稿：任务完成 + Win-win.exe，决策 G34）
 // ============================================================================
@@ -469,7 +478,7 @@ void ATopHUD::DrawEndWindow(const ATopGameMode& GM, bool bWin)
 	{
 		PlayerOwner->GetMousePosition(MouseX, MouseY);
 	}
-	const TCHAR* Labels[2] = { bWin ? TEXT("返回卧室（Enter）") : TEXT("重来（R）"), bWin ? TEXT("继续玩（C）") : TEXT("返回卧室（Enter）") };
+	const TCHAR* Labels[2] = { bWin ? TEXT("返回房间（Enter）") : TEXT("重来（R）"), bWin ? TEXT("继续玩（C）") : TEXT("返回房间（Enter）") };
 	const FName Names[2] = { TEXT("resultA"), TEXT("resultB") };
 	for (int32 i = 0; i < 2; ++i)
 	{
@@ -504,7 +513,7 @@ void ATopHUD::DrawIntro(const ATopGameMode& GM)
 	{
 		return;
 	}
-	DrawPaperWindow(Cur, TEXT("Mission"));
+	DrawMissionWindow(Cur, TEXT("Mission"));
 	if (K < 0.25f)
 	{
 		// 进场时轻轻弹一下
@@ -521,7 +530,7 @@ void ATopHUD::DrawTutorial(const ATopGameMode& GM)
 	const int32 Page = GM.GetTutorialPage();
 	DrawPlayMask(FLinearColor(0.f, 0.f, 0.f, 0.6f));
 	const FBox2D Win(FVector2D(500.0, 210.0), FVector2D(1420.0, 820.0));
-	DrawPaperWindow(Win, FString::Printf(TEXT("操作教学  %d / %d"), Page + 1, ATopGameMode::TutorialPages));
+	DrawMissionWindow(Win, FString::Printf(TEXT("操作教学  %d / %d"), Page + 1, ATopGameMode::TutorialPages));
 	AddHit(TEXT("tutorialNext"), Win);
 	// 右上「跳过」
 	const FBox2D Skip(FVector2D(1290.0, 250.0), FVector2D(1395.0, 288.0));
@@ -741,11 +750,15 @@ void ATopHUD::DrawCards(ATopGameMode& GM)
 		const int32 NewStar = O.FromStar + 1;
 		const bool bStar5 = NewStar >= FTopLoadout::MaxStar;
 
-		RBox(X, Top, W, H, Paper);
-		RFrame(X, Top, W, H, bHover ? Accent : bStar5 ? FLinearColor(0.85f, 0.55f, 0.15f, 1.f) : Ink, bHover ? 4.f : 2.f);
-		RText(FString::Printf(TEXT("%d"), i + 1), X + 22.f, Top + 14.f, 30, Accent);
-		RIcon(TopArt::PartIcon(this, O.Part).Texture, X + W * 0.5f - 64.f, Top + 40.f, 128.f);
-		RText(TopParts::Name(O.Part), X + W * 0.5f, Top + 180.f, 36, Ink, 0.5f);
+		// 卡片底用任务栏（Mission 面板）的样式（决策 T29）；悬停 / 5 星时外面加一圈框
+		DrawMissionBox(FBox2D(FVector2D(X, Top), FVector2D(X + W, Top + H)));
+		if (bHover || bStar5)
+		{
+			RFrame(X - 4.f, Top - 4.f, W + 8.f, H + 8.f, bHover ? Accent : FLinearColor(0.85f, 0.55f, 0.15f, 1.f), bHover ? 4.f : 3.f);
+		}
+		RText(FString::Printf(TEXT("%d"), i + 1), X + 22.f, Top + 8.f, 30, FLinearColor::White);
+		RIcon(TopArt::PartIcon(this, O.Part).Texture, X + W * 0.5f - 64.f, Top + 52.f, 128.f);
+		RText(TopParts::Name(O.Part), X + W * 0.5f, Top + 188.f, 36, Ink, 0.5f);
 		const FString Sub = O.FromStar > 0
 			? FString::Printf(TEXT("%s    升星 ★%d → ★%d"), TopParts::SlotName(TopParts::SlotOf(O.Part)), O.FromStar, NewStar)
 			: FString::Printf(TEXT("%s    新配件 ★1"), TopParts::SlotName(TopParts::SlotOf(O.Part)));
@@ -782,9 +795,9 @@ void ATopHUD::DrawCards(ATopGameMode& GM)
 			LineY += 40.f;
 			for (int32 u = 0; u < Unlocks.Num(); ++u)
 			{
-				for (const FString& L : Wrap(Unlocks[u], 18, W - 60.f))
+				for (const FString& L : Wrap(Unlocks[u], 18, W - 100.f))
 				{
-					RText(L, X + 30.f, LineY, 18, UnlockCols[u]);
+					RText(L, X + 68.f, LineY, 18, UnlockCols[u]);
 					LineY += 26.f;
 				}
 			}
@@ -795,9 +808,10 @@ void ATopHUD::DrawCards(ATopGameMode& GM)
 			RText(FString::Printf(TEXT("质变「%s」"), TopParts::Star5Name(O.Part)), X + W * 0.5f, LineY, 28, FLinearColor(0.75f, 0.42f, 0.08f, 1.f), 0.5f);
 			LineY += 44.f;
 		}
-		for (const FString& L : Wrap(TopParts::Describe(O.Part, NewStar), 24, W - 60.f))
+		// 任务栏样式的卡片左边有一列圆孔：文字从圆孔右边开始
+		for (const FString& L : Wrap(TopParts::Describe(O.Part, NewStar), 24, W - 100.f))
 		{
-			RText(L, X + 30.f, LineY, 24, Ink);
+			RText(L, X + 68.f, LineY, 24, Ink);
 			LineY += 34.f;
 		}
 		if (O.bReplace)

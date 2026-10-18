@@ -1,6 +1,8 @@
 {
  "_comment": "套圈关02（关卡 6）灰盒布局：卷轴关卡，沿用关卡1 的游戏机外壳。由 Tools/prepare_ring02_layout.py 按草图 1016_p18_overview.png 生成（1 像素 = 3.49），之后可以直接手改；Platform 的 z 是中心。改完按 F5 重载。设计见 Docs/系统设计/2D关卡-套圈关02.md（决策 K1～K10）。",
  "background": "L1.Background",
+ "backdrop": "Art/Backdrop_Sea.json",
+ "frameDecor": "Art/FrameDecor_Sea.json",
  "levelArtOverride": {
   "_comment": "长条加长到 380（ClayBar.H 475 × clayScale 0.8），用来从中间平台搭坡下到按钮平台",
   "ClayBar.W": 15,
@@ -71,9 +73,9 @@
   {
    "type": "Platform",
    "label": "中间平台（往左用长条搭坡）",
-   "x": 627.0,
+   "x": 660.0,
    "z": 513.0,
-   "w": 182,
+   "w": 280,
    "h": 14
   },
   {
@@ -175,18 +177,6 @@
     [
      2355,
      90
-    ],
-    [
-     2498,
-     240
-    ],
-    [
-     2641,
-     90
-    ],
-    [
-     2784,
-     240
     ]
    ],
    "step": 48
@@ -225,18 +215,6 @@
     [
      2355,
      140
-    ],
-    [
-     2498,
-     290
-    ],
-    [
-     2641,
-     140
-    ],
-    [
-     2784,
-     290
     ]
    ],
    "step": 48
@@ -245,7 +223,7 @@
    "type": "Pipe",
    "id": "P1",
    "label": "水下管道（分裂 2 块钻进去）",
-   "x": 3382,
+   "x": 2480,
    "z": 133,
    "dir": "up",
    "w": 133,
@@ -272,7 +250,7 @@
    "label": "跷跷板（往左端砸粘土）",
    "x": 4880,
    "pivotZ": 80,
-   "half": 230,
+   "half": 290,
    "maxAngle": 14,
    "ring": true,
    "ringLabel": "圆环3",
@@ -280,7 +258,9 @@
    "launch": [
     -770,
     560
-   ]
+   ],
+   "targetX": 4495,
+   "apexZ": 440
   },
   {
    "type": "Pipe",

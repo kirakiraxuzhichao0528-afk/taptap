@@ -253,6 +253,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UBoxComponent> BodyBox;
+	/** 美术图模式：管身上半截（喇叭往左鼓出来的那部分）。下半截 BodyBox 收窄，左下角的细管口外面是空的，人从那里出来（决策 T25） */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UBoxComponent> UpperBox;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UBoxComponent> RimLeft;
 	UPROPERTY(VisibleAnywhere)

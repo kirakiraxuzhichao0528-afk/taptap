@@ -236,7 +236,7 @@ struct FTopTuning
 	// ---- G-5 Boss（决策 G24） ----
 	/** Boss 半径 = 出场时玩家半径 × BossRadiusMul；转速；咬合前最低剩多少比例 */
 	float BossRadiusMul = 1.6f;
-	float BossSpin = 3200.f;
+	float BossSpin = 2400.f;   // 10-17 降约 25%（决策 T28：合理搭配半管转速也能赢）
 	float BossMinSpinFrac = 0.25f;
 	float BossSpawnDist = 1300.f;
 	float BossAccel = 520.f;
@@ -248,9 +248,9 @@ struct FTopTuning
 	/** 你每秒打 Boss = DuelPlayerAttack × 锯齿环倍数 */
 	float DuelPlayerAttack = 100.f;
 	/** Boss 每秒打你 = DuelBossAttack × 减伤 × 连打倍数 */
-	float DuelBossAttack = 92.f;
+	float DuelBossAttack = 69.f;
 	/** Boss 猛击：伤害、间隔 */
-	float DuelSurge = 120.f;
+	float DuelSurge = 90.f;
 	float DuelSurgeInterval = 4.f;
 	/** 配件轮流发动的间隔 */
 	float DuelBurstInterval = 2.f;

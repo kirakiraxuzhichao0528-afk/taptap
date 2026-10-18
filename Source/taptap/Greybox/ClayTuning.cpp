@@ -74,6 +74,10 @@ void FClayTuning::LoadFromJson(const TSharedPtr<FJsonObject>& Json)
 	{
 		bFallReset = BoolValue;
 	}
+	if (Json->TryGetBoolField(TEXT("ringFloorReset"), BoolValue))
+	{
+		bRingFloorReset = BoolValue;
+	}
 	int32 IntValue;
 	if (Json->TryGetNumberField(TEXT("bodyMax"), IntValue))
 	{

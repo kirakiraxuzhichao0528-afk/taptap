@@ -1,0 +1,40 @@
+{
+ "_comment": "由 Tools/prepare_sea_backdrop.py 生成。游戏机外壳上的装饰，x / y / w / h = 1920x1080 画面里的位置和大小；盖住角色或平台时变成 75% 透明（决策 L25）",
+ "decor": [
+  {
+   "art": "Frame.Shell1",
+   "x": 62,
+   "y": 178,
+   "w": 116,
+   "h": 145
+  },
+  {
+   "art": "Frame.SandDollar1",
+   "x": 1445,
+   "y": 5,
+   "w": 207,
+   "h": 103
+  },
+  {
+   "art": "Frame.Shell2",
+   "x": 1730,
+   "y": 595,
+   "w": 109,
+   "h": 128
+  },
+  {
+   "art": "Frame.SandDollar2",
+   "x": 1730,
+   "y": 729,
+   "w": 44,
+   "h": 46
+  },
+  {
+   "art": "Frame.Starfish",
+   "x": 140,
+   "y": 880,
+   "w": 304,
+   "h": 200
+  }
+ ]
+}

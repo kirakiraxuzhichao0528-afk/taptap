@@ -100,18 +100,23 @@ git lfs unlock Content/Maps/L_Room.umap
 
 ## 7. 2D 关卡灰盒速查
 
+**整个游戏循环（10-17 起）**：启动游戏直接进 3D 房间（开机标题页 → 房间 → 点物品选关 → 关卡 → 回房间），房间是组员做的插件 `Plugins/RoomHoldReset`（说明在插件的 `README.md`）。关卡和房间的对接见 Docs/技术档案/游戏循环-3D房间对接.md。下面的 `-GreyboxLevel=N` 照旧是**直接进某一关**（不经过房间，「返回」回到关卡开头）；想测「打通 → 回房间」：`UnrealEditor.exe taptap.uproject /Game/Levels/LV_Ring02 -game -GreyboxShot=1 -GreyboxTest -RoomReturnTest`。
+
 | 内容 | 位置 / 操作 |
 |---|---|
 | 灰盒代码 | `Source/taptap/Greybox/` |
 | 关卡1 布局与调参 | `Content/Greybox/Level1_Layout.json`（文本文件，可以正常合并） |
 | 引导关布局与调参 | `Content/Greybox/Level0_Layout.json`；启动参数加 `-GreyboxLevel=0` 进入引导关（床铺），旁白、教学步骤的文字也在这个文件里 |
 | 关卡2 布局与调参 | `Content/Greybox/Level2_Layout.json`；启动参数加 `-GreyboxLevel=2` 进入关卡2 |
-| 音乐关02 / 03 布局与调参 | `Content/Greybox/Level4_Layout.json`、`Level5_Layout.json`；启动参数加 `-GreyboxLevel=4` / `5`（掉到地面回起点；机关代码在 `Source/taptap/Greybox/MusicActors.*`） |
+| 音乐关02 / 03 布局与调参 | `Content/Greybox/Level4_Layout.json`、`Level5_Layout.json`，由 `Tools/prepare_music_layout.py` 生成（物件放大 1.3 倍、空隙不变，决策 T26；改布局请改脚本再重新生成）；启动参数加 `-GreyboxLevel=4` / `5`（掉到地面回起点；机关代码在 `Source/taptap/Greybox/MusicActors.*`） |
 | 套圈关02 布局与调参 | `Content/Greybox/Level6_Layout.json`（初稿由 `Tools/prepare_ring02_layout.py` 按草图生成，重新生成会覆盖手改）；启动参数加 `-GreyboxLevel=6`，或在关卡1 按 **F2**（机关代码在 `Source/taptap/Greybox/Level6Actors.*`）；自动测试加 `-GreyboxShot=1 -GreyboxTest` |
+| 套圈关03 布局与调参 | `Content/Greybox/Level7_Layout.json`（初稿由 `Tools/prepare_ring03_layout.py` 按草图生成，玻璃管的管壁也是它算的）；启动参数加 `-GreyboxLevel=7`（机关代码在 `Source/taptap/Greybox/Level7Actors.*`）；加 `-GreyboxShot=1` 按关卡走一圈截图，再加 `-GreyboxTest` 是真走通关的自动测试 |
+| 套圈关03 玻璃管弯头 | 原图 `art/套圈关03切图/TubeCorner.png` 改了以后跑 `py -3 -I Tools/prepare_tube_corners.py` 重新生成阴影翻转的三张（`art/套圈关03切图/生成/`），再用 `Tools/import_art.py R3.TubeCornerRevHV R3.TubeCornerRevV R3.TubeCornerRevH` 导入（决策 T23） |
 | 陀螺关布局与调参 | `Content/Greybox/Level3_Layout.json`（圆形陀螺盘，物件用极坐标 `at`）；启动参数加 `-GreyboxLevel=3` 进入陀螺关，或在音乐关03 按 **F2**（代码在 `Source/taptap/Top/`）；物理实验加 `-GreyboxShot=1 -GreyboxTest -TopPhysics`（坡度 / 倾斜 / 对撞 / 擦边，G-8 起还有冰面、山包、漩涡、齿条、搅拌臂、跳台、钢珠和配件标签的对比） |
 | 陀螺关操作 | WASD 移动、空格 冲刺、Shift 稳住、Esc 暂停菜单（和 2D 关卡同一套）、H 重看教学、R 重来；第一次进关会弹操作教学（看过的记录在 `Saved/Config/<平台>/GameUserSettings.ini` 的 `[TopLevel] TutorialSeen`，删掉这一行会重新弹） |
 | 剧情漫画更新后 | `py -3 -I Tools/prepare_story.py`，再 `import_art.py`（key 以 `Story.` 开头）；漫画格的位置、台词在布局 JSON 的 `"story"` 里，进关气泡在 `"intro"` 里 |
 | 关卡物件美术更新后 | 引导关：`prepare_level0.py`，关卡1：`prepare_level.py`，关卡2：`prepare_level2.py`，然后 `import_art.py` |
+| 海底背景 / 外壳装饰 / 海胆更新后 | `py -3 -I Tools/prepare_sea_backdrop.py`，再 `import_art.py`（key 以 `Sea.`、`Frame.` 开头和 `L1.Urchin`）；每层的位置、摆动、视差在 `Content/Art/Backdrop_Sea.json`，外壳装饰位置在 `Content/Art/FrameDecor_Sea.json`（重跑脚本会覆盖手改） |
 | 粘土变形动画更新后 | `prepare_morph.py` → `import_art.py`，详见 Docs/技术档案/2D关卡-粘土变形动画.md |
 | 改完 JSON 立即生效 | 游戏里按 **F5** |
 | 切换关卡（调试：引导关 → 关卡1 → 关卡2 → 音乐关02 → 音乐关03 → 陀螺关 → 引导关） | 游戏里按 **F2**（进出陀螺关会重新加载场景，闪一下） |

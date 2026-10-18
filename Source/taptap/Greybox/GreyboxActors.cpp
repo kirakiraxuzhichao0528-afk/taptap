@@ -10,6 +10,10 @@
 #include "Components/SphereComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Engine/World.h"
 
 const FName ClayTags::Solid(TEXT("Solid"));
@@ -157,7 +161,15 @@ void ASolidBlock::Setup(const FVector2D& Center, const FVector2D& Extent, bool b
 	if (bPlatformArt)
 	{
 		const bool bSideways = FMath::IsNearlyEqual(FMath::Abs(ArtRotate), 90.f) && GreyArt::HasManifestArt(this, ArtKey);
-		Sprite->SetArt(GreyArt::FromManifest(this, ArtKey, [&] { return GreyArt::Platform(this, Extent.X * 2.f, Extent.Y * 2.f); }), bSideways ? FVector2D(Extent.Y * 2.0, Extent.X * 2.0) : Extent * 2.0);
+		FVector2D ArtSize = bSideways ? FVector2D(Extent.Y * 2.0, Extent.X * 2.0) : Extent * 2.0;
+		float ArtZ = 0.f;
+		// 烟管鱼这种「站的面以上还有鳍」的平台图：等比画，站的面对齐碰撞顶（决策 L23）
+		if (!bSideways && GreyArt::HasManifestArt(this, ArtKey))
+		{
+			GreyArt::PlatformArtLayout(ArtKey, Extent * 2.0, ArtSize, ArtZ);
+		}
+		Sprite->SetArt(GreyArt::FromManifest(this, ArtKey, [&] { return GreyArt::Platform(this, Extent.X * 2.f, Extent.Y * 2.f); }), ArtSize);
+		Sprite->SetRelativeLocation(FVector(0.0, Sprite->GetRelativeLocation().Y, ArtZ));
 		Sprite->SetRelativeRotation(Clay2D::AngleToRot(bSideways ? ArtRotate : 0.f));
 		Sprite->SetLayer(ClayLayer::Prop);
 	}
@@ -187,6 +199,182 @@ void ABackdrop::Configure(const FJsonObject& Json)
 	Super::Configure(Json);
 	Json.TryGetStringField(TEXT("background"), BackgroundKey);
 	Json.TryGetStringField(TEXT("frame"), FrameKey);
+	Json.TryGetStringField(TEXT("backdrop"), BackdropPath);
+	Json.TryGetStringField(TEXT("frameDecor"), FrameDecorPath);
+}
+
+void ABackdrop::BuildLayers(const FString& RelPath)
+{
+	FString Text;
+	TSharedPtr<FJsonObject> Root;
+	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / RelPath)) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Backdrop] 读不到分层背景 %s"), *RelPath);
+		return;
+	}
+	const FClayTuning& T = FClayTuning::Get();
+	const bool bScroll = T.LevelLength > T.LevelWidth + 1.f;
+	const float TileW = T.LevelWidth;
+	auto Vec3 = [](const FJsonObject& O, const TCHAR* Key, FVector3f Default)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+		if (O.TryGetArrayField(Key, A) && A->Num() == 3)
+		{
+			return FVector3f((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber());
+		}
+		return Default;
+	};
+	FRandomStream Rng(1018);
+	const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+	if (Root->TryGetArrayField(TEXT("layers"), Arr))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *Arr)
+		{
+			const TSharedPtr<FJsonObject> O = V->AsObject();
+			if (!O.IsValid())
+			{
+				continue;
+			}
+			FString Key, AltKey, TileKey;
+			O->TryGetStringField(TEXT("art"), Key);
+			O->TryGetStringField(TEXT("alt"), AltKey);
+			O->TryGetStringField(TEXT("tileArt"), TileKey);
+			if (!GreyArt::HasManifestArt(this, Key))
+			{
+				continue;
+			}
+			FSeaLayer L;
+			L.Depth = Num(*O, TEXT("depth"), 1.0);
+			// 卷轴关卡里跟着关卡走的沙地换成能无缝平铺的那张，从 tileX 开始一直铺到关卡尽头
+			const bool bTileArt = bScroll && !TileKey.IsEmpty() && GreyArt::HasManifestArt(this, TileKey);
+			L.Main = GreyArt::FromManifest(this, bTileArt ? TileKey : Key, [this] { return GreyArt::Background(this); });
+			L.Alt = AltKey.IsEmpty() ? L.Main : GreyArt::FromManifest(this, AltKey, [&] { return L.Main; });
+			L.Size = L.Main.Size;
+			const float X = Num(*O, bTileArt ? TEXT("tileX") : TEXT("x"), 0.0), Y = Num(*O, TEXT("y"), 0.0);
+			L.Center = FVector2D(X + L.Size.X * 0.5f, Y + L.Size.Y * 0.5f);
+			L.Sway = Num(*O, TEXT("sway"), 0.0);
+			L.Period = FMath::Max(0.5, Num(*O, TEXT("period"), 6.0));
+			L.Phase = Num(*O, TEXT("phase"), Rng.FRandRange(0.f, 6.f));
+			L.Drift = Num(*O, TEXT("drift"), 0.0);
+			L.Wrap = Num(*O, TEXT("wrap"), 0.0);
+			L.Bob = Num(*O, TEXT("bob"), 0.0);
+			L.Opacity = Num(*O, TEXT("opacity"), 1.0);
+			L.Pulse = Vec3(*O, TEXT("pulse"), FVector3f(1.f, 1.f, 1.f));
+			L.Blink = Vec3(*O, TEXT("blink"), FVector3f(0.f, 0.f, 0.f));
+			const int32 Order = (int32)Num(*O, TEXT("order"), 0.0);
+			// 拷贝：卷轴关卡里 depth < 1 的层每 TileW（沙地每张图宽）重复；漂移的层多一份接在 wrap 后面
+			const float Period = bTileArt ? L.Size.X - 2.f : TileW;
+			const int32 Copies = (bScroll && L.Depth < 0.99f) ? FMath::CeilToInt((T.LevelLength + T.LevelWidth) * (1.f - L.Depth) / Period) + 2 : 1;
+			for (int32 k = 0; k < Copies; ++k)
+			{
+				for (int32 w = 0; w < (L.Wrap > 0.f ? 2 : 1); ++w)
+				{
+					FSeaLayer Copy = L;
+					Copy.Center.X += k * Period + w * L.Wrap;
+					Copy.NextBlink = Rng.FRandRange(L.Blink.X, FMath::Max(L.Blink.X, L.Blink.Y));
+					Copy.Phase += k * 1.3f;
+					UFlatSpriteComponent* S = AddRuntimeSprite(RootComponent);
+					S->SetArt(Copy.Main);
+					S->SetOpacity(Copy.Opacity);
+					S->SetLayer(ClayLayer::Background - 8 + Order, Order * 2.f);
+					Copy.SpriteIndex = LayerSprites.Add(S);
+					Layers.Add(Copy);
+				}
+			}
+		}
+	}
+	const TSharedPtr<FJsonObject>* Foam = nullptr;
+	FString FoamKey;
+	if (Root->TryGetObjectField(TEXT("foam"), Foam) && (*Foam)->TryGetStringField(TEXT("art"), FoamKey) && GreyArt::HasManifestArt(this, FoamKey))
+	{
+		const FGreyArt Art = GreyArt::FromManifest(this, FoamKey, [this] { return GreyArt::Background(this); });
+		FoamSize = Art.Size;
+		FoamPos = FVector2D(Num(**Foam, TEXT("x"), 0.0), Num(**Foam, TEXT("y"), 0.0));
+		FoamRise = Num(**Foam, TEXT("rise"), 12.0);
+		for (int32 i = 0; i < 2; ++i)
+		{
+			UFlatSpriteComponent* S = AddRuntimeSprite(RootComponent);
+			S->SetArt(Art);
+			S->SetOpacity(Num(**Foam, TEXT("opacity"), 0.85));
+			S->SetLayer(ClayLayer::FrontProp + 5); // 盖在物件前面、边框下面
+			FoamSprites.Add(S);
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("[Backdrop] 分层背景 %s：%d 份图层%s"), *RelPath, Layers.Num(), FoamSprites.Num() ? TEXT("，有泡沫") : TEXT(""));
+}
+
+void ABackdrop::TickLayers(float DeltaSeconds)
+{
+	if (Layers.Num() == 0 && FoamSprites.Num() == 0)
+	{
+		return;
+	}
+	const FClayTuning& T = FClayTuning::Get();
+	const AClayGameMode* GM = AClayGameMode::Get(this);
+	const float ScrollX = GM ? GM->GetScrollX() : 0.f;
+	LayerTime += DeltaSeconds;
+	const float Tm = LayerTime;
+	for (FSeaLayer& L : Layers)
+	{
+		UFlatSpriteComponent* S = LayerSprites[L.SpriteIndex];
+		FVector2D C = L.Center;
+		if (L.Drift != 0.f && L.Wrap > 0.f)
+		{
+			// 横向漂移，每 wrap 像素循环一次（两份接着画，看不出接缝）
+			C.X += FMath::Fmod(L.Drift * Tm, L.Wrap);
+			if (L.Drift > 0.f)
+			{
+				C.X -= L.Wrap;
+			}
+		}
+		if (L.Bob != 0.f)
+		{
+			C.Y += L.Bob * FMath::Sin(2.f * PI * Tm / L.Period + L.Phase);
+		}
+		// 画面像素 → 关卡坐标；depth 越大越跟着相机走（1 = 固定在屏幕上）
+		FVector2D W = T.ScreenToLevel(C.X, C.Y);
+		W.X += ScrollX * L.Depth;
+		float Angle = 0.f;
+		if (L.Sway != 0.f)
+		{
+			// 水草绕根部（图片底边中点）摆动
+			Angle = L.Sway * FMath::Sin(2.f * PI * Tm / L.Period + L.Phase);
+			const FVector2D Root = W - FVector2D(0.0, L.Size.Y * 0.5f);
+			W = Root + Clay2D::Rotate(FVector2D(0.0, L.Size.Y * 0.5f), Angle);
+		}
+		S->SetRelativeLocationAndRotation(FVector(W.X, -400.0, W.Y), Clay2D::AngleToRot(Angle));
+		if (L.Pulse.Z > 0.f && L.Pulse.X < L.Pulse.Y)
+		{
+			S->SetOpacity(L.Opacity * FMath::Lerp(L.Pulse.X, L.Pulse.Y, 0.5f + 0.5f * FMath::Sin(2.f * PI * Tm / L.Pulse.Z + L.Phase)));
+		}
+		if (L.Blink.Z > 0.f)
+		{
+			// 眨眼 / 换表情：隔一段随机时间换成 alt 图，过一会儿换回来
+			if (L.BlinkLeft > 0.f)
+			{
+				L.BlinkLeft -= DeltaSeconds;
+				if (L.BlinkLeft <= 0.f)
+				{
+					S->SetArt(L.Main);
+				}
+			}
+			else if ((L.NextBlink -= DeltaSeconds) <= 0.f)
+			{
+				L.BlinkLeft = L.Blink.Z;
+				L.NextBlink = FMath::FRandRange(L.Blink.X, FMath::Max(L.Blink.X, L.Blink.Y));
+				S->SetArt(L.Alt);
+			}
+		}
+	}
+	for (int32 i = 0; i < FoamSprites.Num(); ++i)
+	{
+		// 固定在屏幕上，往上飘，两张上下接着循环
+		const float Off = FMath::Fmod(FoamRise * Tm, FoamSize.Y);
+		const FVector2D C(FoamPos.X + FoamSize.X * 0.5f, FoamPos.Y + FoamSize.Y * 0.5f - Off + i * FoamSize.Y);
+		FVector2D W = T.ScreenToLevel(C.X, C.Y);
+		W.X += ScrollX;
+		FoamSprites[i]->SetRelativeLocation(FVector(W.X, 300.0, W.Y));
+	}
 }
 
 void ABackdrop::BeginPlay()
@@ -195,8 +383,40 @@ void ABackdrop::BeginPlay()
 	const FClayTuning& T = FClayTuning::Get();
 	const FVector2D Center = T.ScreenCenter();
 
+	// 分层背景（决策 L24）：有配置时不画整张背景
+	if (!BackdropPath.IsEmpty())
+	{
+		BuildLayers(BackdropPath);
+	}
+	// 外壳装饰（决策 L25）：位置读进来交给 HUD 画（盖住角色 / 平台时要变透明，HUD 那边好判断）
+	if (!FrameDecorPath.IsEmpty() && !FrameKey.IsEmpty())
+	{
+		FString Text;
+		TSharedPtr<FJsonObject> Root;
+		const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+		if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / FrameDecorPath)) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root)
+			&& Root.IsValid() && Root->TryGetArrayField(TEXT("decor"), Arr))
+		{
+			for (const TSharedPtr<FJsonValue>& V : *Arr)
+			{
+				const TSharedPtr<FJsonObject> O = V->AsObject();
+				FFrameDecor D;
+				if (O.IsValid() && O->TryGetStringField(TEXT("art"), D.Art))
+				{
+					const FVector2D Min(Num(*O, TEXT("x"), 0.0), Num(*O, TEXT("y"), 0.0));
+					D.Rect = FBox2D(Min, Min + FVector2D(Num(*O, TEXT("w"), 100.0), Num(*O, TEXT("h"), 100.0)));
+					FrameDecor.Add(D);
+				}
+			}
+		}
+	}
+
 	// 背景：美术图是整张 1920x1080，对准画面中心；没有时用灰盒背景铺满可玩区
-	if (GreyArt::HasManifestArt(this, BackgroundKey))
+	if (Layers.Num() > 0)
+	{
+		Background->SetVisibility(false);
+	}
+	else if (GreyArt::HasManifestArt(this, BackgroundKey))
 	{
 		const FGreyArt BgArt = GreyArt::FromManifest(this, BackgroundKey, [this] { return GreyArt::Background(this); });
 		Background->SetArt(BgArt);
@@ -290,6 +510,7 @@ void ABackdrop::Tick(float DeltaSeconds)
 		Frame->SetRelativeLocation(FrameBase + Scroll);
 		TopBar->SetRelativeLocation(TopBarBase + Scroll);
 	}
+	TickLayers(DeltaSeconds);
 	const float Now = GetWorld()->GetTimeSeconds();
 	for (int32 i = 0; i < Bubbles.Num(); ++i)
 	{
@@ -380,7 +601,10 @@ void APump::Configure(const FJsonObject& Json)
 	Height = Num(Json, TEXT("h"), bArt ? ArtSize.Y : 46.0);
 	FlowWidth = Num(Json, TEXT("flowWidth"), bArtFlow ? FClayLevelArt::Get(TEXT("Bubbles.W"), 85.f) : FMath::Max(Width * 0.8f, 60.f));
 
-	SetActorLocation(FVector(Num(Json, TEXT("x"), 500.0), 0.0, T.FloorZ + Height * 0.5f));
+	// "z"：底边高度（默认地面；套圈关03 的开关在玻璃管里）；"top"：水流最高到哪（默认上 1/3 的分界线）
+	Bottom = Num(Json, TEXT("z"), T.FloorZ);
+	FlowTop = Num(Json, TEXT("top"), T.UpperLineZ);
+	SetActorLocation(FVector(Num(Json, TEXT("x"), 500.0), 0.0, Bottom + Height * 0.5f));
 	Base->SetBoxExtent(FVector(Width * 0.5f, 60.0, Height * 0.5f));
 
 	if (bPad)
@@ -437,8 +661,7 @@ float APump::GetTopZ() const
 
 float APump::ColumnHeight() const
 {
-	const FClayTuning& T = FClayTuning::Get();
-	return FMath::Max(T.UpperLineZ - (T.FloorZ + Height), 10.f);
+	return FMath::Max(FlowTop - (Bottom + Height), 10.f);
 }
 
 void APump::AddButton(APumpButton* Button)
@@ -515,12 +738,12 @@ bool APump::SampleFlow(const FVector& Pos, const AActor* Who, FFlowSample& Out) 
 	}
 	const FClayTuning& T = FClayTuning::Get();
 	const float X = GetActorLocation().X;
-	if (FMath::Abs(Pos.X - X) > FlowWidth * 0.5f || Pos.Z < GetTopZ() - 5.f || Pos.Z > T.UpperLineZ)
+	if (FMath::Abs(Pos.X - X) > FlowWidth * 0.5f || Pos.Z < GetTopZ() - 5.f || Pos.Z > FlowTop)
 	{
 		return false;
 	}
 	Out.bActive = true;
-	Out.TargetVz = T.FlowSpeed * FMath::Clamp((T.UpperLineZ - Pos.Z) / T.FlowFade, 0.f, 1.f);
+	Out.TargetVz = T.FlowSpeed * FMath::Clamp((FlowTop - Pos.Z) / T.FlowFade, 0.f, 1.f);
 	Out.CenterX = X;
 	return true;
 }
@@ -947,6 +1170,24 @@ void ARing::Launch(const FVector2D& Velocity)
 	}
 }
 
+void ARing::FlyTo(const FVector2D& To, float ApexZ)
+{
+	if (State != EState::Free || bHeld)
+	{
+		return;
+	}
+	FlyFrom = Clay2D::To2D(GetActorLocation());
+	FlyEnd = To;
+	// 二次贝塞尔：控制点高度取 2 × 最高点 - 两端平均，最高点就在 ApexZ 附近
+	const float Top = FMath::Max(ApexZ, (float)FMath::Max(FlyFrom.Y, FlyEnd.Y) + 40.f);
+	FlyControlZ = 2.f * Top - (float)(FlyFrom.Y + FlyEnd.Y) * 0.5f;
+	FlyDuration = FMath::Clamp((float)FVector2D::Distance(FlyFrom, FlyEnd) / 650.f, 0.6f, 1.4f);
+	FlyTime = 0.f;
+	LaunchHold = 0.f;
+	Sphere->SetSimulatePhysics(false);
+	Sphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+}
+
 void ARing::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -961,6 +1202,21 @@ void ARing::Tick(float DeltaSeconds)
 	if (bHeld)
 	{
 		return; // 被送圈平台托着：位置由平台设置
+	}
+	if (FlyDuration > 0.f)
+	{
+		FlyTime += DeltaSeconds;
+		const float U = FMath::Min(FlyTime / FlyDuration, 1.f);
+		const float X = FMath::Lerp((float)FlyFrom.X, (float)FlyEnd.X, U);
+		const float Z = (1.f - U) * (1.f - U) * (float)FlyFrom.Y + 2.f * U * (1.f - U) * FlyControlZ + U * U * (float)FlyEnd.Y;
+		SetActorLocation(FVector(X, 0.0, Z), false, nullptr, ETeleportType::TeleportPhysics);
+		if (U >= 1.f)
+		{
+			FlyDuration = 0.f;
+			SetFree(FVector2D(0.0, -80.0)); // 从桩尖上方往下落
+			ReleaseGrace = 0.f;
+		}
+		return;
 	}
 	if (State == EState::Free)
 	{
@@ -982,7 +1238,7 @@ void ARing::Tick(float DeltaSeconds)
 		Sphere->AddForce(GM->FlowAccel(Flow, Loc, Vel, bAir ? T.AirRingGravity : T.RingGravity), NAME_None, true);
 
 		// 掉到地面：1 秒后回原位（决策 M10）；跷跷板的圆环回到跷跷板上（决策 K8）
-		const bool bResets = T.bFallReset || ResetSeesaw.IsValid();
+		const bool bResets = T.bFallReset || T.bRingFloorReset || ResetSeesaw.IsValid();
 		FloorTime = (bResets && Loc.Z - T.RingOuter < T.FloorZ + 8.f && (!ResetSeesaw.IsValid() || Vel.Size() < 60.f)) ? FloorTime + DeltaSeconds : 0.f;
 		if (FloorTime > 1.f)
 		{
@@ -995,6 +1251,10 @@ void ARing::Tick(float DeltaSeconds)
 			{
 				SetActorLocation(Home, false, nullptr, ETeleportType::TeleportPhysics);
 				Sphere->SetPhysicsLinearVelocity(FVector::ZeroVector);
+				if (bRehangAtHome)
+				{
+					SetHeld(true); // 套圈关03 的圆环2：回到按钮下面挂着（决策 K18）
+				}
 			}
 			GM->ShowMessage(ResetSeesaw.IsValid() ? TEXT("圆环掉到水底，回到跷跷板上") : TEXT("圆环掉到地上，回到原来的位置"), 2.f);
 			UE_LOG(LogTemp, Display, TEXT("[Ring] %s 掉到地面，回到 (%.0f, %.0f)"), *Label, GetActorLocation().X, GetActorLocation().Z);
@@ -1331,6 +1591,8 @@ void ASeesaw::Configure(const FJsonObject& Json)
 	{
 		LaunchVelocity = FVector2D((*Launch)[0]->AsNumber(), (*Launch)[1]->AsNumber());
 	}
+	TargetX = Num(Json, TEXT("targetX"), -1.0);
+	ApexZ = Num(Json, TEXT("apexZ"), 450.0);
 	const float PivotZ = Num(Json, TEXT("pivotZ"), 140.0);
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 1390.0), 0.0, PivotZ));
 
@@ -1479,17 +1741,38 @@ void ASeesaw::OnImpact(AClayPiece* Piece, const FVector& Velocity, const FVector
 	// 另一端槽里的圆环被弹出去
 	UE_LOG(LogTemp, Display, TEXT("[Seesaw] 被砸翻 side=%.0f speed=%.0f"), Side, -Velocity.Z);
 	const float Other = -Side;
+	AClayGameMode* GM = AClayGameMode::Get(this);
+	// "targetX"：飞向离它最近的空桩（决策 T20）
+	const FPegInfo* Target = nullptr;
+	if (GM && TargetX >= 0.f)
+	{
+		for (const FPegInfo& P : GM->GetPegs())
+		{
+			if (P.bGoal && !P.Occupant.IsValid() && (!Target || FMath::Abs(P.X - TargetX) < FMath::Abs(Target->X - TargetX)))
+			{
+				Target = &P;
+			}
+		}
+	}
 	TArray<AActor*> Overlaps;
 	WeightZone->GetOverlappingActors(Overlaps, ARing::StaticClass());
 	for (AActor* A : Overlaps)
 	{
 		ARing* Ring = Cast<ARing>(A);
-		if (Ring && Ring->IsFree() && LeverOf(Ring->GetActorLocation()) * Other > Half - CupWidth() - 20.f)
+		// 槽在板的这一头；板翻转时半径方向会变，所以放宽到整块板的外半边
+		if (Ring && Ring->IsFree() && LeverOf(Ring->GetActorLocation()) * Other > (Target ? Half * 0.5f : Half - CupWidth() - 20.f))
 		{
-			Ring->Launch(FVector2D(LaunchVelocity.X * Other, LaunchVelocity.Y));
+			if (Target)
+			{
+				Ring->FlyTo(FVector2D(Target->X, Target->TipZ + 12.f), ApexZ);
+			}
+			else
+			{
+				Ring->Launch(FVector2D(LaunchVelocity.X * Other, LaunchVelocity.Y));
+			}
 		}
 	}
-	if (AClayGameMode* GM = AClayGameMode::Get(this))
+	if (GM)
 	{
 		GM->ShowMessage(TEXT("跷跷板被砸翻了！"), 1.2f);
 	}

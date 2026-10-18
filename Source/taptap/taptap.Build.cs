@@ -12,7 +12,7 @@ public class taptap : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "ProceduralMeshComponent" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "Json", "Slate", "SlateCore", "ImageCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Json", "Slate", "SlateCore", "ImageCore", "EngineSettings", "RoomHoldReset" }); // RoomHoldReset：3D 房间的进度存档和进出关卡（决策 F11）
 
 		// 灰盒代码按功能分目录：Greybox/ 下全部是 2D 关卡灰盒
 		PublicIncludePaths.Add(ModuleDirectory);

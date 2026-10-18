@@ -1054,3 +1054,23 @@ FGreyArt GreyArt::ConsoleFrame(const UObject* Ctx)
 		C.Fill([&](const FVector2f& P) { return ArtSdf::Box(P, FVector2f((HoleMin.X + HoleMax.X) * 0.5f, H - (T.PlayTop - 42.f)), FVector2f(HoleHalf.X, 42.f), 6.f); }, FLinearColor(0.83f, 0.77f, 0.7f, 1.f));
 	});
 }
+
+bool GreyArt::PlatformArtLayout(const FString& Key, const FVector2D& BoxSize, FVector2D& OutSize, float& OutCenterZ)
+{
+	FString Name;
+	if (!Key.Split(TEXT("."), nullptr, &Name))
+	{
+		return false;
+	}
+	const float W = FClayLevelArt::GetRaw(*(Name + TEXT(".W")), 0.f);
+	const float ArtH = FClayLevelArt::GetRaw(*(Name + TEXT(".ArtH")), 0.f);
+	const float ArtTop = FClayLevelArt::GetRaw(*(Name + TEXT(".ArtTop")), -1.f);
+	if (W <= 0.f || ArtH <= 0.f || ArtTop < 0.f)
+	{
+		return false;
+	}
+	const float K = BoxSize.X / W;
+	OutSize = FVector2D(BoxSize.X, ArtH * K);
+	OutCenterZ = BoxSize.Y * 0.5f + ArtTop * K - ArtH * K * 0.5f;
+	return true;
+}

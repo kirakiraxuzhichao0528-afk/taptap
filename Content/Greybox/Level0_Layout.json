@@ -51,7 +51,7 @@
 		{ "type": "Furniture", "label": "一摞书（还没有图）", "x": 650, "w": 130, "h": 110 },
 		{ "type": "Furniture", "label": "小桌子", "art": "L0.Table", "x": 960, "boxes": [[0, 180, 350, 215]] },
 		{ "type": "Star", "label": "奖励1：游戏机", "art": "L0.Console", "x": 960, "z": 250 },
-		{ "type": "Furniture", "label": "懒人沙发", "art": "L0.Sofa", "x": 1350, "boxes": [[30, 0, 397, 250], [70, 0, 360, 275], [120, 0, 320, 293]] },
+		{ "type": "Furniture", "label": "懒人沙发", "art": "L0.Sofa", "x": 1350, "boxes": [[20, 0, 407, 205], [55, 0, 372, 228], [90, 0, 340, 240]], "_note": "顶面压到沙发上那块阴影的高度，角色的脚踩在阴影里而不是沙发顶上（决策 T32）" },
 		{ "type": "Furniture", "label": "散落的拖鞋 ①（还没有图）", "x": 1700, "w": 120, "h": 30, "checkpoint": true },
 
 		{ "type": "Furniture", "label": "低矮的书柜（还没有图）", "x": 2230, "w": 380, "h": 150, "checkpoint": true },

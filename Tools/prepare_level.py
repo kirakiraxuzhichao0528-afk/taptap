@@ -19,6 +19,8 @@ from scipy import ndimage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "art", "第一关png导出 1011")
+# 10-18 美术迭代（决策 L23）：平台（烟管鱼）、小鱼、水母、门换成新图，其余照旧用 1011 的
+SRC_NEW = os.path.join(ROOT, "art", "第一关png导出 1018")
 OUT = os.path.join(ROOT, "art", "关卡1切图")
 METRICS_OUT = os.path.join(ROOT, "Content", "Art", "LevelArt_L1.json")
 MANIFEST = os.path.join(ROOT, "Content", "Art", "ArtManifest.json")
@@ -29,8 +31,8 @@ MIN_AREA = 40
 entries, metrics = [], {}
 
 
-def load(name):
-    return Image.open(os.path.join(SRC, name)).convert("RGBA")
+def load(name, new=False):
+    return Image.open(os.path.join(SRC_NEW if new else SRC, name)).convert("RGBA")
 
 
 def components(img):
@@ -68,9 +70,16 @@ def rows_wider_than(mask, ratio):
 
 def main():
     # ---- 直接使用的物件 ----
-    for src, name in (("平台.png", "Platform"), ("门.png", "Door"), ("喷气口.png", "Nozzle"), ("按钮.png", "Button"),
-                      ("气泡.png", "Bubbles"), ("图层 81.png", "Star")):
+    for src, name in (("喷气口.png", "Nozzle"), ("按钮.png", "Button"), ("气泡.png", "Bubbles"), ("图层 81.png", "Star")):
         save(clean(load(src)), name, f"L1.{name}")
+    save(clean(load("门.png", True)), "Door", "L1.Door")
+
+    # ---- 平台：烟管鱼（10-18）。身体那一截才是能站的面：碰撞厚度 = 身体厚度，背鳍、尾巴、嘴从碰撞上下伸出去 ----
+    m = save(clean(load("新平台（烟管鱼）.png", True)), "Platform", "L1.Platform")
+    body = rows_wider_than(m, 0.6)
+    metrics["Platform.ArtH"] = int(m.shape[0])                     # 整张图的高度
+    metrics["Platform.ArtTop"] = int(body.min())                   # 图顶到鱼背（站的面）
+    metrics["Platform.H"] = int(body.max() - body.min() + 1)       # 碰撞厚度 = 身体厚度
 
     # ---- 水宝宝：圆 ----
     m = save(clean(load("水宝宝.png")), "WaterBaby", "L1.WaterBaby")
@@ -92,7 +101,7 @@ def main():
     metrics["Stake.BallBottom"] = int(m.shape[0] - ball.max() - 1)
 
     # ---- 鱼：身体中心、身体尺寸、背鳍尖（套圆环的尖刺） ----
-    m = save(clean(load("鱼.png")), "Fish", "L1.Fish")
+    m = save(clean(load("塑料小鱼新.png", True)), "Fish", "L1.Fish")
     body = rows_wider_than(m, 0.55)
     by0, by1 = body.min(), body.max()
     cols = np.nonzero(m[by0:by1 + 1].any(axis=0))[0]
@@ -110,7 +119,7 @@ def main():
     metrics["Fish.SpikeBaseY"] = round(body_cy - by0, 1)
 
     # ---- 水母：伞盖 ----
-    m = save(clean(load("水母.png")), "Jelly", "L1.Jelly")
+    m = save(clean(load("水母 新.png", True)), "Jelly", "L1.Jelly")
     dome = rows_wider_than(m, 0.7)
     h, w = m.shape
     dcy = (dome.min() + dome.max()) / 2.0

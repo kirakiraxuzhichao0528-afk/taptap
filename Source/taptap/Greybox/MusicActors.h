@@ -12,7 +12,7 @@ class ASwitchButton;
 /**
  * 移动平台（唱片 / 海报 / 钢琴键 / 普通平台）：整张图是实心平台，在 from、to 两点之间匀速往返（决策 M12）。
  * 填了 "switch" 时改为开关控制：开关被粘土压住 "delay" 秒后移向 to，开关空了回到 from（决策 M9）。
- * 布局 JSON：art、scale / w / h、artRotate、from [x, z]（中心）、to [x, z]、speed、pause（两头停顿秒数）、switch、delay
+ * 布局 JSON：art、scale / w / h、artRotate、from [x, z]（中心）、to [x, z]、speed、pause（两头停顿秒数）、switch、delay、phase、ringPass（圆环穿过）
  */
 UCLASS()
 class TAPTAP_API AMovingPlatform : public AGreyboxActor
@@ -55,7 +55,7 @@ private:
  * 角色碰到音符就挂上；滑块带着角色匀速滑到轨道尽头（到头后继续摆）；挂着时按空格松手，带着摆锤的速度飞出去。
  * 空摆锤 returnDelay 秒后滑回起点。
  * 布局 JSON：path [[x, z], ...]（轨道，第一个点是起点）、rope（绳长）、amplitude（摆角，度）、period（秒）、speed（滑动速度）、
- * release [水平倍数, 向上速度]、grab（音符的碰撞半径）、returnDelay、
+ * release [水平倍数, 向上速度]、grab（音符的碰撞半径）、returnDelay、grabHint、bob（"grip" = 圆环把手，套圈关03）、
  * art（五线谱图，默认 Top.Staff）、artCenter [x, z]、artWidth（高按图片比例）
  */
 UCLASS()
@@ -102,6 +102,11 @@ private:
 	FVector2D ReleaseBoost = FVector2D(1.4, 380.0);
 	float GrabRadius = 24.f;
 	float ReturnDelay = 2.f;
+	/** 第一次挂上时的提示（"grabHint"，套圈关03 的滑轨换个说法） */
+	FString GrabHint = TEXT("挂上摆锤了！按空格松手");
+	/** "bob": "hook"（套圈关03 的带鱼滑索，决策 L27）：挂钩的图从轨道垂到抓手处，跟着绳子的角度摆；不画绳子和滑块 */
+	bool bHook = false;
+	float HookLen = 0.f;
 
 	TWeakObjectPtr<AClayPlayer> Rider;
 	float Slide = 0.f;          // 滑块在轨道上走过的距离

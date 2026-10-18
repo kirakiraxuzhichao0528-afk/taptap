@@ -7,6 +7,7 @@
 #include "Top/TopTuning.h"
 #include "Top/TopStadium.h"
 #include "Top/TopMesh.h"
+#include "Top/TopSfx.h"
 #include "Greybox/FlatSpriteComponent.h"
 #include "Greybox/ClayTuning.h"
 #include "Greybox/ClaySettings.h"
@@ -195,6 +196,11 @@ float ATopGameMode::PickupRange() const
 
 void ATopGameMode::StartPlay()
 {
+	if (FParse::Param(FCommandLine::Get(), TEXT("TopSfxExport")))
+	{
+		const FString Dir = FPaths::ProjectSavedDir() / TEXT("TopSfx");
+		UE_LOG(LogTop, Display, TEXT("[Top] 音效导出 %d 个 → %s"), TopSfx::ExportAll(Dir), *Dir);
+	}
 	if (!bBuilt)
 	{
 		BuildLevel();
@@ -852,6 +858,7 @@ void ATopGameMode::Tick(float DeltaSeconds)
 	if (P && !P->IsAlive() && !bFailScreen && FailDelay < 0.f)
 	{
 		FailDelay = 1.5f;
+		TopSfx::Play(this, TopSfx::ESound::Topple, 1.f, 0.6f);
 	}
 	if (FailDelay >= 0.f && !bFailScreen)
 	{
@@ -859,6 +866,7 @@ void ATopGameMode::Tick(float DeltaSeconds)
 		if (FailDelay < 0.f)
 		{
 			bFailScreen = true;
+			TopSfx::Play(this, TopSfx::ESound::Lose);
 		}
 	}
 	UpdateCamera(SimDt, false);
@@ -1099,6 +1107,7 @@ void ATopGameMode::MakeOffers()
 	}
 	bChoosing = true;
 	CardRects.Reset();
+	TopSfx::Play(this, TopSfx::ESound::LevelUp);
 }
 
 void ATopGameMode::ChooseOffer(int32 Index)
@@ -1127,6 +1136,7 @@ void ATopGameMode::ChooseOffer(int32 Index)
 		Fx->Ripple(P->Pos, P->Radius * 2.2f, FLinearColor(1.f, 0.9f, 0.5f, 0.9f));
 	}
 	const int32 NewStar = P->Star(O.Part);
+	TopSfx::Play(this, NewStar >= FTopLoadout::MaxStar ? TopSfx::ESound::Star5 : TopSfx::ESound::CardPick);
 	ShowMessage(FString::Printf(TEXT("Lv %d  %s ★%d%s"), P->Level, TopParts::Name(O.Part), NewStar,
 		NewStar >= FTopLoadout::MaxStar ? *FString::Printf(TEXT("  质变「%s」"), TopParts::Star5Name(O.Part)) : TEXT("")), 2.5f);
 	UE_LOG(LogTop, Display, TEXT("[Top] 升到 %d 级：选了 %s（%d → %d 星）%s，半径 %.0f"), P->Level, TopParts::Name(O.Part), O.FromStar, NewStar,
@@ -1197,6 +1207,7 @@ void ATopGameMode::OnToppled(ATop* Dead, ATop* Killer)
 	if (Killer && Killer->IsPlayer())
 	{
 		++Kills;
+		TopSfx::Play(this, TopSfx::ESound::Topple, 0.8f, FMath::FRandRange(0.9f, 1.1f));
 	}
 }
 
@@ -1402,6 +1413,10 @@ void ATopGameMode::StepTop(ATop& Top, float Dt)
 				}
 				Top.Vel += DashDir * T.DashSpeed;
 				Top.DashTimer = T.DashTime;
+				if (Top.IsPlayer())
+				{
+					TopSfx::Play(this, TopSfx::ESound::Dash, 0.8f, bSecond ? 1.2f : 1.f);
+				}
 				if (bSecond)
 				{
 					Top.SecondDashLeft = 0.f;
@@ -2143,6 +2158,7 @@ ATop* ATopGameMode::SpawnBoss()
 			Fx->Ripple(Pos, R * 3.f, FLinearColor(1.f, 0.3f, 0.3f, 0.9f));
 		}
 		ShowMessage(TEXT("Boss 出现了！碰到它就会咬合 —— 先回满转速"), 4.f);
+		TopSfx::Play(this, TopSfx::ESound::BossAppear);
 		UE_LOG(LogTop, Display, TEXT("[Top] Boss 出场：半径 %.0f，转速 %.0f，位置 (%.0f, %.0f)"), R, B->Spin, Pos.X, Pos.Y);
 	}
 	return B;
@@ -2151,6 +2167,8 @@ ATop* ATopGameMode::SpawnBoss()
 void ATopGameMode::StartDuel(ATop& Player, ATop& TheBoss)
 {
 	bDuel = true;
+	TopSfx::Play(this, TopSfx::ESound::DuelStart);
+	GrindSfxTimer = 0.4f;
 	Boss = &TheBoss;
 	Duel = FTopDuelState();
 	Duel.PlayerSpin = Player.Spin;
@@ -2184,6 +2202,7 @@ void ATopGameMode::OnMashPressed()
 	if (bDuel && !Duel.IsOver())
 	{
 		MashTimes.Add(FPlatformTime::Seconds());
+		TopSfx::Play(this, TopSfx::ESound::Mash, 0.6f, FMath::FRandRange(0.95f, 1.1f));
 	}
 }
 
@@ -2211,6 +2230,13 @@ void ATopGameMode::TickDuel(float DeltaSeconds)
 	DuelClock += DeltaSeconds;
 	// 开头慢动作、结尾慢动作
 	const bool bOver = Duel.IsOver();
+	// 咬在一起时一直有金属摩擦声
+	GrindSfxTimer -= DeltaSeconds;
+	if (!bOver && GrindSfxTimer <= 0.f)
+	{
+		GrindSfxTimer = 0.2f;
+		TopSfx::Play(this, TopSfx::ESound::Grind, 0.5f, FMath::FRandRange(0.92f, 1.08f));
+	}
 	const float Scale = bOver ? 0.25f : DuelClock < T.DuelIntroTime ? T.DuelIntroScale : 1.f;
 	const float Dt = DeltaSeconds * Scale;
 	if (Fx)
@@ -2254,6 +2280,7 @@ void ATopGameMode::TickDuel(float DeltaSeconds)
 			DuelEndTimer = 1.6f;
 			const bool bWon = Duel.PlayerWon();
 			UE_LOG(LogTop, Display, TEXT("[Top] 咬合结束：%s，用时 %.1f 秒，玩家剩 %.0f，Boss 剩 %.0f"), bWon ? TEXT("玩家赢") : TEXT("玩家输"), Duel.Time, Duel.PlayerSpin, Duel.BossSpin);
+			TopSfx::Play(this, bWon ? TopSfx::ESound::Win : TopSfx::ESound::HitTaken);
 			if (bWon)
 			{
 				B->Topple();
@@ -2433,7 +2460,8 @@ void ATopGameMode::ConfirmReturn()
 	Result.LevelIndex = UTaptapGameInstance::TopLevelIndex;
 	Result.GoalsTotal = 2;
 	const ATop* P = PlayerTop.Get();
-	Result.GoalsDone = (P && P->Level >= FTopTuning::Get().MaxLevel ? 1 : 0) + (ClearTime > 0.f ? 1 : 0);
+	Result.GoalMask = (P && P->Level >= FTopTuning::Get().MaxLevel ? 1 : 0) | (ClearTime > 0.f ? 2 : 0);
+	Result.GoalsDone = (Result.GoalMask & 1) + ((Result.GoalMask >> 1) & 1);
 	UE_LOG(LogTop, Display, TEXT("[Top] 返回卧室：目标 %d / %d"), Result.GoalsDone, Result.GoalsTotal);
 	UTaptapGameInstance* GI = UTaptapGameInstance::Get(this);
 	if (GI && GI->ReturnToBedroom(Result))
@@ -2442,7 +2470,25 @@ void ATopGameMode::ConfirmReturn()
 	}
 	// 3D 卧室还没接上（同 2D 关卡，决策 F2），现在先整局重开
 	ResetLevel();
-	ShowMessage(TEXT("返回卧室（卧室还没接上，先重新开始本关）"), 3.f);
+	ShowMessage(TEXT("不是从房间进来的，先重新开始本关"), 3.f);
+}
+
+void ATopGameMode::FinishAutoTest()
+{
+	if (!FParse::Param(FCommandLine::Get(), TEXT("RoomReturnTest")))
+	{
+		FPlatformMisc::RequestExit(false);
+		return;
+	}
+	if (!bRoomReturnRequested)
+	{
+		bRoomReturnRequested = true;
+		UE_LOG(LogTop, Display, TEXT("[Flow] 自动测试走完，回 3D 房间"));
+		// 保险：90 秒还没离开关卡（没回成房间）就退出，不让测试窗口一直开着
+		FTimerHandle Fallback;
+		GetWorldTimerManager().SetTimer(Fallback, [] { UE_LOG(LogTemp, Warning, TEXT("[Flow] 90 秒没回到房间，测试退出")); FPlatformMisc::RequestExit(false); }, 90.f, false);
+		ConfirmReturn();
+	}
 }
 
 void ATopGameMode::ContinueFreePlay()
@@ -2716,6 +2762,11 @@ void ATopGameMode::StepShards(float Dt)
 				AddXp(bHarvest3 ? 1.25f : 1.f);
 				P->Spin = FMath::Min(P->SpinCap(), P->Spin + (T.ShardSpin + TopParts::RegenBonus(P->Star(ETopPart::Regen))) * (bHarvest3 ? 1.5f : 1.f));
 				Shards.RemoveAtSwap(i);
+				// 连着吸碎片音调一路往上（停 0.6 秒重新数）
+				const double Now = GetWorld()->GetRealTimeSeconds();
+				ShardStreak = Now - LastShardSfx < 0.6 ? ShardStreak + 1 : 0;
+				LastShardSfx = Now;
+				TopSfx::Play(this, TopSfx::ESound::Shard, 0.55f, 1.f + 0.04f * FMath::Min(ShardStreak, 15));
 				continue;
 			}
 			// 收割 4 件「收割者」：场上的碎片都自己飞过来
@@ -3026,6 +3077,17 @@ void ATopGameMode::OnImpact(ATop* A, ATop* B, const FVector2D& Point, const FVec
 		LastHit.OtherRadius = B ? (bPlayerA ? B->Radius : A->Radius) : 0.f;
 		LastHit.bCrit = bCrit;
 		LastHit.Time = GetWorld()->GetTimeSeconds();
+		// 音效：被撞（自己掉得多）/ 撞人（暴击更响）/ 撞墙，力度按接近速度
+		const float Force = FMath::Clamp(Closing / 900.f, 0.25f, 1.f);
+		if (B)
+		{
+			const bool bTaken = LastHit.DamageToPlayer > LastHit.DamageToOther;
+			TopSfx::Play(this, bTaken ? TopSfx::ESound::HitTaken : bCrit ? TopSfx::ESound::HitHeavy : TopSfx::ESound::HitLight, Force, FMath::FRandRange(0.93f, 1.08f));
+		}
+		else
+		{
+			TopSfx::Play(this, TopSfx::ESound::Wall, Force * 0.8f);
+		}
 		if (AutoShotTime >= 0.f)
 		{
 			if (B && SparkShotAt < 0.f)
@@ -3256,7 +3318,7 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 		Shot(AutoShotTime, TEXT("1"));
 		if (Crossed(AutoShotTime + 0.5f))
 		{
-			FPlatformMisc::RequestExit(false);
+			FinishAutoTest();
 		}
 		return;
 	}
@@ -3543,6 +3605,8 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 			{ TEXT("合理搭配 满转速 一般连打"), Reasonable, 1000.f, 0.5f },
 			{ TEXT("合理搭配 满转速 狂连打"), Reasonable, 1000.f, 1.f },
 			{ TEXT("合理搭配 半管转速 狂连打"), Reasonable, 500.f, 1.f },
+			{ TEXT("合理搭配 半管转速 不连打"), Reasonable, 500.f, 0.f },
+			{ TEXT("偏攻击的散搭配 半管 一般连打"), Spread, 500.f, 0.5f },
 			{ TEXT("偏攻击的散搭配 不连打"), Spread, 1000.f, 0.f },
 			{ TEXT("偏攻击的散搭配 狂连打"), Spread, 1000.f, 1.f },
 			{ TEXT("强搭配（锯齿环 5 星）"), Strong, 1000.f, 0.5f },
@@ -3813,11 +3877,11 @@ void ATopGameMode::TickAutoTest(float DeltaSeconds)
 			UE_LOG(LogTop, Display, TEXT("[Top] G-6：失败界面=%d，教学=%d，开场=%d"), bFailScreen ? 1 : 0, TutorialPage, IntroTimer >= 0.f ? 1 : 0);
 			// 返回卧室：报告目标完成数（这时 1 级、之前打赢过 Boss → 1 / 2）
 			ConfirmReturn();
-			FPlatformMisc::RequestExit(false);
+			FinishAutoTest();
 		}
 	}
 	if (Crossed(S + 130.f))
 	{
-		FPlatformMisc::RequestExit(false);
+		FinishAutoTest();
 	}
 }

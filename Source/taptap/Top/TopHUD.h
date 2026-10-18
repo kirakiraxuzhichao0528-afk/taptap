@@ -36,6 +36,8 @@ private:
 	void DrawTutorial(const ATopGameMode& GM);
 	/** UI 稿配色的纸张窗口（米白底、深棕边框、标题条） */
 	void DrawPaperWindow(const FBox2D& Rect, const FString& Title);
+	/** 任务栏（Mission 面板）样式的窗口：紫色标题条写白字（开场目标、操作教学，决策 T30） */
+	void DrawMissionWindow(const FBox2D& Rect, const FString& Title);
 
 	// ---- 参考坐标（1920x1080）下的绘制 ----
 	void RText(const FString& Str, float X, float Y, int32 Size, const FLinearColor& Color, float AlignX = 0.f);

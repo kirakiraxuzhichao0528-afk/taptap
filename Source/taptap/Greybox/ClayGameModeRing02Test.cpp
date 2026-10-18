@@ -93,7 +93,7 @@ namespace
 			SwimStep(3700.f, 40.f),
 			SwimStep(4300.f, 40.f),
 			ShotStep(TEXT("shot_r2_fish.png")),
-			SwimStep(4600.f, 40.f),
+			SwimStep(4420.f, 40.f), // 跷跷板加长后左端在 4590，停在板外面（决策 T33）
 			RS(E::Smash, TEXT("跷跷板")),
 			ShotStep(TEXT("shot_r2_seesaw.png")),
 			SwimStep(4300.f, 40.f),
@@ -128,7 +128,7 @@ void AClayGameMode::TickAutoTestRing02(float DeltaSeconds, float Prev)
 		}
 		if (Crossed(AutoShotTime + 1.5f))
 		{
-			FPlatformMisc::RequestExit(false);
+			FinishAutoTest();
 		}
 		return;
 	}
@@ -319,7 +319,7 @@ void AClayGameMode::TickAutoTestRing02(float DeltaSeconds, float Prev)
 		}
 		else if (MusicStage > Route.Num() && MusicStageTime > 1.f)
 		{
-			FPlatformMisc::RequestExit(false);
+			FinishAutoTest();
 		}
 		return;
 	}

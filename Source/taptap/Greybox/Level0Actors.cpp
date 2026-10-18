@@ -285,6 +285,20 @@ void ATutorialDirector::OnClick()
 	}
 }
 
+uint32 ATutorialDirector::AllowedFor(const FString& Wait)
+{
+	using G = AClayGameMode;
+	// 分裂相关的几句：Shift 一直能按（不小心退出了还能再进），前面几步学过的也能继续用；「旋转」那句松开鼠标不会放下
+	if (Wait == TEXT("reach")) { return G::AllowMove | G::AllowJump; }
+	if (Wait == TEXT("split")) { return G::AllowSplit; }
+	if (Wait == TEXT("shapes")) { return G::AllowSplit | G::AllowShape; }
+	if (Wait == TEXT("drag")) { return G::AllowSplit | G::AllowShape | G::AllowDrag; }
+	if (Wait == TEXT("rotate")) { return G::AllowSplit | G::AllowShape | G::AllowDrag | G::AllowRotate; }
+	if (Wait == TEXT("place")) { return G::AllowSplit | G::AllowShape | G::AllowDrag | G::AllowRotate | G::AllowPlace; }
+	if (Wait == TEXT("recall")) { return G::AllowRecall; }
+	return 0; // 旁白：全锁，点鼠标翻页
+}
+
 bool ATutorialDirector::IsStepDone(const FStep& S, AClayPlayer* P) const
 {
 	const AClayGameMode* GM = AClayGameMode::Get(this);
@@ -341,6 +355,7 @@ void ATutorialDirector::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	GM->TutorialAllow = AClayGameMode::AllowAll;
 	if (GM->bLampOff || GM->bComplete)
 	{
 		GM->DialogText.Reset();
@@ -364,6 +379,12 @@ void ATutorialDirector::Tick(float DeltaSeconds)
 			return;
 		}
 		SetStep(0);
+	}
+
+	// 引导弹窗期间只放开这句要求的操作（决策 T31）
+	if (Steps.IsValidIndex(Step))
+	{
+		GM->TutorialAllow = AllowedFor(Steps[Step].Wait);
 	}
 
 	// ---- 文本框：先显示插进来的旁白，再显示当前步骤 ----

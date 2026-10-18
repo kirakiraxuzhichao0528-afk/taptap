@@ -826,6 +826,10 @@ ATuba::ATuba()
 	BodyBox = CreateDefaultSubobject<UBoxComponent>(TEXT("BodyBox"));
 	BodyBox->SetupAttachment(Root);
 	ClayCollision::MakeSolid(BodyBox, ClayTags::Sticky);
+	UpperBox = CreateDefaultSubobject<UBoxComponent>(TEXT("UpperBox"));
+	UpperBox->SetupAttachment(Root);
+	ClayCollision::MakeSolid(UpperBox, ClayTags::Sticky);
+	UpperBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	RimLeft = CreateDefaultSubobject<UBoxComponent>(TEXT("RimLeft"));
 	RimLeft->SetupAttachment(Root);
 	ClayCollision::MakeSolid(RimLeft, ClayTags::Sticky);
@@ -870,8 +874,16 @@ void ATuba::Configure(const FJsonObject& Json)
 		const float BellL = FClayLevelArt::Get(TEXT("Tuba.BellLeft"), -Size.X * 0.5f);
 		const float BellR = FClayLevelArt::Get(TEXT("Tuba.BellRight"), Size.X * 0.5f);
 		SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), FClayTuning::Get().FloorZ)));
-		BodyBox->SetBoxExtent(FVector(Size.X * 0.5f, 60.0, BellZ * 0.5f));
-		BodyBox->SetRelativeLocation(FVector(0.0, 0.0, BellZ * 0.5f));
+		// 管身分上下两块（量自美术图的轮廓）：下半截（0～27% 高）只到图左边 14% 处，左下角的细管口外面空出来当出口（决策 T25）；
+		// 上半截（27% 高～喇叭口）往左宽到 37%
+		const float SplitZ = Size.Y * 0.27f;
+		const float LowL = -Size.X * 0.14f, LowR = Size.X * 0.49f;
+		const float UpL = -Size.X * 0.37f, UpR = Size.X * 0.45f;
+		BodyBox->SetBoxExtent(FVector((LowR - LowL) * 0.5f, 60.0, SplitZ * 0.5f));
+		BodyBox->SetRelativeLocation(FVector((LowL + LowR) * 0.5f, 0.0, SplitZ * 0.5f));
+		UpperBox->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		UpperBox->SetBoxExtent(FVector((UpR - UpL) * 0.5f, 60.0, (BellZ - SplitZ) * 0.5f));
+		UpperBox->SetRelativeLocation(FVector((UpL + UpR) * 0.5f, 0.0, (SplitZ + BellZ) * 0.5f));
 		// 喇叭口是斜的（左低右高）：斜边下面补一块转过的碰撞（借用灰盒的左边沿），触发区也沿斜边放
 		const FVector2D LipL(FClayLevelArt::Get(TEXT("Tuba.LipLeftX"), BellL), FClayLevelArt::Get(TEXT("Tuba.LipLeftZ"), BellZ));
 		const FVector2D LipR(FClayLevelArt::Get(TEXT("Tuba.LipRightX"), BellR), FClayLevelArt::Get(TEXT("Tuba.LipRightZ"), BellZ));

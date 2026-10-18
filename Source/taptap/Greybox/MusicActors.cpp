@@ -60,6 +60,17 @@ namespace
 		});
 	}
 
+	/** 套圈关03 的滑轨用的把手（"bob": "grip"）：一个圆环形的拉手，原点在中心 */
+	FGreyArt GripArt(const UObject* Ctx, float R)
+	{
+		const float S = R * 2.f + 8.f;
+		return Paint(Ctx, FString::Printf(TEXT("music_grip_%d"), (int32)R), S, S, FVector2D(0.5, 0.5), [&](FArtCanvas& C)
+		{
+			auto Sdf = [&](const FVector2f& P) { return FMath::Abs(ArtSdf::Circle(P, FVector2f(S * 0.5f, S * 0.5f), R - 4.f)) - 4.f; };
+			C.Shape(Sdf, Hex(0xC9D3DC), Hex(0x55606B), 2.f);
+		});
+	}
+
 	/** 绳子：细长条，原点在上端 */
 	FGreyArt RopeArt(const UObject* Ctx)
 	{
@@ -129,10 +140,23 @@ void AMovingPlatform::Configure(const FJsonObject& Json)
 	Delay = Num(Json, TEXT("delay"), 3.0);
 	Json.TryGetStringField(TEXT("switch"), SwitchId);
 	Alpha = FMath::Clamp((float)Num(Json, TEXT("phase"), 0.0), 0.f, 1.f);
+	// "ringPass": true：圆环穿过这块平台（套圈关03 按钮下面的浮动平台，决策 K14）
+	if (Bool(Json, TEXT("ringPass"), false))
+	{
+		Box->SetCollisionResponseToChannel(ClayCollision::RingChannel, ECR_Ignore);
+	}
 
 	Box->SetBoxExtent(FVector(Size.X * 0.5f, 60.0, Size.Y * 0.5f));
 	SetActorLocation(Clay2D::To3D(FMath::Lerp(From, To, (double)Alpha)));
-	Sprite->SetArt(GreyArt::FromManifest(this, ArtKey, [this] { return GreyArt::Platform(this, Size.X, Size.Y); }), bSideways ? FVector2D(Size.Y, Size.X) : Size);
+	FVector2D DrawSize = bSideways ? FVector2D(Size.Y, Size.X) : Size;
+	float DrawZ = 0.f;
+	// 烟管鱼平台：等比画，站的面对齐碰撞顶（决策 L23）
+	if (!bSideways && GreyArt::HasManifestArt(this, ArtKey))
+	{
+		GreyArt::PlatformArtLayout(ArtKey, Size, DrawSize, DrawZ);
+	}
+	Sprite->SetArt(GreyArt::FromManifest(this, ArtKey, [this] { return GreyArt::Platform(this, Size.X, Size.Y); }), DrawSize);
+	Sprite->SetRelativeLocation(FVector(0.0, Sprite->GetRelativeLocation().Y, DrawZ));
 	Sprite->SetRelativeRotation(Clay2D::AngleToRot(bSideways ? ArtRotate : 0.f));
 	Sprite->SetLayer(ClayLayer::Prop);
 	LabelOffsetZ = -(Size.Y * 0.5f + 18.f);
@@ -238,7 +262,37 @@ void AStaffRail::Configure(const FJsonObject& Json)
 	FVector2D ArtCenter = (Path[0] + Path.Last()) * 0.5 + FVector2D(0.0, 20.0);
 	ReadVec2(Json, TEXT("artCenter"), ArtCenter);
 	const float ArtW = Num(Json, TEXT("artWidth"), FMath::Abs(Path.Last().X - Path[0].X) + 240.f);
-	if (!ArtKey.IsEmpty() && GreyArt::HasManifestArt(this, ArtKey))
+	if (ArtKey == TEXT("zip") && GreyArt::HasManifestArt(this, TEXT("L1.ZipBody")))
+	{
+		// 带鱼滑索（决策 L27）：鱼尾 + 重复的鱼身 + 鱼头（朝滑行的方向），按关卡物件缩放，图中心对准轨道
+		StaffSprite->SetVisibility(false);
+		const float K = FClayTuning::Get().ObjectScale;
+		auto Fish = [this](const TCHAR* Key) { return GreyArt::FromManifest(this, Key, [this] { return GreyArt::Platform(this, 100.f, 20.f); }); };
+		const FGreyArt Tail = Fish(TEXT("L1.ZipTail")), Body = Fish(TEXT("L1.ZipBody")), Head = Fish(TEXT("L1.ZipHead"));
+		const bool bRight = Path.Last().X >= Path[0].X; // 鱼头朝滑行方向
+		const float H = Body.Size.Y * K;
+		const float TailW = Tail.Size.X * K, HeadW = Head.Size.X * K, BodyW = Body.Size.X * K;
+		const float Left = ArtCenter.X - ArtW * 0.5f, Right = ArtCenter.X + ArtW * 0.5f;
+		auto Piece = [&](const FGreyArt& Art, float X0, float W, float UMax, bool bFlip)
+		{
+			UFlatSpriteComponent* S = AddRuntimeSprite(RootComponent);
+			S->SetArt(Art, FVector2D(W, H));
+			S->SetUVRect(FVector2D(0.0, 0.0), FVector2D(UMax, 1.0));
+			S->SetFlipX(bFlip);
+			S->SetRelativeLocation(FVector(X0 + W * 0.5f, -80.0, Path[0].Y));
+			S->SetLayer(ClayLayer::BackProp);
+		};
+		// 鱼尾、鱼头各在一头；中间按鱼身宽重复，最后一节按剩下的长度截（每节多盖 1 像素，不露缝）
+		Piece(Tail, bRight ? Left : Right - TailW, TailW, 1.f, !bRight);
+		Piece(Head, bRight ? Right - HeadW : Left, HeadW, 1.f, !bRight);
+		const float B0 = Left + (bRight ? TailW : HeadW) - 1.f, B1 = Right - (bRight ? HeadW : TailW) + 1.f;
+		for (float X = B0; X < B1 - 0.5f; X += BodyW - 1.f)
+		{
+			const float W = FMath::Min(BodyW, B1 - X);
+			Piece(Body, X, W, W / BodyW, false);
+		}
+	}
+	else if (!ArtKey.IsEmpty() && GreyArt::HasManifestArt(this, ArtKey))
 	{
 		const FGreyArt Staff = GreyArt::FromManifest(this, ArtKey, [this] { return GreyArt::Platform(this, 100.f, 20.f); });
 		const float Aspect = Staff.Size.X > 0.f ? (float)(Staff.Size.Y / Staff.Size.X) : 0.18f;
@@ -253,10 +307,24 @@ void AStaffRail::Configure(const FJsonObject& Json)
 
 	RopeSprite->SetArt(RopeArt(this), FVector2D(6.0, Rope));
 	RopeSprite->SetLayer(ClayLayer::Prop + 4);
-	BobSprite->SetArt(BobArt(this, GrabRadius * 0.75f));
+	Json.TryGetStringField(TEXT("grabHint"), GrabHint);
+	FString BobStyle;
+	Json.TryGetStringField(TEXT("bob"), BobStyle);
+	BobSprite->SetArt(BobStyle == TEXT("grip") ? GripArt(this, GrabRadius) : BobArt(this, GrabRadius * 0.75f));
 	BobSprite->SetLayer(ClayLayer::Prop + 5);
 	SliderSprite->SetArt(SliderArt(this));
 	SliderSprite->SetLayer(ClayLayer::Prop + 5);
+	bHook = BobStyle == TEXT("hook") && GreyArt::HasManifestArt(this, TEXT("L1.ZipHook"));
+	if (bHook)
+	{
+		// 挂钩：顶上的环挂在轨道上，钩子弯的地方就是抓手（绳长 + 抓取半径）
+		const FGreyArt Hook = GreyArt::FromManifest(this, TEXT("L1.ZipHook"), [this] { return GripArt(this, GrabRadius); });
+		HookLen = Rope + GrabRadius;
+		BobSprite->SetArt(Hook, FVector2D(HookLen * Hook.Size.X / FMath::Max(Hook.Size.Y, 1.f), HookLen));
+		RopeSprite->SetVisibility(false);
+		SliderSprite->SetVisibility(false);
+		BobSprite->SetLayer(ClayLayer::Player + 1); // 画在角色前面：看起来是角色抓着钩子
+	}
 	LabelOffsetZ = 0.f;
 	UpdateVisual();
 }
@@ -305,7 +373,7 @@ void AStaffRail::Grab(AClayPlayer* Player)
 	UE_LOG(LogTemp, Display, TEXT("[Staff] %s：挂上摆锤（滑块 %.0f / %.0f）"), *Label, Slide, PathLength);
 	if (AClayGameMode* GM = AClayGameMode::Get(this))
 	{
-		GM->ShowMessage(bHintShown ? FString(TEXT("挂上了！")) : FString(TEXT("挂上摆锤了！按空格松手")), 2.f);
+		GM->ShowMessage(bHintShown ? FString(TEXT("挂上了！")) : GrabHint, 2.f);
 	}
 	bHintShown = true;
 }
@@ -399,5 +467,12 @@ void AStaffRail::UpdateVisual()
 	SliderSprite->SetRelativeLocation(FVector(Pivot.X, 10.0, Pivot.Y));
 	RopeSprite->SetRelativeLocation(FVector(Pivot.X, 8.0, Pivot.Y));
 	RopeSprite->SetRelativeRotation(Clay2D::AngleToRot(Angle));
+	if (bHook)
+	{
+		// 挂钩从轨道垂下来，跟着绳子的角度摆
+		const FVector2D Mid = Pivot + Clay2D::Rotate(FVector2D(0.0, -HookLen * 0.5f), Angle);
+		BobSprite->SetRelativeLocationAndRotation(FVector(Mid.X, 12.0, Mid.Y), Clay2D::AngleToRot(Angle));
+		return;
+	}
 	BobSprite->SetRelativeLocation(FVector(BobPos.X, 12.0, BobPos.Y));
 }

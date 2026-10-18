@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Greybox/ClayTuning.h"
+#include "Greybox/GreyboxArt.h"
 #include "GreyboxActors.generated.h"
 
 class FJsonObject;
@@ -92,7 +93,19 @@ private:
 	float ArtRotate = 0.f;
 };
 
-/** 背景 + 地面图 + 漂浮气泡 + 游戏机边框 */
+/** 游戏机外壳上的一个装饰（贝壳、沙钱、海星，决策 L25）：Rect 是 1920x1080 画面里的位置，由 HUD 画 */
+struct FFrameDecor
+{
+	FString Art;
+	FBox2D Rect;
+};
+
+/**
+ * 背景 + 地面图 + 漂浮气泡 + 游戏机边框。
+ * 布局 JSON 根节点："background"（整张背景图的 key）、"frame"（边框 key，"" = 没有边框）、
+ * "backdrop"（分层背景的配置文件，相对 Content，例如 Art/Backdrop_Sea.json；有它时不画整张背景，决策 L24）、
+ * "frameDecor"（外壳装饰的配置文件，例如 Art/FrameDecor_Sea.json，决策 L25）
+ */
 UCLASS()
 class TAPTAP_API ABackdrop : public AGreyboxActor
 {
@@ -100,14 +113,43 @@ class TAPTAP_API ABackdrop : public AGreyboxActor
 
 public:
 	ABackdrop();
-	/** 读取布局 JSON 根节点的 "background" / "frame"（资源清单里的 key） */
 	virtual void Configure(const FJsonObject& Json) override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	const TArray<FFrameDecor>& GetFrameDecor() const { return FrameDecor; }
+
 private:
+	/** 分层背景的一层（一份拷贝）：卷轴关卡里 depth < 1 的层每 TileW 重复一次 */
+	struct FSeaLayer
+	{
+		FGreyArt Main, Alt;
+		FVector2D Center = FVector2D::ZeroVector; // 画面像素（y 朝下）
+		FVector2D Size = FVector2D::ZeroVector;
+		float Depth = 1.f, Sway = 0.f, Period = 6.f, Phase = 0.f, Drift = 0.f, Wrap = 0.f, Bob = 0.f, Opacity = 1.f;
+		FVector3f Pulse = FVector3f(1.f, 1.f, 1.f);   // 最低、最高、周期
+		FVector3f Blink = FVector3f(0.f, 0.f, 0.f);   // 最短间隔、最长间隔、持续
+		float NextBlink = 0.f, BlinkLeft = 0.f;
+		int32 SpriteIndex = 0;
+	};
+	void BuildLayers(const FString& RelPath);
+	void TickLayers(float DeltaSeconds);
+
 	FString BackgroundKey = TEXT("L1.Background");
 	FString FrameKey = TEXT("Common.Frame");
+	FString BackdropPath;
+	FString FrameDecorPath;
+	TArray<FFrameDecor> FrameDecor;
+	TArray<FSeaLayer> Layers;
+	UPROPERTY()
+	TArray<TObjectPtr<UFlatSpriteComponent>> LayerSprites;
+	/** 泡沫：两张上下接着，一直往上飘 */
+	UPROPERTY()
+	TArray<TObjectPtr<UFlatSpriteComponent>> FoamSprites;
+	FVector2D FoamPos = FVector2D::ZeroVector;
+	FVector2D FoamSize = FVector2D::ZeroVector;
+	float FoamRise = 0.f;
+	float LayerTime = 0.f;
 
 	UPROPERTY()
 	TObjectPtr<UFlatSpriteComponent> Background;
@@ -172,6 +214,8 @@ private:
 	TArray<TWeakObjectPtr<AActor>> PadWeights;
 	float Width = 60.f;
 	float Height = 46.f;
+	float Bottom = 0.f;
+	float FlowTop = 566.f;
 	float FlowWidth = 85.f;
 	bool bArtFlow = false;
 	float BeamArtHeight = 423.f;
@@ -299,11 +343,19 @@ public:
 	void SetVelocity2D(const FVector2D& Velocity);
 	void AttachToPeg(int32 PegIndex, bool bSnap);
 	void Launch(const FVector2D& Velocity);
+	/**
+	 * 沿固定的弧线飞到 To（套圈关02 的跷跷板，决策 T20）：飞行中不受物理、不碰东西，最高点 ApexZ；
+	 * 到了以后从那里自由下落，正好套进下面的桩
+	 */
+	void FlyTo(const FVector2D& To, float ApexZ);
+	bool IsFlying() const { return FlyDuration > 0.f; }
 	/** 被送圈平台托着（套圈关02，决策 K3）：不受物理，位置由平台每帧设置；放开时从当前位置自由下落 */
 	void SetHeld(bool bInHeld);
 	bool IsHeld() const { return bHeld; }
 	/** 跷跷板的圆环：掉到地面 1 秒后回到这个跷跷板上（决策 K8） */
 	TWeakObjectPtr<class ASeesaw> ResetSeesaw;
+	/** 回原位后重新挂起来（套圈关03 按钮下面的圆环，决策 K18） */
+	bool bRehangAtHome = false;
 	EState GetState() const { return State; }
 	bool IsFree() const { return State == EState::Free; }
 
@@ -328,6 +380,12 @@ private:
 	FVector Home = FVector::ZeroVector;
 	float FloorTime = 0.f;
 	bool bHeld = false;
+	/** FlyTo：起点、终点、弧线中间的控制点高度；FlyDuration > 0 表示正在飞 */
+	FVector2D FlyFrom = FVector2D::ZeroVector;
+	FVector2D FlyEnd = FVector2D::ZeroVector;
+	float FlyControlZ = 0.f;
+	float FlyDuration = 0.f;
+	float FlyTime = 0.f;
 };
 
 /**
@@ -449,6 +507,9 @@ private:
 	bool bHasRing = true;
 	bool bRingReset = false;
 	FString RingLabel;
+	/** "targetX"：弹出的圆环沿固定弧线飞到离这个 x 最近的空桩上（< 0 = 按 launch 速度用物理弹，决策 T20）；"apexZ"：弧线最高点 */
+	float TargetX = -1.f;
+	float ApexZ = 450.f;
 };
 
 /** 出口：3 个圆环都套上后从下方缓缓升起 */

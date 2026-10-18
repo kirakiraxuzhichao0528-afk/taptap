@@ -130,6 +130,8 @@ struct FClayTuning
 	// ---- 关卡规则 ----
 	/** 掉到地面：角色回出生点、放下的粘土全部收回，自由的圆环回原位（音乐关02 / 03，决策 M4、M10） */
 	bool bFallReset = false;
+	/** 只有圆环掉到地面 1 秒后回原位，角色掉到地面不回起点（套圈关03 的地面能走，决策 K16、K18） */
+	bool bRingFloorReset = false;
 
 	static FClayTuning& Get();
 	void LoadFromJson(const TSharedPtr<FJsonObject>& Json);

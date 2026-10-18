@@ -206,9 +206,77 @@ void AGreyboxHUD::DrawNotice(const FString& Str, float CenterX, float Top, const
 	const FVector2D Sz = RefTextSize(Str, 18);
 	const FVector2D WinSize(FMath::Max(Sz.X + 120.f, 260.f), Sz.Y + 70.f);
 	const FBox2D Win(FVector2D(CenterX - WinSize.X * 0.5f, Top), FVector2D(CenterX + WinSize.X * 0.5f, Top + WinSize.Y));
+	if (bMissionNotice)
+	{
+		// 任务栏样式：文字写在紫色顶条下面的第一行纸上
+		const FBox2D Box(Win.Min, Win.Max + FVector2D(0.0, 30.0));
+		DrawMissionBox(Box);
+		const FVector2D P = Ref(CenterX + 18.f, Top + 58.f);
+		Text(Str, P.X, P.Y, 18, Color, 0.5f);
+		return;
+	}
 	DrawNoteBook(Win);
 	const FVector2D P = Ref(CenterX, Top + 46.f);
 	Text(Str, P.X, P.Y, 18, Color, 0.5f);
+}
+
+void AGreyboxHUD::DrawMissionBox(const FBox2D& RefRect, float Opacity)
+{
+	UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(this);
+	const FGreyArt Art = Sub ? Sub->FindArt(TEXT("UI.MissionPanel")) : FGreyArt();
+	if (!Art.Texture)
+	{
+		const FBox2D S = RefBox(RefRect);
+		Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, FLinearColor(Paper.R, Paper.G, Paper.B, Paper.A * Opacity));
+		Frame(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Ink, 2.f);
+		return;
+	}
+	// 图 314 x 299（量自 art/UI切图/MissionPanel.png）：上 0～82（紫条 + 第一行），中间一行 82～121（横线 + 圆孔），
+	// 下 201～299（两行 + 折角 + 底边）；左 0～56（边框 + 圆孔那一列），右 250～314（折角 + 右边框）
+	const float TexW = (float)Art.Size.X, TexH = (float)Art.Size.Y;
+	const float Xs[4] = { 0.f, 56.f, 250.f, TexW };
+	const float RowTop[2] = { 0.f, 82.f };
+	const float RowMid[2] = { 82.f, 121.f };
+	const float RowBot[2] = { 201.f, TexH };
+	const FVector2D Size = RefRect.GetSize();
+	const float Dx[4] = { 0.f, Xs[1], (float)Size.X - (TexW - Xs[2]), (float)Size.X };
+	auto Strip = [&](float DestY, float DestH, float SrcY0, float SrcY1)
+	{
+		for (int32 c = 0; c < 3; ++c)
+		{
+			if (Dx[c + 1] <= Dx[c] || DestH <= 0.f)
+			{
+				continue;
+			}
+			const FBox2D Piece(RefRect.Min + FVector2D(Dx[c], DestY), RefRect.Min + FVector2D(Dx[c + 1], DestY + DestH));
+			const FBox2D S = RefBox(Piece);
+			FCanvasTileItem Tile(S.Min, Art.Texture->GetResource(), S.GetSize(),
+				FVector2D(Xs[c] / TexW, SrcY0 / TexH), FVector2D(Xs[c + 1] / TexW, SrcY1 / TexH), FLinearColor(1.f, 1.f, 1.f, Opacity));
+			Tile.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Tile);
+		}
+	};
+	const float TopH = RowTop[1] - RowTop[0];
+	const float BotH = RowBot[1] - RowBot[0];
+	const float MidH = RowMid[1] - RowMid[0];
+	// 很矮的框：上下各压一半
+	if (Size.Y < TopH + BotH)
+	{
+		const float K = (float)Size.Y / (TopH + BotH);
+		Strip(0.f, TopH * K, RowTop[0], RowTop[0] + TopH * K);
+		Strip(TopH * K, BotH * K, RowBot[1] - BotH * K, RowBot[1]);
+		return;
+	}
+	Strip(0.f, TopH, RowTop[0], RowTop[1]);
+	float Y = TopH;
+	const float BodyEnd = (float)Size.Y - BotH;
+	while (Y < BodyEnd - 0.5f)
+	{
+		const float H = FMath::Min(MidH, BodyEnd - Y);
+		Strip(Y, H, RowMid[0], RowMid[0] + H);
+		Y += H;
+	}
+	Strip(BodyEnd, BotH, RowBot[0], RowBot[1]);
 }
 
 void AGreyboxHUD::Highlight(const FBox2D& RefRect, bool bStrong)
@@ -266,7 +334,7 @@ void AGreyboxHUD::DrawPauseMenu(const FGreyboxPauseMenu& Menu)
 		{
 			// 关机警告的稿子没有问句，补一句
 			const FVector2D P = Ref(L.ConfirmQuestion.GetCenter().X, L.ConfirmQuestion.Min.Y - 2.f);
-			Text(TEXT("是否要返回卧室？"), P.X, P.Y, 16, Ink, 0.5f);
+			Text(TEXT("是否要返回房间？"), P.X, P.Y, 16, Ink, 0.5f);
 		}
 		AddHit(TEXT("item_0"), L.ConfirmOk);
 		AddHit(TEXT("item_1"), L.ConfirmCancel);

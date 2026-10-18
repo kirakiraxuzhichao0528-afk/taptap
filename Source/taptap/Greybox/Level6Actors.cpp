@@ -1,4 +1,5 @@
 #include "Greybox/Level6Actors.h"
+#include "Greybox/ClaySettings.h"
 #include "Greybox/ClayGameMode.h"
 #include "Greybox/ClayPiece.h"
 #include "Greybox/ClayPlayer.h"
@@ -578,5 +579,6 @@ void ClaySfx::PlayCoin(const UObject* WorldContext)
 	Wave->SoundGroup = SOUNDGROUP_Default;
 	Wave->bLooping = false;
 	Wave->QueueAudio(Pcm.GetData(), Pcm.Num());
-	UGameplayStatics::PlaySound2D(World, Wave, 0.7f);
+	// 音量跟着系统设置的总音量 × 音效音量（决策 T34）
+	UGameplayStatics::PlaySound2D(World, Wave, 0.7f * FClaySettings::Get().MasterVolume * FClaySettings::Get().SfxVolume);
 }

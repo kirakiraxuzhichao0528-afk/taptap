@@ -30,6 +30,16 @@ private:
 	// ---- 各部分 ----
 	void DrawTopBar(AClayGameMode* GM, AClayPlayerController* PC, AClayPlayer* Player);
 	void DrawMission(AClayGameMode* GM, AClayPlayer* Player);
+	/** Mission 面板在屏幕上有没有压住角色或平台（决策 T22） */
+	bool IsMissionCovering(AClayGameMode* GM, AClayPlayer* Player) const;
+	/** 参考坐标的一块矩形在屏幕上有没有压住角色或平台（任务栏、外壳装饰共用） */
+	bool IsRectCovering(const FBox2D& RefRect, AClayGameMode* GM, AClayPlayer* Player) const;
+	/** 游戏机外壳上的装饰（贝壳、沙钱、海星，决策 L25）：压住角色 / 平台时变成 75% 透明 */
+	void DrawFrameDecor(AClayGameMode* GM, AClayPlayer* Player);
+	TArray<float> DecorAlpha;
+	/** Mission 面板的不透明度：压住角色 / 平台时 0.3（70% 透明），否则 1；平滑过渡 */
+	float MissionAlpha = 1.f;
+	double MissionAlphaTime = -1.0;
 	void DrawPauseMenu(AClayPlayerController* PC);
 	void DrawComplete(AClayGameMode* GM);
 	/** 引导关：文本框（顶部栏下面）、剧情漫画（有美术图画图，否则灰盒）、圆形转场 */

@@ -8,6 +8,7 @@
 #include "Greybox/GreyboxArt.h"
 #include "Greybox/GreyboxPauseMenu.h"
 #include "Engine/Canvas.h"
+#include "EngineUtils.h"
 #include "Engine/Texture2D.h"
 #include "Engine/Font.h"
 #include "Engine/FontFace.h"
@@ -131,16 +132,86 @@ void AClayHUD::DrawTopBar(AClayGameMode* GM, AClayPlayerController* PC, AClayPla
 // Mission 面板
 // ============================================================================
 
+bool AClayHUD::IsMissionCovering(AClayGameMode* GM, AClayPlayer* Player) const
+{
+	const FClayUILayout& L = FClayUILayout::Get();
+	return L.MissionPanel.bIsValid && IsRectCovering(L.MissionPanel, GM, Player);
+}
+
+void AClayHUD::DrawFrameDecor(AClayGameMode* GM, AClayPlayer* Player)
+{
+	const ABackdrop* Backdrop = nullptr;
+	for (TActorIterator<ABackdrop> It(GetWorld()); It; ++It)
+	{
+		Backdrop = *It;
+		break;
+	}
+	if (!Backdrop)
+	{
+		return;
+	}
+	const TArray<FFrameDecor>& Decor = Backdrop->GetFrameDecor();
+	DecorAlpha.SetNum(Decor.Num());
+	const float Dt = FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f);
+	for (int32 i = 0; i < Decor.Num(); ++i)
+	{
+		const float Target = IsRectCovering(Decor[i].Rect, GM, Player) ? 0.25f : 1.f;
+		DecorAlpha[i] = DecorAlpha[i] <= 0.f ? Target : FMath::FInterpConstantTo(DecorAlpha[i], Target, Dt, 3.f);
+		DrawArt(*Decor[i].Art, Decor[i].Rect, FLinearColor(1.f, 1.f, 1.f, DecorAlpha[i]));
+	}
+}
+
+bool AClayHUD::IsRectCovering(const FBox2D& RefRect, AClayGameMode* GM, AClayPlayer* Player) const
+{
+	const FBox2D Panel = RefBox(RefRect);
+	// 世界里的包围盒 → 屏幕上的矩形
+	auto ScreenOf = [this](const FBox& B)
+	{
+		const FVector2D A = WorldToScreen(FVector(B.Min.X, 0.0, B.Max.Z));
+		const FVector2D C = WorldToScreen(FVector(B.Max.X, 0.0, B.Min.Z));
+		return FBox2D(FVector2D(FMath::Min(A.X, C.X), FMath::Min(A.Y, C.Y)), FVector2D(FMath::Max(A.X, C.X), FMath::Max(A.Y, C.Y)));
+	};
+	if (Player && Panel.Intersect(ScreenOf(Player->GetComponentsBoundingBox())))
+	{
+		return true;
+	}
+	// 平台：布局里有名字的物件上挡人的碰撞体（四周的边界墙没有名字，不算）
+	TArray<AGreyboxActor*> Labeled;
+	GM->GetLabeledActors(Labeled);
+	for (const AGreyboxActor* A : Labeled)
+	{
+		bool bHit = false;
+		A->ForEachComponent<UPrimitiveComponent>(false, [&](const UPrimitiveComponent* Comp)
+		{
+			if (!bHit && Comp->IsCollisionEnabled() && Comp->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
+			{
+				bHit = Panel.Intersect(ScreenOf(Comp->Bounds.GetBox()));
+			}
+		});
+		if (bHit)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void AClayHUD::DrawMission(AClayGameMode* GM, AClayPlayer* Player)
 {
 	const FClayUILayout& L = FClayUILayout::Get();
-	if (!DrawArt(TEXT("UI.MissionPanel"), L.MissionPanel) && L.MissionPanel.bIsValid)
+	// 压住角色 / 平台时变成 70% 透明（决策 T22）
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	const float Dt = MissionAlphaTime < 0.0 ? 1.f : (float)FMath::Min(Now - MissionAlphaTime, 0.1);
+	MissionAlphaTime = Now;
+	MissionAlpha = FMath::FInterpConstantTo(MissionAlpha, IsMissionCovering(GM, Player) ? 0.3f : 1.f, Dt, 3.f);
+	const FLinearColor Fade(1.f, 1.f, 1.f, MissionAlpha);
+	if (!DrawArt(TEXT("UI.MissionPanel"), L.MissionPanel, Fade) && L.MissionPanel.bIsValid)
 	{
 		const FBox2D S = RefBox(L.MissionPanel);
-		Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Paper);
+		Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, FLinearColor(Paper.R, Paper.G, Paper.B, Paper.A * MissionAlpha));
 	}
-	DrawArt(TEXT("UI.MissionIcons"), L.MissionIcons);
-	DrawArt(TEXT("UI.MissionTitle"), L.MissionTitle);
+	DrawArt(TEXT("UI.MissionIcons"), L.MissionIcons, Fade);
+	DrawArt(TEXT("UI.MissionTitle"), L.MissionTitle, Fade);
 
 	auto TextAt = [&](const TCHAR* Slot, const FString& Str, const FLinearColor& Color)
 	{
@@ -155,7 +226,7 @@ void AClayHUD::DrawMission(AClayGameMode* GM, AClayPlayer* Player)
 				Size = FMath::Max(11, FMath::FloorToInt(Size * Room / Width));
 			}
 			const FVector2D P = Ref(R->Min.X, R->Min.Y - 1.f);
-			Text(Str, P.X, P.Y, Size, Color);
+			Text(Str, P.X, P.Y, Size, FLinearColor(Color.R, Color.G, Color.B, Color.A * MissionAlpha));
 		}
 	};
 
@@ -178,7 +249,7 @@ void AClayHUD::DrawMission(AClayGameMode* GM, AClayPlayer* Player)
 		if (L.MissionChecks.IsValidIndex(i))
 		{
 			const FBox2D S = RefBox(L.MissionChecks[i]);
-			Frame(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Ink, 2.f * UIScale);
+			Frame(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, FLinearColor(Ink.R, Ink.G, Ink.B, Ink.A * MissionAlpha), 2.f * UIScale);
 			if (bComplete)
 			{
 				const FVector2D A = S.Min + S.GetSize() * FVector2D(0.18, 0.5);
@@ -186,8 +257,9 @@ void AClayHUD::DrawMission(AClayGameMode* GM, AClayPlayer* Player)
 				const FVector2D C = S.Min + S.GetSize() * FVector2D(0.88, 0.12);
 				FCanvasLineItem L1(A, B), L2(B, C);
 				L1.LineThickness = L2.LineThickness = 3.f * UIScale;
-				L1.SetColor(CheckGreen);
-				L2.SetColor(CheckGreen);
+				const FLinearColor Check(CheckGreen.R, CheckGreen.G, CheckGreen.B, CheckGreen.A * MissionAlpha);
+				L1.SetColor(Check);
+				L2.SetColor(Check);
 				Canvas->DrawItem(L1);
 				Canvas->DrawItem(L2);
 			}
@@ -511,6 +583,7 @@ void AClayHUD::DrawHUD()
 		}
 		return;
 	}
+	DrawFrameDecor(GM, Player);
 	DrawIris(GM, Player);
 	DrawTopBar(GM, PC, Player);
 	DrawMission(GM, Player);

@@ -295,6 +295,13 @@ private:
 	FVector2D DuelCenter = FVector2D::ZeroVector;
 	float DuelAngle = 0.f;
 	float DuelClock = 0.f;
+	// 音效（决策 T34）：咬合摩擦声的间隔、连着吸碎片的计数（音调往上走）
+	float GrindSfxTimer = 0.f;
+	/** 自动测试走完：平时退出；带 -RoomReturnTest 时回 3D 房间（决策 F14） */
+	void FinishAutoTest();
+	bool bRoomReturnRequested = false;
+	int32 ShardStreak = 0;
+	double LastShardSfx = -10.0;
 	float DuelEndTimer = 0.f;
 	float DuelSparkTimer = 0.f;
 	TArray<double> MashTimes;

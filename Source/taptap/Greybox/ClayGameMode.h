@@ -75,7 +75,7 @@ public:
 
 	/** F5：重新读取 JSON 并重建关卡 */
 	void ResetLevel();
-	/** F2（调试）：引导关（0）→ 关卡1 → 套圈关02（6）→ 关卡2 → 音乐关02（4）→ 音乐关03（5）→ 陀螺关 → 引导关（决策 M1、K1） */
+	/** F2（调试）：引导关（0）→ 关卡1 → 套圈关02（6）→ 套圈关03（7）→ 关卡2 → 音乐关02（4）→ 音乐关03（5）→ 陀螺关 → 引导关（决策 M1、K1、K11） */
 	void SwitchLevel();
 	/** 关卡名（提示文字用） */
 	static FString LevelDisplayName(int32 Index);
@@ -84,6 +84,8 @@ public:
 	 * 引导关掉到地板回检查点（决策 F5）、音乐关掉到地面回起点（决策 M4）共用
 	 */
 	void SendPlayerTo(AClayPlayer* Player, const FVector2D& Feet);
+	/** 放下的粘土不管多远全部飞回身上（套圈关03 出玻璃管，决策 K19）；返回收回了几块 */
+	int32 RecallAllPieces(AClayPlayer* Player);
 
 	// ---- 水流 ----
 	FFlowSample SampleFlow(const FVector& Pos, const AActor* Who) const;
@@ -123,6 +125,10 @@ public:
 	void ReturnToBedroom();
 	/** 完成了几个任务目标（Mission 里每一项算一个目标，进度满了算完成；没有任务项时按是否通关算 1 个） */
 	void GetGoalProgress(int32& OutDone, int32& OutTotal) const;
+	/** 本关结果（目标完成数、哪几个完成了），交给 3D 房间 */
+	struct FGreyboxLevelResult MakeLevelResult() const;
+	/** 自动测试走完：平时退出游戏；带 -RoomReturnTest 时改成「报告目标 → 回 3D 房间」（测整个循环，决策 F14） */
+	void FinishAutoTest();
 	/** 系统设置里的亮度：相机后处理的曝光补偿 */
 	void ApplyDisplaySettings();
 
@@ -135,6 +141,17 @@ public:
 	int32 GetTutorialEventCount(ETutorialEvent Event) const { return TutorialEvents[(int32)Event]; }
 	/** 选到过的形状（按位：1 << 形状） */
 	uint8 TutorialShapesSeen = 0;
+	/**
+	 * 引导弹窗期间玩家能做的操作（按位，决策 T31）：引导流程每帧按当前那句设置，只放开那句要求的操作；
+	 * 旁白句子 = 0（全锁，点鼠标翻页）。没有引导流程的关卡一直是 AllowAll
+	 */
+	enum ETutorialAllow : uint32
+	{
+		AllowMove = 1 << 0, AllowJump = 1 << 1, AllowSplit = 1 << 2, AllowShape = 1 << 3, AllowDrag = 1 << 4,
+		AllowRotate = 1 << 5, AllowPlace = 1 << 6, AllowRecall = 1 << 7, AllowInteract = 1 << 8, AllowAll = 0xFFFFFFFFu
+	};
+	uint32 TutorialAllow = AllowAll;
+	bool Allows(uint32 Bits) const { return (TutorialAllow & Bits) == Bits; }
 	/** 下方文本框（引导流程写入，HUD 显示）；空 = 不显示。bDialogWaitAction：这句在等玩家操作 */
 	FString DialogText;
 	bool bDialogWaitAction = false;
@@ -242,9 +259,12 @@ private:
 	void TickAutoTestLevel0(float DeltaSeconds, float Prev);
 	void TickAutoTestMusic(float DeltaSeconds, float Prev);
 	void TickAutoTestRing02(float DeltaSeconds, float Prev);
+	void TickAutoTestRing03(float DeltaSeconds, float Prev);
 	/** 掉到地面回起点（决策 M4） */
 	void TickFallReset();
 	void TickIris(float DeltaSeconds);
+
+	bool bRoomReturnRequested = false;
 
 	int32 TutorialEvents[(int32)ETutorialEvent::Count] = {};
 	TWeakObjectPtr<ATutorialDirector> Tutorial;

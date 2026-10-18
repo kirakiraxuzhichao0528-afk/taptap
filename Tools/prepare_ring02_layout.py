@@ -39,7 +39,7 @@ o.append(O(type="Spawn", x=1400, z=500))
 o.append(plat("出生平台", 1197, 1511, 500))
 o.append(plat("放青色泡泡的平台", 860, 1100, 540))          # 草图 y 54（≈ 667）；可玩区只有 783 高、主角 149，平台太高一跳就撞顶，第一屏整体往下挪
 o.append(baby("奖励水宝宝A（青色泡泡）", 920, 540))      # 偏左放，右边留出主角落脚的地方
-o.append(plat("中间平台（往左用长条搭坡）", 536, 718, 520))
+o.append(plat("中间平台（往左用长条搭坡）", 520, 800, 520))          # 加宽（原 536～718）：角色站在上面时旁边还有地方放粘土（决策 T33）
 o.append(plat("按钮平台", 20, 236, 420))
 o.append(O([("type", "RingFeeder"), ("label", "送圈按钮（踩住：平台伸出去托着圆环）"), ("x", 128), ("z", 420),
             ("arm", [236, 420]), ("maxLength", 600), ("speed", 130), ("thickness", PLAT_H), ("rings", 2), ("ringLabel", "按钮送的圆环")]))
@@ -48,17 +48,21 @@ o.append(O(type="Stick", label="珊瑚2", x=778, z=49, scale=1.4))
 o.append(coins([(206, 276), (517, 276)], 34))
 o.append(coins([(206, 227), (517, 227)], 34))
 # ---------------- 水下 ----------------
+# 水下管道挪到上方管道（x 1961）旁边，上下两个管口在同一屏里（决策 T21）；锯齿金币跟着缩短到管道前
+PIPE_X = 2480
 zig = []
 x = 1354
-for i in range(11):
+for i in range(8):
     zig.append((x + i * 143, 240 if i % 2 == 0 else 90))
 o.append(coins(zig, 48))
 o.append(coins([(px, pz + 50) for px, pz in zig], 48))
-o.append(O([("type", "Pipe"), ("id", "P1"), ("label", "水下管道（分裂 2 块钻进去）"), ("x", 3382), ("z", 133), ("dir", "up"), ("w", 133), ("to", "P2"), ("minSplits", 2)]))
+o.append(O([("type", "Pipe"), ("id", "P1"), ("label", "水下管道（分裂 2 块钻进去）"), ("x", PIPE_X), ("z", 133), ("dir", "up"), ("w", 133), ("to", "P2"), ("minSplits", 2)]))
 o.append(O([("type", "Fish"), ("label", "鱼（完整形态过不去）"), ("x", 3962), ("z", 162), ("scale", 1.5), ("ring", False)]))
 o.append(O(type="Stick", label="珊瑚3", x=4495, z=9, scale=1.15))
-o.append(O([("type", "Seesaw"), ("label", "跷跷板（往左端砸粘土）"), ("x", 4880), ("pivotZ", 80), ("half", 230), ("maxAngle", 14),
-            ("ring", True), ("ringLabel", "圆环3"), ("ringReset", True), ("launch", [-770, 560])]))
+# 跷跷板加长（half 230 → 290），角色游在旁边时左端上方也有地方放粘土（决策 T33）；
+# 弹出的圆环沿固定弧线飞到珊瑚3 上，最高点压在上方平台下面，不会被顶住、也不会飞不到（决策 T20）
+o.append(O([("type", "Seesaw"), ("label", "跷跷板（往左端砸粘土）"), ("x", 4880), ("pivotZ", 80), ("half", 290), ("maxAngle", 14),
+            ("ring", True), ("ringLabel", "圆环3"), ("ringReset", True), ("launch", [-770, 560]), ("targetX", 4495), ("apexZ", 440)]))
 # ---------------- 上方 ----------------
 o.append(O([("type", "Pipe"), ("id", "P2"), ("label", "上方管道（出口）"), ("x", 1961), ("z", 639), ("dir", "down"), ("w", 133)]))
 o.append(mover("移动平台（管道下面）", 1714, 2401, 471, start_right=False, speed=110))
@@ -80,6 +84,8 @@ o.append(O([("type", "Exit"), ("label", "出口（全部完成后出现在水底
 L = O()
 L["_comment"] = "套圈关02（关卡 6）灰盒布局：卷轴关卡，沿用关卡1 的游戏机外壳。由 Tools/prepare_ring02_layout.py 按草图 1016_p18_overview.png 生成（1 像素 = 3.49），之后可以直接手改；Platform 的 z 是中心。改完按 F5 重载。设计见 Docs/系统设计/2D关卡-套圈关02.md（决策 K1～K10）。"
 L["background"] = "L1.Background"
+L["backdrop"] = "Art/Backdrop_Sea.json"      # 分层背景（决策 L24）
+L["frameDecor"] = "Art/FrameDecor_Sea.json"  # 外壳装饰（决策 L25）
 L["levelArtOverride"] = O([("_comment", "长条加长到 380（ClayBar.H 475 × clayScale 0.8），用来从中间平台搭坡下到按钮平台"), ("ClayBar.W", 15), ("ClayBar.H", 475)])
 L["mission"] = O(title="本关：套圈机02！", items=[O(line1="将三枚圆环套进", line2="珊瑚里 {count}", counter="rings"), O(line1="收集水宝宝中的道具", line2="{count}", counter="stars")], footer="加油口牙 |^o^)/*~")
 L["tuning"] = O([("objectScale", 0.65), ("clayScale", 0.8), ("underwater", False), ("waterLineZ", WATER), ("swimMinSplits", 1), ("levelLength", 6050),

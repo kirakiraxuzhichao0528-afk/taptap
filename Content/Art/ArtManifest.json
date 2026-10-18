@@ -7,11 +7,6 @@
 			"asset": "/Game/Art/Common/T_Frame"
 		},
 		{
-			"key": "L1.Background",
-			"source": "art/第一关png导出 1011/背景图.png",
-			"asset": "/Game/Art/Level1/T_L1_Background"
-		},
-		{
 			"key": "Anim.S1.Split",
 			"source": "art/逐帧动画/图集/S1_Split.png",
 			"asset": "/Game/Art/Anim/T_Anim_S1_Split"
@@ -105,76 +100,6 @@
 			"key": "Anim.S5.Move",
 			"source": "art/逐帧动画/图集/S5_Move.png",
 			"asset": "/Game/Art/Anim/T_Anim_S5_Move"
-		},
-		{
-			"key": "L1.Platform",
-			"source": "art/关卡1切图/Platform.png",
-			"asset": "/Game/Art/Level1/T_L1_Platform"
-		},
-		{
-			"key": "L1.Door",
-			"source": "art/关卡1切图/Door.png",
-			"asset": "/Game/Art/Level1/T_L1_Door"
-		},
-		{
-			"key": "L1.Nozzle",
-			"source": "art/关卡1切图/Nozzle.png",
-			"asset": "/Game/Art/Level1/T_L1_Nozzle"
-		},
-		{
-			"key": "L1.Button",
-			"source": "art/关卡1切图/Button.png",
-			"asset": "/Game/Art/Level1/T_L1_Button"
-		},
-		{
-			"key": "L1.Bubbles",
-			"source": "art/关卡1切图/Bubbles.png",
-			"asset": "/Game/Art/Level1/T_L1_Bubbles"
-		},
-		{
-			"key": "L1.Star",
-			"source": "art/关卡1切图/Star.png",
-			"asset": "/Game/Art/Level1/T_L1_Star"
-		},
-		{
-			"key": "L1.WaterBaby",
-			"source": "art/关卡1切图/WaterBaby.png",
-			"asset": "/Game/Art/Level1/T_L1_WaterBaby"
-		},
-		{
-			"key": "L1.Ring",
-			"source": "art/关卡1切图/Ring.png",
-			"asset": "/Game/Art/Level1/T_L1_Ring"
-		},
-		{
-			"key": "L1.Stake",
-			"source": "art/关卡1切图/Stake.png",
-			"asset": "/Game/Art/Level1/T_L1_Stake"
-		},
-		{
-			"key": "L1.Fish",
-			"source": "art/关卡1切图/Fish.png",
-			"asset": "/Game/Art/Level1/T_L1_Fish"
-		},
-		{
-			"key": "L1.Jelly",
-			"source": "art/关卡1切图/Jelly.png",
-			"asset": "/Game/Art/Level1/T_L1_Jelly"
-		},
-		{
-			"key": "L1.ClayBlock",
-			"source": "art/关卡1切图/ClayBlock.png",
-			"asset": "/Game/Art/Level1/T_L1_ClayBlock"
-		},
-		{
-			"key": "L1.ClayTriangle",
-			"source": "art/关卡1切图/ClayTriangle.png",
-			"asset": "/Game/Art/Level1/T_L1_ClayTriangle"
-		},
-		{
-			"key": "L1.ClayBar",
-			"source": "art/关卡1切图/ClayBar.png",
-			"asset": "/Game/Art/Level1/T_L1_ClayBar"
 		},
 		{
 			"key": "UI.TopBar",
@@ -375,21 +300,6 @@
 			"key": "UI.Complete.L2",
 			"source": "art/UI切图/CompleteL2.png",
 			"asset": "/Game/Art/UI/T_UI_CompleteL2"
-		},
-		{
-			"key": "Clay.Morph.Block",
-			"source": "art/粘土变形/图集/Morph_Block.png",
-			"asset": "/Game/Art/Clay/T_ClayMorph_Block"
-		},
-		{
-			"key": "Clay.Morph.Bar",
-			"source": "art/粘土变形/图集/Morph_Bar.png",
-			"asset": "/Game/Art/Clay/T_ClayMorph_Bar"
-		},
-		{
-			"key": "Clay.Morph.Triangle",
-			"source": "art/粘土变形/图集/Morph_Triangle.png",
-			"asset": "/Game/Art/Clay/T_ClayMorph_Triangle"
 		},
 		{
 			"key": "L0.Table",
@@ -600,6 +510,271 @@
 			"key": "L2.Background",
 			"source": "art/关卡2切图/Background.png",
 			"asset": "/Game/Art/Level2/T_L2_Background"
+		},
+		{
+			"key": "Clay.Morph.Block",
+			"source": "art/粘土变形/图集/Morph_Block.png",
+			"asset": "/Game/Art/Clay/T_ClayMorph_Block"
+		},
+		{
+			"key": "Clay.Morph.Bar",
+			"source": "art/粘土变形/图集/Morph_Bar.png",
+			"asset": "/Game/Art/Clay/T_ClayMorph_Bar"
+		},
+		{
+			"key": "Clay.Morph.Triangle",
+			"source": "art/粘土变形/图集/Morph_Triangle.png",
+			"asset": "/Game/Art/Clay/T_ClayMorph_Triangle"
+		},
+		{
+			"key": "Clay.Morph.Block2Triangle",
+			"source": "art/粘土变形/图集/Morph_Block2Triangle.png",
+			"asset": "/Game/Art/Clay/T_ClayMorph_Block2Triangle"
+		},
+		{
+			"key": "Clay.Morph.Block2Bar",
+			"source": "art/粘土变形/图集/Morph_Block2Bar.png",
+			"asset": "/Game/Art/Clay/T_ClayMorph_Block2Bar"
+		},
+		{
+			"key": "R3.TubeH",
+			"source": "art/套圈关03切图/TubeH.png",
+			"asset": "/Game/Art/Ring03/T_R3_TubeH"
+		},
+		{
+			"key": "R3.TubeV",
+			"source": "art/套圈关03切图/TubeV.png",
+			"asset": "/Game/Art/Ring03/T_R3_TubeV"
+		},
+		{
+			"key": "R3.TubeCorner",
+			"source": "art/套圈关03切图/TubeCorner.png",
+			"asset": "/Game/Art/Ring03/T_R3_TubeCorner"
+		},
+		{
+			"key": "R3.TubeCornerRevHV",
+			"source": "art/套圈关03切图/生成/TubeCorner_RevHV.png",
+			"asset": "/Game/Art/Ring03/T_R3_TubeCornerRevHV"
+		},
+		{
+			"key": "R3.TubeCornerRevV",
+			"source": "art/套圈关03切图/生成/TubeCorner_RevV.png",
+			"asset": "/Game/Art/Ring03/T_R3_TubeCornerRevV"
+		},
+		{
+			"key": "R3.TubeCornerRevH",
+			"source": "art/套圈关03切图/生成/TubeCorner_RevH.png",
+			"asset": "/Game/Art/Ring03/T_R3_TubeCornerRevH"
+		},
+		{
+			"key": "R3.CollarH",
+			"source": "art/套圈关03切图/CollarH.png",
+			"asset": "/Game/Art/Ring03/T_R3_CollarH"
+		},
+		{
+			"key": "R3.CollarV",
+			"source": "art/套圈关03切图/CollarV.png",
+			"asset": "/Game/Art/Ring03/T_R3_CollarV"
+		},
+		{
+			"key": "L1.Nozzle",
+			"source": "art/关卡1切图/Nozzle.png",
+			"asset": "/Game/Art/Level1/T_L1_Nozzle"
+		},
+		{
+			"key": "L1.Button",
+			"source": "art/关卡1切图/Button.png",
+			"asset": "/Game/Art/Level1/T_L1_Button"
+		},
+		{
+			"key": "L1.Bubbles",
+			"source": "art/关卡1切图/Bubbles.png",
+			"asset": "/Game/Art/Level1/T_L1_Bubbles"
+		},
+		{
+			"key": "L1.Star",
+			"source": "art/关卡1切图/Star.png",
+			"asset": "/Game/Art/Level1/T_L1_Star"
+		},
+		{
+			"key": "L1.Door",
+			"source": "art/关卡1切图/Door.png",
+			"asset": "/Game/Art/Level1/T_L1_Door"
+		},
+		{
+			"key": "L1.Platform",
+			"source": "art/关卡1切图/Platform.png",
+			"asset": "/Game/Art/Level1/T_L1_Platform"
+		},
+		{
+			"key": "L1.WaterBaby",
+			"source": "art/关卡1切图/WaterBaby.png",
+			"asset": "/Game/Art/Level1/T_L1_WaterBaby"
+		},
+		{
+			"key": "L1.Ring",
+			"source": "art/关卡1切图/Ring.png",
+			"asset": "/Game/Art/Level1/T_L1_Ring"
+		},
+		{
+			"key": "L1.Stake",
+			"source": "art/关卡1切图/Stake.png",
+			"asset": "/Game/Art/Level1/T_L1_Stake"
+		},
+		{
+			"key": "L1.Fish",
+			"source": "art/关卡1切图/Fish.png",
+			"asset": "/Game/Art/Level1/T_L1_Fish"
+		},
+		{
+			"key": "L1.Jelly",
+			"source": "art/关卡1切图/Jelly.png",
+			"asset": "/Game/Art/Level1/T_L1_Jelly"
+		},
+		{
+			"key": "L1.ClayBlock",
+			"source": "art/关卡1切图/ClayBlock.png",
+			"asset": "/Game/Art/Level1/T_L1_ClayBlock"
+		},
+		{
+			"key": "L1.ClayTriangle",
+			"source": "art/关卡1切图/ClayTriangle.png",
+			"asset": "/Game/Art/Level1/T_L1_ClayTriangle"
+		},
+		{
+			"key": "L1.ClayBar",
+			"source": "art/关卡1切图/ClayBar.png",
+			"asset": "/Game/Art/Level1/T_L1_ClayBar"
+		},
+		{
+			"key": "Sea.Water",
+			"source": "art/关卡1切图/海底/Water.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Water"
+		},
+		{
+			"key": "Sea.Sand",
+			"source": "art/关卡1切图/海底/Sand.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Sand"
+		},
+		{
+			"key": "Sea.Haze",
+			"source": "art/关卡1切图/海底/Haze.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Haze"
+		},
+		{
+			"key": "Sea.School",
+			"source": "art/关卡1切图/海底/School.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_School"
+		},
+		{
+			"key": "Sea.WeedFar1",
+			"source": "art/关卡1切图/海底/WeedFar1.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_WeedFar1"
+		},
+		{
+			"key": "Sea.WeedFar2",
+			"source": "art/关卡1切图/海底/WeedFar2.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_WeedFar2"
+		},
+		{
+			"key": "Sea.WeedFar3",
+			"source": "art/关卡1切图/海底/WeedFar3.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_WeedFar3"
+		},
+		{
+			"key": "Sea.WeedMid1",
+			"source": "art/关卡1切图/海底/WeedMid1.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_WeedMid1"
+		},
+		{
+			"key": "Sea.WeedMid2",
+			"source": "art/关卡1切图/海底/WeedMid2.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_WeedMid2"
+		},
+		{
+			"key": "Sea.Octopus1",
+			"source": "art/关卡1切图/海底/Octopus1.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Octopus1"
+		},
+		{
+			"key": "Sea.Octopus2",
+			"source": "art/关卡1切图/海底/Octopus2.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Octopus2"
+		},
+		{
+			"key": "Sea.Tropical1",
+			"source": "art/关卡1切图/海底/Tropical1.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Tropical1"
+		},
+		{
+			"key": "Sea.Tropical2",
+			"source": "art/关卡1切图/海底/Tropical2.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Tropical2"
+		},
+		{
+			"key": "Sea.Foam",
+			"source": "art/关卡1切图/海底/Foam.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Foam"
+		},
+		{
+			"key": "Sea.SandTile",
+			"source": "art/关卡1切图/海底/SandTile.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_SandTile"
+		},
+		{
+			"key": "Frame.Shell1",
+			"source": "art/关卡1切图/海底/Shell1.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Shell1"
+		},
+		{
+			"key": "Frame.SandDollar1",
+			"source": "art/关卡1切图/海底/SandDollar1.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_SandDollar1"
+		},
+		{
+			"key": "Frame.Shell2",
+			"source": "art/关卡1切图/海底/Shell2.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Shell2"
+		},
+		{
+			"key": "Frame.SandDollar2",
+			"source": "art/关卡1切图/海底/SandDollar2.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_SandDollar2"
+		},
+		{
+			"key": "Frame.Starfish",
+			"source": "art/关卡1切图/海底/Starfish.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Starfish"
+		},
+		{
+			"key": "L1.ZipTail",
+			"source": "art/关卡1切图/海底/ZipTail.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_ZipTail"
+		},
+		{
+			"key": "L1.ZipBody",
+			"source": "art/关卡1切图/海底/ZipBody.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_ZipBody"
+		},
+		{
+			"key": "L1.ZipHead",
+			"source": "art/关卡1切图/海底/ZipHead.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_ZipHead"
+		},
+		{
+			"key": "L1.ZipHook",
+			"source": "art/关卡1切图/海底/ZipHook.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_ZipHook"
+		},
+		{
+			"key": "L1.Urchin",
+			"source": "art/关卡1切图/海底/Urchin.png",
+			"asset": "/Game/Art/Level1/Sea/T_Sea_Urchin"
+		},
+		{
+			"key": "L1.Background",
+			"source": "art/第一关png导出 1018/优化后背景.png",
+			"asset": "/Game/Art/Level1/T_L1_Background"
 		}
 	],
 	"fonts": [

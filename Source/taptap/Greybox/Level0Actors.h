@@ -100,6 +100,8 @@ private:
 
 	void SetStep(int32 NewStep);
 	bool IsStepDone(const FStep& S, AClayPlayer* P) const;
+	/** 这句引导要求的操作 → AClayGameMode::TutorialAllow 的位（决策 T31） */
+	static uint32 AllowedFor(const FString& Wait);
 	void UpdateCheckpoint(AClayPlayer* P);
 	void RespawnFromFloor(AClayPlayer* P);
 	/** 显示一组旁白（插在当前步骤前面，按 lineTime 自动翻） */
