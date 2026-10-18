@@ -3,6 +3,7 @@
 #include "RoomItemDialogue.h"
 #include "MainHUDTips.h"
 #include "RoomMosaicTransition.h"
+#include "RoomEnding.h"
 #include "Blueprint/WidgetTree.h"
 #include "Camera/CameraComponent.h"
 #include "Components/Border.h"
@@ -97,6 +98,48 @@ const FRoomLevelDefinition* URoomLevelProgress::FindLevel(FName IdOrMap) const
 
 static int32 ObjectiveCountOf(const FRoomLevelDefinition& Def) { return FMath::Clamp(Def.ObjectiveCount, 1, 30); }
 static int32 FullMaskOf(const FRoomLevelDefinition& Def) { return (1 << ObjectiveCountOf(Def)) - 1; }
+
+bool URoomLevelProgress::IsGameComplete() const
+{
+    if (!Catalog || Catalog->Levels.IsEmpty()) return false;
+    for (const FRoomLevelDefinition& Level : Catalog->Levels)
+        if (GetCompletion(Level.LevelId) < 100) return false;
+    return true;
+}
+
+bool URoomLevelProgress::HasPlayedEnding() const
+{
+    return Progress && Progress->bEndingPlayed;
+}
+
+bool URoomLevelProgress::HasSeenInteraction(const FString& Key, FName EntranceId) const
+{
+    if (!Progress) return false;
+    if (Progress->SeenInteractions.Contains(Key)) return true;
+    if (EntranceId.IsNone() || !Catalog) return false;
+    for (const FRoomLevelDefinition& Level : Catalog->Levels)
+        if (Level.EntranceId == EntranceId
+            && (Progress->EnteredLevels.Contains(Level.LevelId) || Progress->ObjectiveMasks.FindRef(Level.LevelId) != 0)) return true;
+    return false;
+}
+
+bool URoomLevelProgress::MarkInteractionSeen(const FString& Key)
+{
+    if (!Progress || Progress->SeenInteractions.Contains(Key)) return true;
+    Progress->SeenInteractions.Add(Key);
+    if (UGameplayStatics::SaveGameToSlot(Progress, SaveSlot, 0)) return true;
+    Progress->SeenInteractions.Remove(Key);
+    return false;
+}
+
+bool URoomLevelProgress::MarkEndingPlayed()
+{
+    if (!Progress || Progress->bEndingPlayed) return true;
+    Progress->bEndingPlayed = true;
+    if (UGameplayStatics::SaveGameToSlot(Progress, SaveSlot, 0)) return true;
+    Progress->bEndingPlayed = false;
+    return false;
+}
 
 int32 URoomLevelProgress::GetCompletion(FName LevelId) const
 {
@@ -264,8 +307,11 @@ void URoomLevelProgress::OnCameraReturned(int32)
     SetViewerFocusing(ReturnViewer.Get(), false);
     ReturnViewer.Reset();
     // Back to free exploration: same input as BP_RoomViewer.BeginPlay, so Main HUD stays clickable.
-    UMainHUDTipsLibrary::ApplyRoomExploreInput(ReturnController.Get());
+    APlayerController* Controller = ReturnController.Get();
+    UMainHUDTipsLibrary::ApplyRoomExploreInput(Controller);
     ReturnController.Reset();
+    // The last level done: the ending plays once, right after the camera is back.
+    if (Controller && ShouldPlayEnding()) URoomEndingOverlay::StartEnding(Controller);
 }
 
 bool URoomTestLevelWidget::Initialize()
@@ -374,6 +420,8 @@ bool URoomLevelProgressLibrary::IsItemEntranceOpen(const AActor* Item)
     const FName EntranceId = Property ? Property->GetPropertyValue_InContainer(Item) : NAME_None;
     if (EntranceId.IsNone()) return true;  // ordinary interactables
     const URoomLevelProgress* Progress = GetRoomLevelProgress(Item);
+    // The computer opens the menu at any time.
+    if (EntranceId == URoomEndingOverlay::ComputerEntranceId) return true;
     return !Progress || Progress->IsEntranceOpen(EntranceId);
 }
 

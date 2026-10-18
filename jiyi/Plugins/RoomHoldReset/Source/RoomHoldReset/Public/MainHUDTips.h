@@ -66,6 +66,7 @@ public:
 	void HoldForRoomIntro();
 	/** The HUD enters (its usual intro) after Delay seconds; prompts come back. */
 	void ReleaseRoomIntro(float Delay);
+	UUserWidget* GetHUDWidget() const { return GetUserWidget(); }
 
 	/** Fired after the settings page is requested (Button_Settings or ESC). */
 	UPROPERTY(BlueprintAssignable, Category="Main HUD|Panels")

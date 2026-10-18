@@ -6,6 +6,7 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
 #include "Components/Overlay.h"
+#include "Components/PanelWidget.h"
 #include "Components/OverlaySlot.h"
 #include "Components/ScaleBox.h"
 #include "Components/ScaleBoxSlot.h"
@@ -18,6 +19,7 @@
 #include "RoomLevelProgress.h"
 #include "RoomMosaicTransition.h"
 #include "RoomTitleScreen.h"
+#include "Misc/PackageName.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -38,6 +40,9 @@ namespace
 	constexpr float GlassMargin = 80.f;       // must match the material's Margin
 	constexpr float GlassLitTime = 0.7f;      // screen glow fades in with the page
 	// Boot picture (later a video) shown at startup between the maker logo and the menu.
+	// Boot animation: frames Boot_00, Boot_01 ... (imported with -run=RoomComicImport -ImportBootFrames=<folder>),
+	// spread evenly over BootHold; without them the single placeholder picture is shown.
+	const TCHAR* BootFramePath = TEXT("/Game/UI/Room/UIAssets/MainMenu/Boot/Boot_");
 	const TCHAR* BootPath = TEXT("/Game/UI/Room/UIAssets/MainMenu/开机页占位图.开机页占位图");
 	constexpr float BootDelay = 2.f;          // black pause after the logo, before power-on
 	constexpr float BootOnLine = 0.15f;       // power-on: a bright line grows from the centre
@@ -96,7 +101,7 @@ bool URoomIntroScreen::HasTitleClass()
 	return LoadClass<UUserWidget>(nullptr, TitlePath) != nullptr;
 }
 
-void URoomIntroScreen::BuildScreen(UUserWidget* TitleWidget)
+void URoomIntroScreen::BuildScreen(UUserWidget* TitleWidget, bool bWithBoot)
 {
 	// Everything shown on the monitor sits in one group, so the CRT power-on / power-off can scale it:
 	// the title, the boot picture (kept in proportion, letterboxed on black) and a white glare on top.
@@ -109,7 +114,15 @@ void URoomIntroScreen::BuildScreen(UUserWidget* TitleWidget)
 		ChildSlot->SetVerticalAlignment(VAlign_Fill);
 	};
 	Fill(TitleWidget);
-	if (UTexture2D* Picture = LoadObject<UTexture2D>(nullptr, BootPath))
+	if (bWithBoot)
+		for (int32 I = 0; I < 200; ++I)
+		{
+			const FString Package = FString(BootFramePath) + FString::Printf(TEXT("%02d"), I);
+			if (!FPackageName::DoesPackageExist(Package)) break;
+			if (UTexture2D* Frame = LoadObject<UTexture2D>(nullptr, *(Package + TEXT(".") + FPackageName::GetShortName(Package)))) BootFrames.Add(Frame);
+		}
+	UTexture2D* Picture = !BootFrames.IsEmpty() ? BootFrames[0].Get() : bWithBoot ? LoadObject<UTexture2D>(nullptr, BootPath) : nullptr;
+	if (Picture)
 	{
 		UScaleBox* Fit = WidgetTree->ConstructWidget<UScaleBox>();
 		Fit->SetStretch(EStretch::ScaleToFit);
@@ -119,6 +132,7 @@ void URoomIntroScreen::BuildScreen(UUserWidget* TitleWidget)
 		Fit->SetVisibility(ESlateVisibility::Hidden);
 		Fill(Fit);
 		Boot = Fit;
+		BootImage = Image;
 	}
 	Flash = WidgetTree->ConstructWidget<UImage>();
 	Flash->SetColorAndOpacity(FLinearColor(1.f, 0.98f, 0.92f));
@@ -135,20 +149,35 @@ void URoomIntroScreen::PlayBoot(TFunction<void()> OnDone)
 {
 	OnCrtDone = MoveTemp(OnDone);
 	bLeaving = false;
+	bPowerOnOnly = false;
 	if (!Boot)
 	{
 		FinishCrt();
 		return;
 	}
+	WaitTime = BootDelay;
 	CrtStage = ECrt::Wait;
 	CrtTime = 0.f;
 }
 
-void URoomIntroScreen::PowerOff(TFunction<void()> OnDone)
+void URoomIntroScreen::PowerOn(float Delay, TFunction<void()> OnDone)
+{
+	OnCrtDone = MoveTemp(OnDone);
+	bLeaving = false;
+	bPowerOnOnly = true;
+	bScreenOff = false;
+	WaitTime = FMath::Max(0.f, Delay);
+	CrtStage = ECrt::Wait;
+	CrtTime = 0.f;
+}
+
+void URoomIntroScreen::PowerOff(TFunction<void()> OnDone, float Slowness)
 {
 	OnCrtDone = MoveTemp(OnDone);
 	bLeaving = true;
 	bScreenOff = true;
+	bContentOn = false;
+	CrtSlow = FMath::Max(0.1f, Slowness);
 	if (Flash) Flash->SetRenderOpacity(0.f);
 	CrtStage = ECrt::Collapse;
 	CrtTime = 0.f;
@@ -178,11 +207,12 @@ void URoomIntroScreen::TickCrt(float Delta)
 	{
 	case ECrt::Wait:
 		// Black pause after the logo, then the CRT switches on with the boot picture.
-		if (CrtTime >= BootDelay)
+		if (CrtTime >= WaitTime)
 		{
+			Monitor->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 			Scale(0.f, BootLineHeight);
 			if (Flash) Flash->SetRenderOpacity(1.f);
-			if (Boot) Boot->SetVisibility(ESlateVisibility::HitTestInvisible);
+			if (Boot && !bPowerOnOnly) Boot->SetVisibility(ESlateVisibility::HitTestInvisible);
 			Next(ECrt::OnLine);
 		}
 		break;
@@ -200,16 +230,26 @@ void URoomIntroScreen::TickCrt(float Delta)
 		const float A = FMath::Clamp(CrtTime / BootOnOpen, 0.f, 1.f);
 		Scale(1.f, FMath::Lerp(BootLineHeight, 1.f, 1.f - (1.f - A) * (1.f - A)));
 		if (Flash) Flash->SetRenderOpacity(1.f - A);
-		if (A >= 1.f) Next(ECrt::Hold);
+		if (A < 1.f) break;
+		if (!bPowerOnOnly) { Next(ECrt::Hold); break; }
+		bPowerOnOnly = false;
+		bContentOn = true;
+		FinishCrt();
 		break;
 	}
 	case ECrt::Hold:
+		// Frame sequence spread evenly over the hold (the last frame stays for the power-off).
+		if (BootImage && BootFrames.Num() > 1)
+		{
+			const int32 Frame = FMath::Min(BootFrames.Num() - 1, FMath::FloorToInt(CrtTime / BootHold * BootFrames.Num()));
+			if (BootImage->GetBrush().GetResourceObject() != BootFrames[Frame]) BootImage->SetBrushFromTexture(BootFrames[Frame], false);
+		}
 		if (CrtTime >= BootHold) { Next(ECrt::Collapse); bScreenOff = true; }
 		break;
 	case ECrt::Collapse:
 	{
 		// Power-off: the picture squashes into a bright horizontal line...
-		const float A = FMath::Clamp(CrtTime / BootCollapse, 0.f, 1.f);
+		const float A = FMath::Clamp(CrtTime / (BootCollapse * CrtSlow), 0.f, 1.f);
 		Scale(1.f, FMath::Lerp(1.f, BootLineHeight, A * A));
 		if (Flash) Flash->SetRenderOpacity(A);
 		if (A >= 1.f) Next(ECrt::Line);
@@ -218,7 +258,7 @@ void URoomIntroScreen::TickCrt(float Delta)
 	case ECrt::Line:
 	{
 		// ...which shrinks to nothing.
-		const float A = FMath::Clamp(CrtTime / BootLine, 0.f, 1.f);
+		const float A = FMath::Clamp(CrtTime / (BootLine * CrtSlow), 0.f, 1.f);
 		Scale(1.f - A * A, BootLineHeight);
 		if (A < 1.f) break;
 		if (bLeaving)
@@ -255,9 +295,9 @@ void URoomIntroScreen::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 	// The glass glows while something is on screen: the boot picture, or the menu once it is lit.
 	const URoomTitleScreen* TitleScreen = GetTitle();
 	const bool bBootOn = CrtStage == ECrt::OnLine || CrtStage == ECrt::OnOpen || CrtStage == ECrt::Hold;
-	const bool bOn = !bScreenOff && (bBootOn || (CrtStage == ECrt::None && TitleScreen && TitleScreen->IsLit()));
+	const bool bOn = !bScreenOff && (bBootOn || bContentOn || (CrtStage == ECrt::None && TitleScreen && TitleScreen->IsLit()));
 	const float Target = bOn ? 1.f : 0.f;
-	const float Next = FMath::FInterpConstantTo(Lit, Target, FMath::Min(InDeltaTime, 0.1f), 1.f / (bScreenOff ? GlassOffTime : GlassLitTime));
+	const float Next = FMath::FInterpConstantTo(Lit, Target, FMath::Min(InDeltaTime, 0.1f), 1.f / (bScreenOff ? GlassOffTime * CrtSlow : GlassLitTime));
 	if (Next == Lit) return;
 	Lit = Next;
 	Glass->SetScalarParameterValue(TEXT("Lit"), Lit);
@@ -266,6 +306,61 @@ void URoomIntroScreen::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 URoomTitleScreen* URoomIntroScreen::GetTitle() const
 {
 	return Title ? Title->GetExtension<URoomTitleScreen>() : nullptr;
+}
+
+void URoomIntroScreen::BuildGlass()
+{
+	if (UMaterialInterface* GlassMaterial = LoadObject<UMaterialInterface>(nullptr, GlassPath))
+	{
+		UImage* GlassImage = WidgetTree->ConstructWidget<UImage>();
+		GlassImage->SetBrushFromMaterial(GlassMaterial);
+		GlassImage->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Glass = GlassImage->GetDynamicMaterial();
+		if (Glass)
+		{
+			Glass->SetScalarParameterValue(TEXT("Width"), ScreenSize.X);
+			Glass->SetScalarParameterValue(TEXT("Height"), ScreenSize.Y);
+			Glass->SetScalarParameterValue(TEXT("Margin"), GlassMargin);
+			Glass->SetScalarParameterValue(TEXT("Lit"), 0.f);
+		}
+		UCanvasPanelSlot* GlassSlot = Canvas->AddChildToCanvas(GlassImage);
+		GlassSlot->SetPosition(ScreenPosition - FVector2D(GlassMargin));
+		GlassSlot->SetSize(ScreenSize + FVector2D(GlassMargin * 2.f));
+	}
+}
+
+void URoomIntroScreen::SwapContent(UUserWidget* NewContent)
+{
+	// ReplaceChild does not rebuild a live overlay, so the old page is removed and the new one added (with the
+	// glare re-added on top of it).
+	UOverlay* Group = Cast<UOverlay>(Monitor);
+	if (!Group || !NewContent || !ContentWidget) return;
+	Group->RemoveChild(ContentWidget);
+	if (Flash) Group->RemoveChild(Flash);
+	for (UWidget* Child : { static_cast<UWidget*>(NewContent), static_cast<UWidget*>(Flash.Get()) })
+		if (Child)
+		{
+			UOverlaySlot* ChildSlot = Group->AddChildToOverlay(Child);
+			ChildSlot->SetHorizontalAlignment(HAlign_Fill);
+			ChildSlot->SetVerticalAlignment(VAlign_Fill);
+		}
+	ContentWidget = NewContent;
+}
+
+void URoomIntroScreen::BuildContent(UUserWidget* Content)
+{
+	if (bHasContent || !Canvas || !Content) return;
+	ContentWidget = Content;
+	UImage* Black = WidgetTree->ConstructWidget<UImage>();
+	Black->SetColorAndOpacity(FLinearColor::Black);
+	UCanvasPanelSlot* BlackSlot = Canvas->AddChildToCanvas(Black);
+	BlackSlot->SetPosition(ScreenPosition);
+	BlackSlot->SetSize(ScreenSize);
+	BuildScreen(Content, false);
+	Monitor->SetVisibility(ESlateVisibility::Hidden);  // dark until PowerOn
+	BuildGlass();
+	bHasContent = true;
+	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 }
 
 void URoomIntroScreen::Build(bool bWithTitle)
@@ -284,7 +379,7 @@ void URoomIntroScreen::Build(bool bWithTitle)
 			Title = CreateWidget<UUserWidget>(this, TitleClass);
 			URoomTitleScreen* TitleScreen = Title->AddExtension<URoomTitleScreen>();
 			TitleScreen->Setup();
-			BuildScreen(Title);
+			BuildScreen(Title, true);
 			// After the maker logo the boot picture plays; the menu's entrance continues after it.
 			TWeakObjectPtr<URoomIntroScreen> Self(this);
 			TitleScreen->OnLogoDone = [Self]()
@@ -292,23 +387,7 @@ void URoomIntroScreen::Build(bool bWithTitle)
 				if (URoomIntroScreen* Screen = Self.Get())
 					Screen->PlayBoot([Self]() { if (Self.IsValid() && Self->GetTitle()) Self->GetTitle()->ContinueAfterBoot(); });
 			};
-			if (UMaterialInterface* GlassMaterial = LoadObject<UMaterialInterface>(nullptr, GlassPath))
-			{
-				UImage* GlassImage = WidgetTree->ConstructWidget<UImage>();
-				GlassImage->SetBrushFromMaterial(GlassMaterial);
-				GlassImage->SetVisibility(ESlateVisibility::HitTestInvisible);
-				Glass = GlassImage->GetDynamicMaterial();
-				if (Glass)
-				{
-					Glass->SetScalarParameterValue(TEXT("Width"), ScreenSize.X);
-					Glass->SetScalarParameterValue(TEXT("Height"), ScreenSize.Y);
-					Glass->SetScalarParameterValue(TEXT("Margin"), GlassMargin);
-					Glass->SetScalarParameterValue(TEXT("Lit"), 0.f);
-				}
-				UCanvasPanelSlot* GlassSlot = Canvas->AddChildToCanvas(GlassImage);
-				GlassSlot->SetPosition(ScreenPosition - FVector2D(GlassMargin));
-				GlassSlot->SetSize(ScreenSize + FVector2D(GlassMargin * 2.f));
-			}
+			BuildGlass();
 			bHasContent = true;
 			SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 			return;
@@ -357,16 +436,7 @@ bool URoomIntroOverlay::TryStart(APlayerController* PlayerController, UMainHUDTi
 	// The title screen opens every session's first room entry; the old placeholder intro only a new save.
 	const bool bWithTitle = bFirstEntrance && !Progress->IsReturningFromLevel() && URoomIntroScreen::HasTitleClass();
 	if (!bWithTitle && !Progress->ShouldPlayRoomIntro()) return false;
-	ACameraActor* Camera = nullptr;
-	for (TActorIterator<ACameraActor> It(PlayerController->GetWorld()); It && !Camera; ++It)
-	{
-		// The tag may sit on the actor or on one of its components (e.g. its CameraComponent).
-		if (It->ActorHasTag(IntroCameraTag)) { Camera = *It; break; }
-		TInlineComponentArray<UActorComponent*> Components;
-		It->GetComponents(Components);
-		for (const UActorComponent* Component : Components)
-			if (Component && Component->ComponentHasTag(IntroCameraTag)) { Camera = *It; break; }
-	}
+	ACameraActor* Camera = FindTaggedCamera(PlayerController->GetWorld(), IntroCameraTag);
 	if (!Camera)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Room intro skipped: no CameraActor tagged \"RoomIntro\" (actor or component tag) in this map."));
@@ -380,6 +450,21 @@ bool URoomIntroOverlay::TryStart(APlayerController* PlayerController, UMainHUDTi
 	Overlay->bWithTitle = bWithTitle;
 	Overlay->Begin();
 	return true;
+}
+
+ACameraActor* URoomIntroOverlay::FindTaggedCamera(UWorld* World, FName Tag)
+{
+	if (!World) return nullptr;
+	for (TActorIterator<ACameraActor> It(World); It; ++It)
+	{
+		// The tag may sit on the actor or on one of its components (e.g. its CameraComponent).
+		if (It->ActorHasTag(Tag)) return *It;
+		TInlineComponentArray<UActorComponent*> Components;
+		It->GetComponents(Components);
+		for (const UActorComponent* Component : Components)
+			if (Component && Component->ComponentHasTag(Tag)) return *It;
+	}
+	return nullptr;
 }
 
 void URoomIntroOverlay::Begin()

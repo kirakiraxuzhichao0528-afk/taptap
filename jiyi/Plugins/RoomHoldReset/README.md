@@ -259,4 +259,16 @@ WBP_Collection、WBP_MainHUD、WBP_ItemFocus 运行时都整体放在固定的 1
 - `BP_RoomViewer` 的 `OnItemOptionSelected → Branch(Return to Room)`：True 分支保持原 Return to Room；False 分支用 **Enter Room Level**（Target = Room Level Progress 子系统，Level Name = 事件的 Level Name，Focus UI = 已保存的 FocusUI，Camera = Camera 组件，Saved Rotation = StartRotation，Saved FOV = StartFOV）。返回 false 表示没跳转（未解锁、地图未配置、镜头输入无效），选择面板会恢复可点击。不要在它后面再 Open Level。
 - `BP_RoomViewer` BeginPlay 初始化摄像机之后调用 **Restore Room After Level**（Camera 接自己的 Camera 组件）：从关卡返回时恢复离开前的聚焦角度/FOV，再播放原 Return to Room 的 0.8 秒复位；期间 IsFocusing = true，结束后恢复自由探索输入。第一次正常进入房间时它什么也不做。原因：Open Level 会销毁旧房间和 Camera，这里保存数值、在新房间实例上复用动画。
 - 未解锁关卡按钮灰色但可点，点击在 WBP_ItemFocus 显示「请先完成前置关卡！」3 秒（`Panel_LockedHint` 或 `TXT_LockedHint`）；打开面板时该入口没有任何已解锁关卡则显示 5 秒。时长在 RoomItemDialogue.cpp 顶部。
-- 首次阅读历史由 GameInstance 维护（跨地图有效，重启可能重播首次对话）；关卡进度持久保存。
+- 首次对话和漫画每个存档只自动播一次：看完后写入存档 SeenInteractions（键为 地图:物品），重启游戏也不会重播；该入口下已有进入过或有进度的关卡（包括 GM 命令设置的）也视为看过。之后再次交互直接显示选项，保留「回溯漫画」。新游戏清空存档后重新播放。
+
+
+## 电脑与结局（URoomEndingOverlay / URoomEndingWindow，RoomEnding.h）
+
+- 电脑：BP_InteractableItem_Computer 的 EntranceId 填 `Ending`，随时可交互，不发光描边。（所有物品的提示卡 WBP_InteractPrompt 的 TXT_Action 由程序换成该物品的 Interaction Text，蓝图本身没有同步。）房间可自由操作时（视角未聚焦），URoomItemGlowSubsystem 在每帧 actor tick 之后强制显示它的 InteractionPrompt（BP_RoomViewer 每帧会隐藏未对准的提示）；它的 Min/Max Pitch、Yaw、Max Interact FOV 全为 0 时自动放开到任意视角，因此任何时候都能长按 E 进入菜单（对准其它旧物时按点积选更接近画面中心的那个）。长按 E 完成时由 Tick Hold Interaction 直接接管（不走 BP_RoomViewer 的 TL_FocusCamera，物品的 Focus/Pitch/Yaw 参数不使用），镜头移到 CAM_RoomIntro、CRT 开机，屏幕上直接显示完整的开机菜单（不播开场）：新游戏（清存档后回房间）/ 继续游戏（回房间）/ 设置（暂无）/ 退出游戏；看过结局后多一个 `Btn_Ending`「进入结局」（需在 WBP_TitleScreen 的 VB_Menu 里加一个 WBP_Button，命名 Btn_Ending；平时隐藏），点击直接切到 WBP_Ending（内容立即完整出现）。离开时镜头直接回到房间相机。
+- 结局：所有关卡 100% 且未播过 → 从关卡回卧室、镜头复位后自动开始：镜头移到电脑 → CRT 开机 → WBP_Ending（窗口框马赛克 → 两行打字 → 按钮）。窗口第一次出现时写入 bEndingPlayed。
+- WBP_Ending 按钮：再待一会儿 → CRT 关机、镜头回房间；回到现在 → CRT 慢速关机 → 镜头回房间默认视角（有 `RoomEnding` 标签相机时用它）→ WBP_Credits（标题同开机菜单入场 → 文字逐字打出（左侧文字从上到下逐条；制作人员先左列、后右列，每列所有行同时打），→→→ 依次点亮循环 → 按钮出现）→ 点击退出游戏。
+- 时长常量在 RoomEnding.cpp / RoomTitleScreen.cpp 顶部。测试：`jiyi.GM.CompleteAll` 后完成任意关卡，或 `jiyi.GM.PlayEnding`。
+
+## 开机动画序列帧
+
+开机画面播放 `/Game/UI/Room/UIAssets/MainMenu/Boot/Boot_00…Boot_15`（16 帧，均匀分布在 BootHold = 2 秒内，CRT 开机时显示第一帧，关机时停在最后一帧）。更换素材：把 PNG 放进一个文件夹（按文件名排序），关闭编辑器后运行 `-run=RoomComicImport -ImportBootFrames=<文件夹>`，会覆盖导入并设好 Nearest / NoMipmaps / UI 组；帧数可变。没有序列帧时回退到单张占位图。

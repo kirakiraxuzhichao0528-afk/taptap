@@ -8,6 +8,7 @@
 #include "Components/Overlay.h"
 #include "Components/RetainerBox.h"
 #include "MainHUDTips.h"
+#include "RoomEnding.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/World.h"
@@ -345,14 +346,17 @@ bool URoomItemDialogue::StartForItem(AActor* Item)
     UGameInstance* GameInstance = Item->GetGameInstance();
     URoomInteractionHistory* History = GameInstance ? GameInstance->GetSubsystem<URoomInteractionHistory>() : nullptr;
     FBoolProperty* Seen = FindFProperty<FBoolProperty>(Item->GetClass(), TEXT("HasTriggeredBefore"));
-    bRepeatedInteraction = (History && History->Contains(HistoryKey)) || (Seen && Seen->GetPropertyValue_InContainer(Item));
+    // Seen this session, or in this save (persisted; an entrance already played also counts).
+    const FName EntranceId = ReadName(Item, TEXT("EntranceId"));
+    const URoomLevelProgress* SavedProgress = URoomLevelProgressLibrary::GetRoomLevelProgress(Item);
+    bRepeatedInteraction = (History && History->Contains(HistoryKey)) || (Seen && Seen->GetPropertyValue_InContainer(Item))
+        || (SavedProgress && SavedProgress->HasSeenInteraction(HistoryKey, EntranceId));
     if (bRepeatedInteraction) Lines = ReadLines(Item, TEXT("RepeatDialogueLines"));
     Options = ReadStructArray<FRoomItemDialogueOption>(Item,
         bRepeatedInteraction ? TEXT("RepeatDialogueOptions") : TEXT("FirstDialogueOptions"), FRoomItemDialogueOption::StaticStruct());
     if (bRepeatedInteraction && Options.IsEmpty())
         Options = ReadStructArray<FRoomItemDialogueOption>(Item, TEXT("FirstDialogueOptions"), FRoomItemDialogueOption::StaticStruct());
     // Opt in per entrance. Existing manually authored options remain supported.
-    const FName EntranceId = ReadName(Item, TEXT("EntranceId"));
     URoomLevelProgress* Progress = GameInstance ? GameInstance->GetSubsystem<URoomLevelProgress>() : nullptr;
     if (!EntranceId.IsNone() && Progress && Progress->GetCatalog())
     {
@@ -1008,6 +1012,8 @@ void URoomItemDialogue::MarkFirstInteractionCompleted()
         P->SetPropertyValue_InContainer(SourceItem, true);
     if (UGameInstance* GI = SourceItem->GetGameInstance())
         GI->GetSubsystem<URoomInteractionHistory>()->MarkCompleted(HistoryKey);
+    if (URoomLevelProgress* Progress = URoomLevelProgressLibrary::GetRoomLevelProgress(SourceItem))
+        if (!Progress->MarkInteractionSeen(HistoryKey)) UE_LOG(LogRoomDialogue, Warning, TEXT("Could not save the seen comic for %s."), *HistoryKey);
 }
 
 void URoomItemDialogue::SelectChoice(int32 Index)
@@ -1191,6 +1197,14 @@ UUserWidget* URoomItemDialogueLibrary::ShowItemDialogue(APlayerController* Playe
     UUserWidget* Widget = CreateWidget<UUserWidget>(PlayerController, WidgetClass);
     if (!Widget) return nullptr;
     URoomItemDialogue* Dialogue = Widget->AddExtension<URoomItemDialogue>();
+    // The computer (EntranceId "Ending") opens its menu on the monitor instead of a dialogue. The returned
+    // widget is never shown; it only carries the usual Return-to-Room back to BP_RoomViewer.
+    const FNameProperty* Entrance = FindFProperty<FNameProperty>(Item->GetClass(), TEXT("EntranceId"));
+    if (Entrance && Entrance->GetPropertyValue_InContainer(Item) == URoomEndingOverlay::ComputerEntranceId)
+    {
+        Dialogue->BeginProxy();
+        return URoomEndingOverlay::OpenComputerMenu(PlayerController, Dialogue) ? Widget : nullptr;
+    }
     if (!Dialogue->StartForItem(Item)) return nullptr;
     UMainHUDTipsLibrary::WrapInDesignPage(Widget);  // fixed 16:9 layout, outside the entrance retainer
     Widget->AddToViewport(10);

@@ -2,6 +2,8 @@
 // Compiled out of Shipping builds.
 
 #include "RoomLevelProgress.h"
+#include "RoomEnding.h"
+#include "Kismet/GameplayStatics.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -108,6 +110,27 @@ namespace
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World) { StartFrom(World, TEXT("Music")); }));
     FAutoConsoleCommandWithWorldAndArgs GStartFromTop(TEXT("jiyi.GM.StartFromTop"), TEXT("Start from the Top series."),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World) { StartFrom(World, TEXT("Top")); }));
+
+    // Ending tests.
+    FAutoConsoleCommandWithWorldAndArgs GCompleteAll(TEXT("jiyi.GM.CompleteAll"),
+        TEXT("Clear progress, then set every level to 100% (ending not yet played). Finish any test level to trigger the ending."),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+        {
+            URoomLevelProgress* Progress = GetProgress(World);
+            if (!Progress) return;
+            TArray<FName> All;
+            for (const FRoomLevelDefinition& Level : Progress->GetCatalog()->Levels) All.Add(Level.LevelId);
+            const bool bOk = Progress->ResetTestProgress() && Progress->DebugCompleteLevels(All);
+            Report(bOk ? TEXT("GM: every level at 100%. Enter and finish any level (or jiyi.GM.PlayEnding) to see the ending.")
+                : TEXT("GM: failed to save progress."), bOk);
+        }));
+    FAutoConsoleCommandWithWorldAndArgs GPlayEnding(TEXT("jiyi.GM.PlayEnding"), TEXT("Play the ending now (in the room)."),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+        {
+            APlayerController* PC = World ? UGameplayStatics::GetPlayerController(World, 0) : nullptr;
+            const bool bOk = URoomEndingOverlay::StartEnding(PC);
+            Report(bOk ? TEXT("GM: ending started.") : TEXT("GM: ending could not start (WBP_Ending / RoomIntro camera?)."), bOk);
+        }));
 }
 
 #endif

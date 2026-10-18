@@ -59,6 +59,10 @@ public:
     UPROPERTY() TSet<FName> EnteredLevels;
     // The new-game room intro (computer close-up) has been played for this save.
     UPROPERTY() bool bRoomIntroPlayed = false;
+    // The ending played automatically once (set when its window first appears).
+    UPROPERTY() bool bEndingPlayed = false;
+    // Items whose first dialogue / comic has been seen (map:interaction key), so it plays only once per save.
+    UPROPERTY() TSet<FString> SeenInteractions;
 };
 
 UCLASS()
@@ -92,6 +96,15 @@ public:
     // True while the room is being re-entered from a level (until RestoreRoomAfterLevel).
     bool IsReturningFromLevel() const { return bReturning; }
     bool MarkRoomIntroPlayed();
+    // Ending: every catalog level at 100%; it plays automatically once, afterwards the computer reopens it.
+    UFUNCTION(BlueprintPure, Category="Room Progress") bool IsGameComplete() const;
+    UFUNCTION(BlueprintPure, Category="Room Progress") bool HasPlayedEnding() const;
+    bool ShouldPlayEnding() const { return IsGameComplete() && !HasPlayedEnding(); }
+    bool MarkEndingPlayed();
+    // First dialogue / comic of an item: once per save. An entrance whose levels were already entered or
+    // played (e.g. set by GM commands) counts as seen as well.
+    bool HasSeenInteraction(const FString& Key, FName EntranceId) const;
+    bool MarkInteractionSeen(const FString& Key);
     // True once the save has started (intro seen or any progress): the title screen's Continue.
     UFUNCTION(BlueprintPure, Category="Room Progress") bool HasStartedGame() const;
     UFUNCTION(BlueprintCallable, Category="Room Progress") bool EnterRoomLevel(FName LevelName, UUserWidget* FocusUI,

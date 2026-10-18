@@ -126,6 +126,8 @@ public:
     UFUNCTION(BlueprintCallable, Category="Room Dialogue") void CancelPendingSelection();
     /** Same as picking "返回房间", from any phase; bound to BTN_CloseWindows. */
     UFUNCTION(BlueprintCallable, Category="Room Dialogue") void RequestReturnToRoom();
+    /** The computer item: no dialogue is shown (the ending window is), only the room return is used. */
+    void BeginProxy() { Phase = ERoomDialoguePhase::Choices; }
     UPROPERTY(BlueprintReadOnly, Category="Room Dialogue") ERoomDialoguePhase Phase = ERoomDialoguePhase::Closed;
     UPROPERTY(BlueprintReadOnly, Category="Room Dialogue") bool bChoicesVisible = false;
     UPROPERTY(BlueprintReadOnly, Category="Room Dialogue") TObjectPtr<AActor> SourceItem;
