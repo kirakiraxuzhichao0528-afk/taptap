@@ -38,3 +38,4 @@ Build/
 # ---- 本机工具，不提交 ----
 jiyi/Plugins/UnrealClaude/
 jiyi/.claude/
+jiyi/Tools/
