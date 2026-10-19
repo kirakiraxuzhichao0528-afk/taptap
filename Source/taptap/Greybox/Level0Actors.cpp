@@ -381,6 +381,7 @@ void ATutorialDirector::RespawnFromFloor(AClayPlayer* P)
 	AClayGameMode* GM = AClayGameMode::Get(this);
 	const FVector2D Target = bHasCheckpoint ? Checkpoint : GM->GetSpawnPoint();
 	GM->SendPlayerTo(P, Target); // 已放下的粘土自动收回（决策 F5）
+	GM->PlayFailSfx();
 	if (!FallText.IsEmpty())
 	{
 		GM->ShowMessage(FallText, 2.f);

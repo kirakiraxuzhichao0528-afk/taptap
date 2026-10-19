@@ -55,6 +55,8 @@ private:
 	TArray<float> BounceHeights;
 	bool bPlaying = false;
 	bool bRock = false;
+	TWeakObjectPtr<class UAudioComponent> TapeLoop;
+	TWeakObjectPtr<class UAudioComponent> HissLoop;
 	float BeatTimer = 0.f;
 	float Pulse = 0.f;
 	float Time = 0.f;

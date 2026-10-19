@@ -163,6 +163,8 @@ private:
 
 	void EnterSplit(AClayPlayer* ClayPawn);
 	void ExitSplit();
+	/** 玩家主动取消分裂（Shift、点 ×）：播「取消分裂」再退出 */
+	void CancelSplit();
 	void TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, const FVector2D& Mouse);
 	void UpdateHighlights(AClayPlayer* ClayPawn, AClayPiece* Hovered);
 

@@ -12,6 +12,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "CanvasItem.h"
+#include "Greybox/ClayAudio.h"
 
 namespace
 {
@@ -740,6 +741,7 @@ void ATopHUD::DrawCards(ATopGameMode& GM)
 	}
 	const float W = 440.f, H = 600.f, Top = 280.f;
 	GM.CardRects.SetNum(Offers.Num());
+	int32 HoverCard = INDEX_NONE;
 	for (int32 i = 0; i < Offers.Num(); ++i)
 	{
 		const FTopOffer& O = Offers[i];
@@ -747,6 +749,7 @@ void ATopHUD::DrawCards(ATopGameMode& GM)
 		const FBox2D Rect = RefBox(FBox2D(FVector2D(X, Top), FVector2D(X + W, Top + H)));
 		GM.CardRects[i] = Rect;
 		const bool bHover = Rect.IsInside(FVector2D(MouseX, MouseY));
+		HoverCard = bHover ? i : HoverCard;
 		const int32 NewStar = O.FromStar + 1;
 		const bool bStar5 = NewStar >= FTopLoadout::MaxStar;
 
@@ -818,6 +821,15 @@ void ATopHUD::DrawCards(ATopGameMode& GM)
 		{
 			RText(FString::Printf(TEXT("会替换：%s ★%d"), TopParts::Name(O.Old), O.OldStar), X + W * 0.5f, Top + H - 52.f, 24, FLinearColor(0.75f, 0.2f, 0.15f, 1.f), 0.5f);
 		}
+	}
+	// 鼠标移到另一张卡上：「选择技能鼠标悬停」（决策 A2）
+	if (HoverCard != GM.SfxHoverCard)
+	{
+		if (HoverCard != INDEX_NONE)
+		{
+			ClayAudio::Play(this, TEXT("Top.CardHover"));
+		}
+		GM.SfxHoverCard = HoverCard;
 	}
 }
 

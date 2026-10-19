@@ -213,6 +213,16 @@ public:
 	float RockBlend = 0.f;
 	void TickRockFilter(float DeltaSeconds);
 
+	// ---- 音效（决策 A1～A6） ----
+	/** 失败（掉到地上、碰到尖刺）：「失败」音，过一会儿「重生」音（决策 A3）。传送本身由调用方做 */
+	void PlayFailSfx();
+	/** 收集物 / 钥匙：音乐关用录音机那套的「收集物获得」，其他关用套圈关那套 */
+	void PlayCollectSfx();
+	bool IsMusicLevel() const { return LevelIndex == 2 || LevelIndex == 4 || LevelIndex == 5; }
+	void TickAudio(float DeltaSeconds);
+	float RespawnSfxTimer = -1.f;
+	int32 LastGoalsDone = -1;
+
 	// ---- 交互（E） ----
 	/** 由可交互物件每帧调用：角色在旁边时显示提示 */
 	void SetInteractPrompt(const FString& Text, const FVector& WorldAnchor);

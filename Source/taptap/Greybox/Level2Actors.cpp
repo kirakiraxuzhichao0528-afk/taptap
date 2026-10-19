@@ -11,6 +11,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
+#include "Greybox/ClayAudio.h"
 
 // ============================================================================
 // 灰盒素材（关卡2 专用；换皮时由美术图替换）
@@ -328,6 +329,11 @@ void ASpeaker::Tick(float DeltaSeconds)
 		}
 	}
 	Pulse = FMath::Max(0.f, Pulse - DeltaSeconds * 5.f);
+	// 放着的播放器：磁带转动 + 底噪（循环，决策 A3）。只有离角色一屏以内的才响，卷轴关卡里一排播放器不会叠在一起
+	const APawn* Pawn = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
+	const bool bNear = bPlaying && Pawn && FMath::Abs(Pawn->GetActorLocation().X - GetActorLocation().X) < 1000.f;
+	ClayAudio::SetLoop(this, TapeLoop, TEXT("Music.Tape"), bNear);
+	ClayAudio::SetLoop(this, HissLoop, TEXT("Music.Hiss"), bNear);
 	// 震动：机身一下压扁再弹回
 	BodySprite->SetSize(FVector2D(SpriteSize.X * (1.f + 0.03f * Pulse), SpriteSize.Y * (1.f - 0.05f * Pulse)));
 	BodySprite->PlaceBottom(0.f, -Height * 0.5f);
@@ -505,10 +511,12 @@ void AWeighSeesaw::Tick(float DeltaSeconds)
 	if (Left > Right && !bLeftDown)
 	{
 		bLeftDown = true;
+		ClayAudio::Play(this, TEXT("Ring.Seesaw"));
 	}
 	else if (Left < Right && bLeftDown)
 	{
 		bLeftDown = false;
+		ClayAudio::Play(this, TEXT("Ring.Seesaw"));
 		// 翻回：把站在左边的角色弹出去
 		if (PlayerOnLeft && !LaunchVelocity.IsNearlyZero())
 		{
@@ -707,6 +715,7 @@ void ASwitchButton::Tick(float DeltaSeconds)
 		{
 			bOn = bPressed;
 			SetLook(bOn);
+			ClayAudio::Play(this, TEXT("Music.KeyUp"));
 			UE_LOG(LogTemp, Display, TEXT("[Switch] %s %s"), *Label, bOn ? TEXT("压下") : TEXT("弹起"));
 		}
 		return;
@@ -717,6 +726,7 @@ void ASwitchButton::Tick(float DeltaSeconds)
 	}
 	bOn = true;
 	SetLook(true);
+	ClayAudio::Play(this, TEXT("Music.KeyUp"));
 	UE_LOG(LogTemp, Display, TEXT("[Switch] 开关打开，音箱 %s 开始播放"), *SpeakerId);
 	if (AClayGameMode* GM = AClayGameMode::Get(this))
 	{

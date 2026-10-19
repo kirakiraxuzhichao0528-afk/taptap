@@ -132,6 +132,10 @@ public:
 	void ChooseOffer(int32 Index);
 	/** HUD 画卡片时写入（屏幕像素），控制器用来判断鼠标点了哪张 */
 	TArray<FBox2D> CardRects;
+	/** 鼠标停在哪张卡上（换了一张就播「选择技能鼠标悬停」） */
+	int32 SfxHoverCard = INDEX_NONE;
+	/** OnImpact 期间：撞的是场地上的障碍物（立柱、搅拌臂）而不是护栏 */
+	bool bSfxObstacle = false;
 
 	// ---- 给 HUD ----
 	bool bShowDebug = false;

@@ -7,7 +7,7 @@
 
 struct FClaySettings
 {
-	// 0～1。音效（陀螺关 TopSfx、套圈02 的小星星）按「总音量 × 音效」播放；背景音乐、互动物品音量还没有声音可接
+	// 0～1。音效按「总音量 × 音效」、背景音乐按「总音量 × 背景音乐」播放（ClayAudio，决策 A6）；互动物品音量还没有声音可接
 	float MasterVolume = 1.f;
 	float MusicVolume = 1.f;
 	float SfxVolume = 1.f;

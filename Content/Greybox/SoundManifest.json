@@ -1,0 +1,445 @@
+{
+	"_comment": "由 Tools/prepare_audio.py 生成，请勿手改。volume 乘在系统设置的音量上。",
+	"sounds": [
+		{
+			"key": "UI.Hover",
+			"source": "art/音效导入/UI_Hover.wav",
+			"asset": "/Game/Audio/Sfx/S_UI_Hover",
+			"loop": false,
+			"volume": 1.0,
+			"note": "鼠标移到按钮 / 轮盘格子上"
+		},
+		{
+			"key": "UI.Click",
+			"source": "art/音效导入/UI_Click.wav",
+			"asset": "/Game/Audio/Sfx/S_UI_Click",
+			"loop": false,
+			"volume": 1.0,
+			"note": "点按钮（翻页、切换）"
+		},
+		{
+			"key": "UI.Confirm",
+			"source": "art/音效导入/UI_Confirm.wav",
+			"asset": "/Game/Audio/Sfx/S_UI_Confirm",
+			"loop": false,
+			"volume": 1.0,
+			"note": "确认操作（暂停菜单选项、确认窗口）"
+		},
+		{
+			"key": "UI.PauseOpen",
+			"source": "art/音效导入/UI_PauseOpen.wav",
+			"asset": "/Game/Audio/Sfx/S_UI_PauseOpen",
+			"loop": false,
+			"volume": 0.8,
+			"note": "打开暂停菜单"
+		},
+		{
+			"key": "UI.PauseClose",
+			"source": "art/音效导入/UI_PauseClose.wav",
+			"asset": "/Game/Audio/Sfx/S_UI_PauseClose",
+			"loop": false,
+			"volume": 0.8,
+			"note": "关闭暂停菜单"
+		},
+		{
+			"key": "UI.IrisClose",
+			"source": "art/音效导入/UI_IrisClose.wav",
+			"asset": "/Game/Audio/Sfx/S_UI_IrisClose",
+			"loop": false,
+			"volume": 0.8,
+			"note": "通关时圆圈缩小"
+		},
+		{
+			"key": "UI.IrisOpen",
+			"source": "art/音效导入/UI_IrisOpen.wav",
+			"asset": "/Game/Audio/Sfx/S_UI_IrisOpen",
+			"loop": false,
+			"volume": 0.8,
+			"note": "进关时圆圈扩大"
+		},
+		{
+			"key": "UI.Objective",
+			"source": "art/音效导入/UI_Objective.wav",
+			"asset": "/Game/Audio/Sfx/S_UI_Objective",
+			"loop": false,
+			"volume": 1.0,
+			"note": "Mission 里一项打勾"
+		},
+		{
+			"key": "Player.Fail",
+			"source": "art/音效导入/Player_Fail.wav",
+			"asset": "/Game/Audio/Sfx/S_Player_Fail",
+			"loop": false,
+			"volume": 0.9,
+			"note": "掉到地上 / 碰到尖刺"
+		},
+		{
+			"key": "Player.Footsteps",
+			"source": "art/音效导入/Player_Footsteps.wav",
+			"asset": "/Game/Audio/Sfx/S_Player_Footsteps",
+			"loop": true,
+			"volume": 0.7,
+			"note": "在地面上走（循环）"
+		},
+		{
+			"key": "Player.Land",
+			"source": "art/音效导入/Player_Land.wav",
+			"asset": "/Game/Audio/Sfx/S_Player_Land",
+			"loop": false,
+			"volume": 0.8,
+			"note": "从空中落地"
+		},
+		{
+			"key": "Player.Splash",
+			"source": "art/音效导入/Player_Splash.wav",
+			"asset": "/Game/Audio/Sfx/S_Player_Splash",
+			"loop": false,
+			"volume": 0.8,
+			"note": "掉进水里（套圈关02）"
+		},
+		{
+			"key": "Player.Jump",
+			"source": "art/音效导入/Player_Jump.wav",
+			"asset": "/Game/Audio/Sfx/S_Player_Jump",
+			"loop": false,
+			"volume": 0.8,
+			"note": "起跳"
+		},
+		{
+			"key": "Player.Respawn",
+			"source": "art/音效导入/Player_Respawn.wav",
+			"asset": "/Game/Audio/Sfx/S_Player_Respawn",
+			"loop": false,
+			"volume": 0.9,
+			"note": "回到起点 / 检查点"
+		},
+		{
+			"key": "Clay.EnterSplit",
+			"source": "art/音效导入/Clay_EnterSplit.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_EnterSplit",
+			"loop": false,
+			"volume": 0.8,
+			"note": "按 Shift 进入分裂"
+		},
+		{
+			"key": "Clay.Preview",
+			"source": "art/音效导入/Clay_Preview.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_Preview",
+			"loop": false,
+			"volume": 0.8,
+			"note": "放置预览出现"
+		},
+		{
+			"key": "Clay.SwitchShape",
+			"source": "art/音效导入/Clay_SwitchShape.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_SwitchShape",
+			"loop": false,
+			"volume": 0.7,
+			"note": "轮盘 / 右键换形状"
+		},
+		{
+			"key": "Clay.CancelSplit",
+			"source": "art/音效导入/Clay_CancelSplit.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_CancelSplit",
+			"loop": false,
+			"volume": 0.7,
+			"note": "取消分裂"
+		},
+		{
+			"key": "Clay.CantSplit",
+			"source": "art/音效导入/Clay_CantSplit.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_CantSplit",
+			"loop": false,
+			"volume": 0.8,
+			"note": "身体只剩 1 块，分不出来"
+		},
+		{
+			"key": "Clay.CantPlace",
+			"source": "art/音效导入/Clay_CantPlace.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_CantPlace",
+			"loop": false,
+			"volume": 0.8,
+			"note": "这里放不下"
+		},
+		{
+			"key": "Clay.MakeBlock",
+			"source": "art/音效导入/Clay_MakeBlock.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_MakeBlock",
+			"loop": false,
+			"volume": 0.8,
+			"note": "放下方块"
+		},
+		{
+			"key": "Clay.MakeBar",
+			"source": "art/音效导入/Clay_MakeBar.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_MakeBar",
+			"loop": false,
+			"volume": 0.8,
+			"note": "放下长条"
+		},
+		{
+			"key": "Clay.MakeTriangle",
+			"source": "art/音效导入/Clay_MakeTriangle.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_MakeTriangle",
+			"loop": false,
+			"volume": 0.8,
+			"note": "放下三角形"
+		},
+		{
+			"key": "Clay.Land",
+			"source": "art/音效导入/Clay_Land.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_Land",
+			"loop": false,
+			"volume": 0.6,
+			"note": "粘土落到地上 / 平台上"
+		},
+		{
+			"key": "Clay.Recall",
+			"source": "art/音效导入/Clay_Recall.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_Recall",
+			"loop": false,
+			"volume": 0.8,
+			"note": "粘土飞回身上"
+		},
+		{
+			"key": "Clay.BodyWhole",
+			"source": "art/音效导入/Clay_BodyWhole.wav",
+			"asset": "/Game/Audio/Sfx/S_Clay_BodyWhole",
+			"loop": false,
+			"volume": 0.8,
+			"note": "5 块全部收回"
+		},
+		{
+			"key": "Ring.Score",
+			"source": "art/音效导入/Ring_Score.wav",
+			"asset": "/Game/Audio/Sfx/S_Ring_Score",
+			"loop": false,
+			"volume": 1.0,
+			"note": "圆环套中珊瑚桩"
+		},
+		{
+			"key": "Ring.AllDone",
+			"source": "art/音效导入/Ring_AllDone.wav",
+			"asset": "/Game/Audio/Sfx/S_Ring_AllDone",
+			"loop": false,
+			"volume": 1.0,
+			"note": "全部圆环套中"
+		},
+		{
+			"key": "Ring.Bump",
+			"source": "art/音效导入/Ring_Bump.wav",
+			"asset": "/Game/Audio/Sfx/S_Ring_Bump",
+			"loop": false,
+			"volume": 0.7,
+			"note": "圆环撞到东西"
+		},
+		{
+			"key": "Ring.ButtonDown",
+			"source": "art/音效导入/Ring_ButtonDown.wav",
+			"asset": "/Game/Audio/Sfx/S_Ring_ButtonDown",
+			"loop": false,
+			"volume": 1.0,
+			"note": "按钮按下、水流启动"
+		},
+		{
+			"key": "Ring.ButtonUp",
+			"source": "art/音效导入/Ring_ButtonUp.wav",
+			"asset": "/Game/Audio/Sfx/S_Ring_ButtonUp",
+			"loop": false,
+			"volume": 1.0,
+			"note": "按钮弹起"
+		},
+		{
+			"key": "Ring.FlowLoop",
+			"source": "art/音效导入/Ring_FlowLoop.wav",
+			"asset": "/Game/Audio/Sfx/S_Ring_FlowLoop",
+			"loop": true,
+			"volume": 0.6,
+			"note": "水流开着（循环）"
+		},
+		{
+			"key": "Ring.Collect",
+			"source": "art/音效导入/Ring_Collect.wav",
+			"asset": "/Game/Audio/Sfx/S_Ring_Collect",
+			"loop": false,
+			"volume": 1.0,
+			"note": "套圈关拿到收集物"
+		},
+		{
+			"key": "Ring.BubblePop",
+			"source": "art/音效导入/Ring_BubblePop.wav",
+			"asset": "/Game/Audio/Sfx/S_Ring_BubblePop",
+			"loop": false,
+			"volume": 1.0,
+			"note": "水宝宝破了"
+		},
+		{
+			"key": "Ring.Seesaw",
+			"source": "art/音效导入/Ring_Seesaw.wav",
+			"asset": "/Game/Audio/Sfx/S_Ring_Seesaw",
+			"loop": false,
+			"volume": 0.9,
+			"note": "跷跷板翻过去"
+		},
+		{
+			"key": "Music.Start",
+			"source": "art/音效导入/Music_Start.wav",
+			"asset": "/Game/Audio/Sfx/S_Music_Start",
+			"loop": false,
+			"volume": 0.9,
+			"note": "播放器开始放歌"
+		},
+		{
+			"key": "Music.Stop",
+			"source": "art/音效导入/Music_Stop.wav",
+			"asset": "/Game/Audio/Sfx/S_Music_Stop",
+			"loop": false,
+			"volume": 0.9,
+			"note": "电线切断，伤感情歌停了"
+		},
+		{
+			"key": "Music.Hiss",
+			"source": "art/音效导入/Music_Hiss.wav",
+			"asset": "/Game/Audio/Sfx/S_Music_Hiss",
+			"loop": true,
+			"volume": 0.5,
+			"note": "播放器放歌时的底噪（循环）"
+		},
+		{
+			"key": "Music.Tape",
+			"source": "art/音效导入/Music_Tape.wav",
+			"asset": "/Game/Audio/Sfx/S_Music_Tape",
+			"loop": true,
+			"volume": 0.6,
+			"note": "播放器放歌时的磁带转动（循环）"
+		},
+		{
+			"key": "Music.KeyUp",
+			"source": "art/音效导入/Music_KeyUp.wav",
+			"asset": "/Game/Audio/Sfx/S_Music_KeyUp",
+			"loop": false,
+			"volume": 1.0,
+			"note": "黄色播放键（开关）弹起"
+		},
+		{
+			"key": "Music.Collect",
+			"source": "art/音效导入/Music_Collect.wav",
+			"asset": "/Game/Audio/Sfx/S_Music_Collect",
+			"loop": false,
+			"volume": 1.0,
+			"note": "音乐关拿到收集物"
+		},
+		{
+			"key": "Music.AllDone",
+			"source": "art/音效导入/Music_AllDone.wav",
+			"asset": "/Game/Audio/Sfx/S_Music_AllDone",
+			"loop": false,
+			"volume": 1.0,
+			"note": "音乐关目标全部完成"
+		},
+		{
+			"key": "Top.Dash",
+			"source": "art/音效导入/Top_Dash.wav",
+			"asset": "/Game/Audio/Sfx/S_Top_Dash",
+			"loop": false,
+			"volume": 0.9,
+			"note": "冲刺"
+		},
+		{
+			"key": "Top.HitSmall",
+			"source": "art/音效导入/Top_HitSmall.wav",
+			"asset": "/Game/Audio/Sfx/S_Top_HitSmall",
+			"loop": false,
+			"volume": 0.9,
+			"note": "撞到比自己小的"
+		},
+		{
+			"key": "Top.HitEqual",
+			"source": "art/音效导入/Top_HitEqual.wav",
+			"asset": "/Game/Audio/Sfx/S_Top_HitEqual",
+			"loop": false,
+			"volume": 0.8,
+			"note": "撞到差不多大的"
+		},
+		{
+			"key": "Top.HitBig",
+			"source": "art/音效导入/Top_HitBig.wav",
+			"asset": "/Game/Audio/Sfx/S_Top_HitBig",
+			"loop": false,
+			"volume": 0.9,
+			"note": "被比自己大的撞"
+		},
+		{
+			"key": "Top.Edge",
+			"source": "art/音效导入/Top_Edge.wav",
+			"asset": "/Game/Audio/Sfx/S_Top_Edge",
+			"loop": false,
+			"volume": 0.8,
+			"note": "撞到陀螺盘边缘"
+		},
+		{
+			"key": "Top.Obstacle",
+			"source": "art/音效导入/Top_Obstacle.wav",
+			"asset": "/Game/Audio/Sfx/S_Top_Obstacle",
+			"loop": false,
+			"volume": 0.8,
+			"note": "撞到场地上的障碍物"
+		},
+		{
+			"key": "Top.EnemySkill",
+			"source": "art/音效导入/Top_EnemySkill.wav",
+			"asset": "/Game/Audio/Sfx/S_Top_EnemySkill",
+			"loop": false,
+			"volume": 1.0,
+			"note": "敌人放技能（红色小球）"
+		},
+		{
+			"key": "Top.Death",
+			"source": "art/音效导入/Top_Death.wav",
+			"asset": "/Game/Audio/Sfx/S_Top_Death",
+			"loop": false,
+			"volume": 1.0,
+			"note": "玩家陀螺倒下"
+		},
+		{
+			"key": "Top.CardPopup",
+			"source": "art/音效导入/Top_CardPopup.wav",
+			"asset": "/Game/Audio/Sfx/S_Top_CardPopup",
+			"loop": false,
+			"volume": 0.9,
+			"note": "升级弹出三选一"
+		},
+		{
+			"key": "Top.CardHover",
+			"source": "art/音效导入/Top_CardHover.wav",
+			"asset": "/Game/Audio/Sfx/S_Top_CardHover",
+			"loop": false,
+			"volume": 0.8,
+			"note": "鼠标移到卡片上"
+		},
+		{
+			"key": "Top.CardPick",
+			"source": "art/音效导入/Top_CardPick.wav",
+			"asset": "/Game/Audio/Sfx/S_Top_CardPick",
+			"loop": false,
+			"volume": 0.9,
+			"note": "选中配件"
+		},
+		{
+			"key": "BGM.Ring",
+			"source": "art/音效导入/BGM_Ring.wav",
+			"asset": "/Game/Audio/Music/S_BGM_Ring",
+			"loop": true,
+			"volume": 0.55,
+			"note": "关卡1、套圈关02 / 03"
+		},
+		{
+			"key": "BGM.Tutorial",
+			"source": "art/音效导入/BGM_Tutorial.wav",
+			"asset": "/Game/Audio/Music/S_BGM_Tutorial",
+			"loop": true,
+			"volume": 0.55,
+			"note": "引导关"
+		}
+	]
+}

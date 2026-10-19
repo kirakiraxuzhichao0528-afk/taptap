@@ -3,6 +3,7 @@
 #include "Top/TopGameMode.h"
 #include "TaptapGameInstance.h"
 #include "InputCoreTypes.h"
+#include "Greybox/ClayAudio.h"
 
 ATopPlayerController::ATopPlayerController()
 {
@@ -20,6 +21,10 @@ void ATopPlayerController::BeginPlay()
 
 void ATopPlayerController::SetMenuOpen(bool bOpen)
 {
+	if (bOpen != IsPaused())
+	{
+		ClayAudio::Play(this, bOpen ? TEXT("UI.PauseOpen") : TEXT("UI.PauseClose"));
+	}
 	PauseMenu.SetPage(bOpen ? FGreyboxPauseMenu::EPage::Menu : FGreyboxPauseMenu::EPage::Closed, 0);
 	SetPause(bOpen);
 }

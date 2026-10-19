@@ -15,6 +15,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Engine/World.h"
+#include "Greybox/ClayAudio.h"
 
 const FName ClayTags::Solid(TEXT("Solid"));
 const FName ClayTags::Sticky(TEXT("Sticky"));
@@ -296,13 +297,20 @@ void ABackdrop::BuildLayers(const FString& RelPath)
 		FoamSize = Art.Size;
 		FoamPos = FVector2D(Num(**Foam, TEXT("x"), 0.0), Num(**Foam, TEXT("y"), 0.0));
 		FoamRise = Num(**Foam, TEXT("rise"), 12.0);
-		for (int32 i = 0; i < 2; ++i)
+		// depth：卷轴关卡里跟着关卡走的程度（1 = 固定在屏幕上）。小于 1 时横向也要铺几列，隔一列左右翻转（两头接不上）
+		FoamDepth = bScroll ? Num(**Foam, TEXT("depth"), 1.0) : 1.f;
+		FoamCols = FoamDepth < 0.99f ? FMath::CeilToInt((T.LevelLength + T.LevelWidth) * (1.f - FoamDepth) / FMath::Max((float)FoamSize.X, 1.f)) + 2 : 1;
+		for (int32 c = 0; c < FoamCols; ++c)
 		{
-			UFlatSpriteComponent* S = AddRuntimeSprite(RootComponent);
-			S->SetArt(Art);
-			S->SetOpacity(Num(**Foam, TEXT("opacity"), 0.85));
-			S->SetLayer(ClayLayer::FrontProp + 5); // 盖在物件前面、边框下面
-			FoamSprites.Add(S);
+			for (int32 i = 0; i < 2; ++i)
+			{
+				UFlatSpriteComponent* S = AddRuntimeSprite(RootComponent);
+				S->SetArt(Art);
+				S->SetFlipX((c % 2) == 1);
+				S->SetOpacity(Num(**Foam, TEXT("opacity"), 0.85));
+				S->SetLayer(ClayLayer::FrontProp + 5); // 盖在物件前面、边框下面
+				FoamSprites.Add(S);
+			}
 		}
 	}
 	UE_LOG(LogTemp, Display, TEXT("[Backdrop] 分层背景 %s：%d 份图层%s"), *RelPath, Layers.Num(), FoamSprites.Num() ? TEXT("，有泡沫") : TEXT(""));
@@ -373,11 +381,12 @@ void ABackdrop::TickLayers(float DeltaSeconds)
 	}
 	for (int32 i = 0; i < FoamSprites.Num(); ++i)
 	{
-		// 固定在屏幕上，往上飘，两张上下接着循环
+		// 往上飘，两张上下接着循环；卷轴关卡里按 depth 视差，横向一列接一列（原来固定在屏幕上，像是跟着角色走）
 		const float Off = FMath::Fmod(FoamRise * Tm, FoamSize.Y);
-		const FVector2D C(FoamPos.X + FoamSize.X * 0.5f, FoamPos.Y + FoamSize.Y * 0.5f - Off + i * FoamSize.Y);
+		const int32 Col = i / 2, Row = i % 2;
+		const FVector2D C(FoamPos.X + FoamSize.X * (0.5f + Col), FoamPos.Y + FoamSize.Y * 0.5f - Off + Row * FoamSize.Y);
 		FVector2D W = T.ScreenToLevel(C.X, C.Y);
-		W.X += ScrollX;
+		W.X += ScrollX * FoamDepth;
 		FoamSprites[i]->SetRelativeLocation(FVector(W.X, 300.0, W.Y));
 	}
 }
@@ -705,6 +714,16 @@ void APump::Tick(float DeltaSeconds)
 	}
 	ActiveBlend = FMath::FInterpConstantTo(ActiveBlend, bActive ? 1.f : 0.f, DeltaSeconds, 3.f);
 	Beam->SetOpacity(ActiveBlend);
+	// 音效（决策 A3）：直接压在泵上的按钮按下 / 弹起；水流开着时循环水声（分开的按钮在 APumpButton 里响）
+	if (bActive != bSfxActive)
+	{
+		bSfxActive = bActive;
+		if (bPad)
+		{
+			ClayAudio::Play(this, bActive ? TEXT("Ring.ButtonDown") : TEXT("Ring.ButtonUp"));
+		}
+	}
+	ClayAudio::SetLoop(this, FlowLoop, TEXT("Ring.FlowLoop"), bActive);
 
 	const float ColumnH = ColumnHeight();
 	if (bArtFlow)
@@ -833,6 +852,11 @@ void APumpButton::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	GatherPadWeights(PadTrigger, Weights);
+	if (IsPressed() != bSfxPressed)
+	{
+		bSfxPressed = IsPressed();
+		ClayAudio::Play(this, bSfxPressed ? TEXT("Ring.ButtonDown") : TEXT("Ring.ButtonUp"));
+	}
 
 	// 按下：美术图整体压扁一点（底边不动）；灰盒压板下沉
 	PressBlend = FMath::FInterpConstantTo(PressBlend, IsPressed() ? 1.f : 0.f, DeltaSeconds, 8.f);
@@ -951,6 +975,7 @@ void AWaterBaby::Pop()
 		return;
 	}
 	bPopped = true;
+	ClayAudio::Play(this, TEXT("Ring.BubblePop"));
 	Sphere->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ContentSprite->SetVisibility(false);
 
@@ -1226,6 +1251,13 @@ void ARing::Tick(float DeltaSeconds)
 	if (State == EState::Free)
 	{
 		const FVector Vel = Sphere->GetPhysicsLinearVelocity();
+		// 撞到东西（速度一帧里变了一大截）：「圆环轻微碰撞」，撞得越狠越响
+		const float Jolt = (Vel - SfxPrevVel).Size();
+		if (Jolt > 220.f && SfxPrevVel.Size() > 150.f)
+		{
+			ClayAudio::Play(this, TEXT("Ring.Bump"), FMath::Clamp(Jolt / 900.f, 0.35f, 1.f), 1.f, 0.12f);
+		}
+		SfxPrevVel = Vel;
 		ReleaseGrace -= DeltaSeconds;
 		if (LaunchHold > 0.f)
 		{
@@ -1742,6 +1774,7 @@ void ASeesaw::OnImpact(AClayPiece* Piece, const FVector& Velocity, const FVector
 
 	TargetAngle = -Side * MaxAngle;
 	FlipTimer = 0.5f;
+	ClayAudio::Play(this, TEXT("Ring.Seesaw"));
 
 	// 另一端槽里的圆环被弹出去
 	UE_LOG(LogTemp, Display, TEXT("[Seesaw] 被砸翻 side=%.0f speed=%.0f"), Side, -Velocity.Z);

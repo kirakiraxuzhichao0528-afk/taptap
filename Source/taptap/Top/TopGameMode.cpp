@@ -25,6 +25,7 @@
 #include "Misc/CommandLine.h"
 #include "Engine/World.h"
 #include "UnrealClient.h"
+#include "Greybox/ClayAudio.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogTop, Log, All);
 
@@ -2509,6 +2510,7 @@ void ATopGameMode::OpenResult()
 void ATopGameMode::FireEnemyBullet(ATop& From, const FVector2D& Dir)
 {
 	const FTopTuning& T = FTopTuning::Get();
+	ClayAudio::Play(this, TEXT("Top.EnemySkill"), 1.f, FMath::FRandRange(0.95f, 1.05f), 0.15f);
 	FTopBullet B;
 	B.Radius = T.EnemyBulletRadius * FMath::Max(0.7f, From.Radius / FMath::Max(T.PlayerRadius, 1.f));
 	B.Pos = From.Pos + Dir * (From.Radius + B.Radius);
@@ -3082,7 +3084,21 @@ void ATopGameMode::OnImpact(ATop* A, ATop* B, const FVector2D& Point, const FVec
 		if (B)
 		{
 			const bool bTaken = LastHit.DamageToPlayer > LastHit.DamageToOther;
-			TopSfx::Play(this, bTaken ? TopSfx::ESound::HitTaken : bCrit ? TopSfx::ESound::HitHeavy : TopSfx::ESound::HitLight, Force, FMath::FRandRange(0.93f, 1.08f));
+			// 音效师的三种碰撞按大小分（决策 A2）：对方比自己小 / 差不多 / 大（被撞得掉得多也算「比自己大」）
+			const float Ratio = LastHit.OtherRadius / FMath::Max(bPlayerA ? A->Radius : B->Radius, 1.f);
+			const TCHAR* Key = (bTaken || Ratio > 1.15f) ? TEXT("Top.HitBig") : Ratio < 0.87f ? TEXT("Top.HitSmall") : TEXT("Top.HitEqual");
+			if (ClayAudio::Has(Key))
+			{
+				ClayAudio::Play(this, Key, bCrit ? 1.f : Force, FMath::FRandRange(0.95f, 1.05f), 0.04f);
+			}
+			else
+			{
+				TopSfx::Play(this, bTaken ? TopSfx::ESound::HitTaken : bCrit ? TopSfx::ESound::HitHeavy : TopSfx::ESound::HitLight, Force, FMath::FRandRange(0.93f, 1.08f));
+			}
+		}
+		else if (bSfxObstacle && ClayAudio::Has(TEXT("Top.Obstacle")))
+		{
+			ClayAudio::Play(this, TEXT("Top.Obstacle"), Force * 0.9f, 1.f, 0.06f);
 		}
 		else
 		{
@@ -3215,6 +3231,10 @@ void ATopGameMode::CollideStatic(ATop& Top, float Dt)
 			Top.Vel -= N * Vn * (1.f + 1.25f + TopParts::BallBounceBonus(BallStar));
 			Top.Vel += N * 250.f;
 			P.Flash = 1.f;
+			if (Top.IsPlayer())
+			{
+				ClayAudio::Play(this, TEXT("Top.Obstacle"), 1.f, 1.15f, 0.08f); // 保险杠弹开
+			}
 			if (Fx)
 			{
 				Fx->Ripple(P.Pos, P.Radius * 2.2f, FLinearColor(1.f, 0.85f, 0.4f, 0.9f));
@@ -3232,6 +3252,7 @@ void ATopGameMode::CollideStatic(ATop& Top, float Dt)
 			Top.Vel -= N * Vn * (1.f + Rest);
 			if (Top.IsAlive())
 			{
+				TGuardValue<bool> Obstacle(bSfxObstacle, true); // 撞立柱：「碰到场地上的障碍物」
 				OnImpact(&Top, nullptr, Top.Pos - N * R, -N, -Vn);
 				bBounced = true;
 				BounceClosing = FMath::Max(BounceClosing, -Vn);
@@ -3272,6 +3293,7 @@ void ATopGameMode::CollideStatic(ATop& Top, float Dt)
 		const float Closing = CollideSweepers(Top.Pos, Top.Vel, R, 0.6f * (TagN(Top, ETopTag::Bounce) >= 2 ? 1.3f : 1.f), Point, Normal);
 		if (Closing > 0.f && Top.IsAlive())
 		{
+			TGuardValue<bool> Obstacle(bSfxObstacle, true); // 撞搅拌臂：「碰到场地上的障碍物」
 			OnImpact(&Top, nullptr, Point, -Normal, Closing);
 			Top.Tilt += Normal * FMath::Min(Closing * T.TiltHit, T.TiltHitMax);
 			bBounced = true;

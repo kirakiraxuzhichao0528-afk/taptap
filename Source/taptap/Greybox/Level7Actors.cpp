@@ -10,6 +10,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
+#include "Greybox/ClayAudio.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogLevel7, Log, All);
 
@@ -179,6 +180,7 @@ void ASpikes::Tick(float DeltaSeconds)
 		++HitCount;
 		UE_LOG(LogLevel7, Display, TEXT("[Spikes] 碰到尖刺（第 %d 次，x=%.0f），回到出生点"), HitCount, L.X);
 		GM->SendPlayerTo(P, GM->GetSpawnPoint());
+		GM->PlayFailSfx();
 		GM->ShowMessage(TEXT("碰到尖刺了，回到出生点（粘土都收回来了）"), 2.5f);
 	}
 }
@@ -269,6 +271,7 @@ void ACeilingButton::Tick(float DeltaSeconds)
 		Cooldown = 0.6f;
 		PressBlend = 1.f;
 		++PressCount;
+		ClayAudio::Play(this, TEXT("Ring.ButtonDown"));
 		if (IsRingHanging() && ReleaseTimer < 0.f)
 		{
 			ReleaseTimer = Delay;

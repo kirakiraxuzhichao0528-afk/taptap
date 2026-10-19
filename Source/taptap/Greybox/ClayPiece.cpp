@@ -7,6 +7,7 @@
 #include "ProceduralMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
+#include "Greybox/ClayAudio.h"
 
 AClayPiece::AClayPiece()
 {
@@ -234,6 +235,11 @@ void AClayPiece::OnBodyHit(UPrimitiveComponent* HitComp, AActor* Other, UPrimiti
 		return;
 	}
 	const FClayTuning& T = FClayTuning::Get();
+	// 掉下来碰到朝上的面（地面、平台）：「粘土落地」，下落越快越响
+	if (LastVelocity.Z < -180.f && Hit.ImpactNormal.Z > 0.5f)
+	{
+		ClayAudio::Play(this, TEXT("Clay.Land"), FMath::Clamp((float)-LastVelocity.Z / 700.f, 0.4f, 1.f), 1.f, 0.12f);
+	}
 
 	// 刺破：三角尖端接触 + 一定速度
 	if (Shape == EClayShape::Triangle)

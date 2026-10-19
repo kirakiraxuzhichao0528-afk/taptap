@@ -74,6 +74,11 @@ private:
 	float SlideTimer = 0.f;      // > 0：在很滑的斜面上或刚滑出去
 	float SlideDownhillX = 0.f;  // 这一帧贴着很滑的斜面时，下坡方向（-1 / +1），否则 0
 	float SlideStuckTime = 0.f;  // 贴着很滑的斜面、在空中却不动的时间（架在边角上卡住）
+	// 音效（决策 A3、A5）：走路时循环脚步声；从空中落地时「落地」
+	void TickSfx();
+	TWeakObjectPtr<class UAudioComponent> FootstepLoop;
+	bool bSfxWasGrounded = true;
+	float SfxLastVZ = 0.f;
 	void LimitSlideSpeed(float DeltaSeconds);
 	void ApplyBodySize(bool bInitial);
 	/** 角色推圆环：不走物理碰撞（会被弹飞），按角色速度可控地推着走 */

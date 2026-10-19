@@ -14,6 +14,7 @@
 #include "Sound/SoundWaveProcedural.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
+#include "Greybox/ClayAudio.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogLevel6, Log, All);
 
@@ -256,6 +257,10 @@ void ARingFeeder::Tick(float DeltaSeconds)
 	const bool bNow = Weights.Num() > 0;
 	AClayGameMode* GM = AClayGameMode::Get(this);
 
+	if (bNow != bPressed)
+	{
+		ClayAudio::Play(this, bNow ? TEXT("Ring.ButtonDown") : TEXT("Ring.ButtonUp"));
+	}
 	if (bNow && !bPressed)
 	{
 		// 按下：平台从固定端开始伸出；还有圆环没送完就放一个新的上去

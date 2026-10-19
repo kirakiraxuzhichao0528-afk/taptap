@@ -1,7 +1,9 @@
 #include "Greybox/GreyboxPauseMenu.h"
 #include "Greybox/ClaySettings.h"
+#include "Greybox/ClayAudio.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Misc/ScopeExit.h"
 
 void FGreyboxPauseMenu::SetPage(EPage NewPage, int32 NewIndex)
 {
@@ -102,6 +104,7 @@ void FGreyboxPauseMenu::AdjustSetting(int32 Row, int32 Dir, const FHooks& Hooks)
 	{
 		S.SetSlider(Row, S.GetSlider(Row) + 0.1f * Dir);
 		S.Save();
+		ClayAudio::ApplyVolumes();
 	}
 	else if (Row == 5)
 	{
@@ -119,6 +122,20 @@ void FGreyboxPauseMenu::AdjustSetting(int32 Row, int32 Dir, const FHooks& Hooks)
 
 void FGreyboxPauseMenu::Tick(APlayerController& PC, const FHooks& Hooks)
 {
+	// 音效（决策 A3）：选中项变了「悬停」，点了「确认」，返回上一页「点击」；打开 / 关闭暂停菜单由控制器播
+	const int32 PrevIndex = Index;
+	const EPage PrevPage = Page;
+	ON_SCOPE_EXIT
+	{
+		if (Page != PrevPage && Page != EPage::Closed && PrevPage != EPage::Closed)
+		{
+			ClayAudio::Play(&PC, TEXT("UI.Confirm"));
+		}
+		else if (Page == PrevPage && Index != PrevIndex)
+		{
+			ClayAudio::Play(&PC, TEXT("UI.Hover"));
+		}
+	};
 	// Esc / 菜单按钮：子页面回到目录，目录关掉
 	if (PC.WasInputKeyJustPressed(EKeys::Escape) || ClickedMenuButton(PC))
 	{
@@ -183,6 +200,10 @@ void FGreyboxPauseMenu::Tick(APlayerController& PC, const FHooks& Hooks)
 					Index = k;
 				}
 			}
+			if (MouseIn(PC, TEXT("qualityL")) || MouseIn(PC, TEXT("qualityR")) || MouseIn(PC, TEXT("radioYes")) || MouseIn(PC, TEXT("radioNo")))
+			{
+				ClayAudio::Play(&PC, TEXT("UI.Click"));
+			}
 			if (MouseIn(PC, TEXT("qualityL"))) { Index = 5; AdjustSetting(5, -1, Hooks); }
 			if (MouseIn(PC, TEXT("qualityR"))) { Index = 5; AdjustSetting(5, 1, Hooks); }
 			if (MouseIn(PC, TEXT("radioYes")) && !FClaySettings::IsFullscreen()) { Index = 6; AdjustSetting(6, 1, Hooks); }
@@ -196,6 +217,7 @@ void FGreyboxPauseMenu::Tick(APlayerController& PC, const FHooks& Hooks)
 			if (Fill && PC.GetMousePosition(X, Y) && Fill->GetSize().X > 1.0)
 			{
 				FClaySettings::Get().SetSlider(DragSlider, (X - Fill->Min.X) / Fill->GetSize().X);
+				ClayAudio::ApplyVolumes();
 				if (Hooks.DisplayChanged)
 				{
 					Hooks.DisplayChanged();

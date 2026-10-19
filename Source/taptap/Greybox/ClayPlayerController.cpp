@@ -17,6 +17,7 @@
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Greybox/ClayAudio.h"
 
 namespace
 {
@@ -602,6 +603,10 @@ void AClayPlayerController::SetMenuOpen(bool bOpen)
 			ClayPawn->SetRangeVisible(false);
 		}
 	}
+	if (bOpen != IsPaused())
+	{
+		ClayAudio::Play(this, bOpen ? TEXT("UI.PauseOpen") : TEXT("UI.PauseClose"));
+	}
 	PauseMenu.SetPage(bOpen ? EMenuPage::Menu : EMenuPage::Closed, 0);
 	SetPause(bOpen);
 }
@@ -652,6 +657,7 @@ void AClayPlayerController::EnterSplit(AClayPlayer* ClayPawn)
 	AClayGameMode* GM = AClayGameMode::Get(this);
 	if (!ClayPawn->CanSplit())
 	{
+		ClayAudio::Play(this, TEXT("Clay.CantSplit"));
 		if (GM) { GM->ShowMessage(TEXT("已经是最小形态，不能再分裂了"), 1.5f); }
 		return;
 	}
@@ -660,6 +666,7 @@ void AClayPlayerController::EnterSplit(AClayPlayer* ClayPawn)
 		return; // 转换动画期间不能连续分裂
 	}
 	Mode = EMode::Split;
+	ClayAudio::Play(this, TEXT("Clay.EnterSplit"));
 	if (Wheel)
 	{
 		Wheel->Show(true);
@@ -669,6 +676,12 @@ void AClayPlayerController::EnterSplit(AClayPlayer* ClayPawn)
 		GM->NoteTutorialEvent(AClayGameMode::ETutorialEvent::EnterSplit);
 		GM->NoteTutorialShape(GetSelectedShape());
 	}
+}
+
+void AClayPlayerController::CancelSplit()
+{
+	ClayAudio::Play(this, TEXT("Clay.CancelSplit"));
+	ExitSplit();
 }
 
 void AClayPlayerController::ExitSplit()
@@ -689,6 +702,7 @@ void AClayPlayerController::TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, con
 	if (WasInputKeyJustPressed(EKeys::RightMouseButton) && Allows(AClayGameMode::AllowShape))
 	{
 		WheelSlot = (WheelSlot + 1) % AClaySplitWheel::NumSlots;
+		ClayAudio::Play(this, TEXT("Clay.SwitchShape"));
 		if (GM) { GM->NoteTutorialShape(GetSelectedShape()); }
 		if (Mode == EMode::Dragging && Preview)
 		{
@@ -721,7 +735,7 @@ void AClayPlayerController::TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, con
 	{
 		if (Shape == EClayShape::Count)
 		{
-			ExitSplit(); // 选中 × 时点击 = 取消
+			CancelSplit(); // 选中 × 时点击 = 取消
 			return;
 		}
 		Mode = EMode::Dragging;
@@ -729,6 +743,7 @@ void AClayPlayerController::TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, con
 		{
 			Preview->SetShape(Shape);
 			Preview->Show(true);
+			ClayAudio::Play(this, TEXT("Clay.Preview"));
 		}
 		if (GM) { GM->NoteTutorialEvent(AClayGameMode::ETutorialEvent::StartDrag); }
 	}
@@ -753,7 +768,7 @@ void AClayPlayerController::TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, con
 	{
 		if (bReleased)
 		{
-			ExitSplit();
+			CancelSplit();
 		}
 		return;
 	}
@@ -781,6 +796,7 @@ void AClayPlayerController::TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, con
 	if (Test.bBlocked)
 	{
 		// 放不下：回到轮盘状态，可以重新拖
+		ClayAudio::Play(this, TEXT("Clay.CantPlace"));
 		if (GM) { GM->ShowMessage(TEXT("这里放不下"), 1.2f); }
 		Mode = EMode::Split;
 		Preview->Show(false);
@@ -793,6 +809,7 @@ void AClayPlayerController::TickSplit(AClayPlayer* ClayPawn, bool bHasMouse, con
 		if (AClayPiece* Piece = GetWorld()->SpawnActor<AClayPiece>(Clay2D::To3D(Target), Clay2D::AngleToRot(Angle), Params))
 		{
 			Piece->Init(Shape, Angle, Test.bSticky, false);
+			ClayAudio::Play(this, Shape == EClayShape::Block ? TEXT("Clay.MakeBlock") : Shape == EClayShape::Bar ? TEXT("Clay.MakeBar") : TEXT("Clay.MakeTriangle"));
 			if (GM)
 			{
 				GM->RegisterPiece(Piece);
@@ -967,7 +984,7 @@ void AClayPlayerController::PlayerTick(float DeltaTime)
 		}
 		else
 		{
-			ExitSplit();
+			CancelSplit();
 		}
 	}
 

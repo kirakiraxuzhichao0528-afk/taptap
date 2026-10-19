@@ -24,3 +24,6 @@ Plugins/**/Binaries/**/*.pdb
 *.psd
 *.rp
 *.zip
+
+# 音效师的原压缩包（111 MB，超过 GitHub 单文件上限；解压后的 wav 已提交）
+art/聚光灯音乐音效part1 @lostisles.rar

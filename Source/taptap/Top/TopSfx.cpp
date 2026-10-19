@@ -5,6 +5,7 @@
 #include "Sound/SoundWaveProcedural.h"
 #include "AudioDevice.h"
 #include "Misc/FileHelper.h"
+#include "Greybox/ClayAudio.h"
 
 namespace
 {
@@ -265,8 +266,37 @@ int32 TopSfx::ExportAll(const FString& Dir)
 	return Count;
 }
 
+namespace
+{
+	/** 音效师给了文件的换成文件（决策 A2），其余还是程序合成 */
+	const TCHAR* FileKey(TopSfx::ESound Sound)
+	{
+		using E = TopSfx::ESound;
+		switch (Sound)
+		{
+		case E::HitLight:
+		case E::HitHeavy: return TEXT("Top.HitSmall");
+		case E::HitTaken: return TEXT("Top.HitBig");
+		case E::Wall: return TEXT("Top.Edge");
+		case E::Dash: return TEXT("Top.Dash");
+		case E::LevelUp: return TEXT("Top.CardPopup");
+		case E::CardPick: return TEXT("Top.CardPick");
+		case E::Lose: return TEXT("Top.Death");
+		default: return nullptr;
+		}
+	}
+}
+
 void TopSfx::Play(const UObject* WorldContext, ESound Sound, float Volume, float Pitch)
 {
+	if (const TCHAR* Key = FileKey(Sound))
+	{
+		if (ClayAudio::Has(Key))
+		{
+			ClayAudio::Play(WorldContext, Key, Sound == ESound::HitHeavy ? 1.f : Volume, Pitch, MinGap(Sound));
+			return;
+		}
+	}
 	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
 	if (!World || !World->GetAudioDeviceRaw() || Sound >= ESound::Count)
 	{

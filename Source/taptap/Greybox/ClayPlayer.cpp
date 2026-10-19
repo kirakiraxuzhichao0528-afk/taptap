@@ -10,6 +10,7 @@
 #include "Greybox/MusicActors.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Greybox/ClayAudio.h"
 
 AClayPlayer::AClayPlayer(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -118,6 +119,8 @@ void AClayPlayer::OnPiecePlaced(AClayPiece* Piece)
 
 void AClayPlayer::OnPieceReturned(AClayPiece* Piece)
 {
+	// 粘土飞回身上（决策 A3）；本体收满 5 块时换成「身体恢复完整」
+	ClayAudio::Play(this, CoreSplits == 1 && !(Piece && Piece->IsBonus()) ? TEXT("Clay.BodyWhole") : TEXT("Clay.Recall"));
 	if (Piece && Piece->IsBonus())
 	{
 		// 额外粘土 = 一块临时粘土：除了可分裂的数量，不影响主角的任何属性
@@ -267,6 +270,7 @@ void AClayPlayer::JumpInput()
 			LaunchCharacter(FVector(0.f, 0.f, T.JumpBase + T.JumpPerSplit * S), false, true);
 			SquashTime = 0.2f;
 			SetAnimMode(EAnimMode::JumpTakeoff);
+			ClayAudio::Play(this, TEXT("Player.Jump"));
 		}
 		return;
 	}
@@ -314,6 +318,7 @@ void AClayPlayer::UpdateVertical(float DeltaSeconds)
 		if (!bInWater && Loc.Z < T.WaterLineZ)
 		{
 			bInWater = true;
+			ClayAudio::Play(this, TEXT("Player.Splash"));
 			UE_LOG(LogTemp, Display, TEXT("[Water] 进水（x=%.0f，分裂 %d 块）"), Loc.X, S);
 		}
 		else if (bInWater && Feet > T.WaterLineZ + 4.f)
@@ -454,6 +459,7 @@ void AClayPlayer::Tick(float DeltaSeconds)
 	}
 	PushRings();
 	UpdateVisualHover(DeltaSeconds);
+	TickSfx();
 
 	if (bAnimArt)
 	{
@@ -463,6 +469,22 @@ void AClayPlayer::Tick(float DeltaSeconds)
 	{
 		TickGreyboxVisual();
 	}
+}
+
+void AClayPlayer::TickSfx()
+{
+	const UCharacterMovementComponent* Move = GetCharacterMovement();
+	const bool bGrounded = Move->IsMovingOnGround();
+	// 从空中落下来（下落够快，不是走下小台阶）：「落地」
+	if (bGrounded && !bSfxWasGrounded && SfxLastVZ < -250.f && !IsHidden())
+	{
+		ClayAudio::Play(this, TEXT("Player.Land"), FMath::Clamp(-SfxLastVZ / 900.f, 0.5f, 1.f), 1.f, 0.15f);
+	}
+	bSfxWasGrounded = bGrounded;
+	SfxLastVZ = Move->Velocity.Z;
+	// 在地面上走：脚步声循环，停下 / 离地 / 挂着 / 钻进管道就淡出
+	const bool bWalking = bGrounded && FMath::Abs(Move->Velocity.X) > 60.f && !IsHanging() && !IsHidden() && !IsSwimming();
+	ClayAudio::SetLoop(this, FootstepLoop, TEXT("Player.Footsteps"), bWalking);
 }
 
 void AClayPlayer::UpdateVisualHover(float DeltaSeconds)

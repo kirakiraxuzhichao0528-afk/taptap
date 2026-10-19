@@ -34,7 +34,7 @@
 		"playBottom": 1080,
 		"floorZ": 30,
 		"upperLineZ": 2000,
-		"levelLength": 3760,
+		"levelLength": 3574,
 		"objectScale": 0.8,
 		"clayScale": 0.8,
 		"jumpBase": 560,
@@ -56,12 +56,12 @@
 		{ "type": "Furniture", "label": "懒人沙发", "art": "L0.Sofa", "x": 1350, "boxes": [[20, 0, 407, 140], [55, 0, 372, 170], [90, 0, 340, 186]], "_note": "顶面压到沙发顶面（浅色那一圈）中间的高度，角色的脚踩在顶面里而不是沙发最上沿（决策 T32；10-18 新图矮了 83，重新量）" },
 		{ "type": "Furniture", "label": "散落的拖鞋 ①（还没有图）", "x": 1700, "w": 120, "h": 30, "checkpoint": true },
 
-		{ "type": "Furniture", "label": "小书柜（10-18 新图）", "art": "L0.Bookshelf", "x": 2230, "checkpoint": true },
-		{ "type": "Star", "label": "奖励2：陪睡的小熊", "art": "L0.Bear", "x": 2230, "z": 244 },
+		{ "type": "Furniture", "label": "小书柜（10-18 新图）", "art": "L0.Bookshelf", "x": 2151, "checkpoint": true, "_note": "左边沿对齐原来的灰盒书柜（2040），① 跳过来的距离不变（决策 F19）" },
+		{ "type": "Star", "label": "奖励2：陪睡的小熊", "art": "L0.Bear", "x": 2151, "z": 244 },
 
-		{ "type": "Furniture", "label": "床（被子：本体 4 块以上动不了）", "art": "L0.Bed", "x": 3007, "boxes": [[85, 0, 815, 300], [821, 0, 868, 492]], "_note": "10-18 新图窄了 39：右边（床头）对齐原来的位置，紧挨床头柜", "checkpoint": true, "stickyBody": 4 },
-		{ "type": "Furniture", "label": "床头柜", "art": "L0.Cabinet", "x": 3431, "boxes": [[0, 0, 178, 505]] },
-		{ "type": "Lamp", "label": "台灯（碰到就关灯）", "x": 3431, "z": 434 },
+		{ "type": "Furniture", "label": "床（被子：本体 4 块以上动不了）", "art": "L0.Bed", "x": 2821, "boxes": [[85, 0, 815, 300], [821, 0, 868, 492]], "_note": "书柜到床垫的缺口保持原来的 280（长条刚好搭得过去，决策 F19）", "checkpoint": true, "stickyBody": 4 },
+		{ "type": "Furniture", "label": "床头柜", "art": "L0.Cabinet", "x": 3245, "boxes": [[0, 0, 178, 505]] },
+		{ "type": "Lamp", "label": "台灯（碰到就关灯）", "x": 3245, "z": 434 },
 
 		{
 			"type": "Tutorial",

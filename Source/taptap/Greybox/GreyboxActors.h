@@ -151,6 +151,8 @@ private:
 	FVector2D FoamPos = FVector2D::ZeroVector;
 	FVector2D FoamSize = FVector2D::ZeroVector;
 	float FoamRise = 0.f;
+	float FoamDepth = 1.f;
+	int32 FoamCols = 1;
 	float LayerTime = 0.f;
 
 	UPROPERTY()
@@ -222,6 +224,8 @@ private:
 	bool bArtFlow = false;
 	float BeamArtHeight = 423.f;
 	bool bActive = false;
+	bool bSfxActive = false;
+	TWeakObjectPtr<class UAudioComponent> FlowLoop;
 	float ActiveBlend = 0.f;
 	float Time = 0.f;
 	TArray<TWeakObjectPtr<APumpButton>> Buttons;
@@ -260,6 +264,7 @@ private:
 	float Width = 160.f;
 	float Height = 41.f;
 	bool bArt = false;
+	bool bSfxPressed = false;
 	bool bBonusClay = false;
 	float PressBlend = 0.f;
 	TArray<TWeakObjectPtr<AActor>> Weights;
@@ -362,6 +367,8 @@ public:
 	bool IsFree() const { return State == EState::Free; }
 
 private:
+	/** 上一帧的速度（判断撞到东西，播碰撞音效） */
+	FVector SfxPrevVel = FVector::ZeroVector;
 	/** 套在桩 / 鱼刺上时：上半圈画在桩后面，下半圈画在桩前面，看起来是套进去的 */
 	void UpdateLayers();
 

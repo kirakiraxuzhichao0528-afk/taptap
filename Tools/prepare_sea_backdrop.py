@@ -77,7 +77,8 @@ def main():
         {"art": "Sea.Tropical1", "alt": "Sea.Tropical2", "x": 1027, "y": 449, "depth": 0.45, "order": 3, "blink": [4.0, 7.0, 0.5], "bob": 6.0, "period": 5.5, "opacity": 0.9},
         {"art": "Sea.WeedMid1", "x": 136, "y": 118, "depth": 0.25, "order": 4, "sway": 2.0, "period": 6.0, "phase": 0.6},
         {"art": "Sea.WeedMid2", "x": 1478, "y": 118, "depth": 0.25, "order": 4, "sway": 2.0, "period": 6.5, "phase": 2.4},
-        {"art": "Sea.Haze", "x": 0, "y": 70, "depth": 1.0, "order": 5, "pulse": [0.8, 1.0, 6.0]},
+        # 雾光、泡沫：原来固定在屏幕上，卷轴关卡里看着像跟着角色走（负责人 10-19），改成远景视差，图两头接不上就隔一张翻转
+        {"art": "Sea.Haze", "x": 0, "y": 70, "depth": 0.5, "mirror": True, "every": 1920, "order": 5, "pulse": [0.8, 1.0, 6.0]},
         {"art": "Sea.Sand", "tileArt": "Sea.SandTile", "x": 30, "y": 736, "tileX": 30, "depth": 0.0, "order": 6},
     ]
     backdrop = {
@@ -86,7 +87,7 @@ def main():
                     "blink：[最短间隔, 最长间隔, 换图持续] 秒，换成 alt 图（眨眼 / 换表情）；bob：上下浮动幅度；pulse：[最低, 最高, 周期] 不透明度呼吸；"
                     "卷轴关卡里 depth < 1 的层每 tileW 像素重复一次，沙地用 tileArt（能无缝平铺的那张）。foam：盖在物件前面的泡沫，往上飘。",
         "layers": layers,
-        "foam": {"art": "Sea.Foam", "x": 14, "y": 0, "rise": 12.0, "opacity": 0.85},
+        "foam": {"art": "Sea.Foam", "x": 14, "y": 0, "rise": 12.0, "opacity": 0.85, "depth": 0.3},
         "sizes": {k: list(v) for k, v in L.items()},
     }
     with open(os.path.join(ROOT, "Content", "Art", "Backdrop_Sea.json"), "w", encoding="utf-8") as f:

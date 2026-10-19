@@ -29,6 +29,7 @@
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
 #include "Engine/World.h"
+#include "Greybox/ClayAudio.h"
 #include "UnrealClient.h"
 #include "GenericPlatform/GenericPlatformMisc.h"
 
@@ -147,6 +148,9 @@ void AClayGameMode::BuildLevel()
 	bExitOpen = bComplete = false;
 	bHasKey = bSongOff = bRockOn = false;
 	FallCount = 0;
+	LastGoalsDone = -1;
+	// 背景音乐（决策 A4）：引导关「床引导关」、套圈关（关卡1 / 套圈关02 / 03）「套圈」；音乐关这次没有音乐文件，不放
+	ClayAudio::PlayMusic(this, LevelIndex == 0 ? TEXT("BGM.Tutorial") : (LevelIndex == 1 || LevelIndex == 6 || LevelIndex == 7) ? TEXT("BGM.Ring") : nullptr);
 	StakeFlashTime = -1.0;
 	InteractTime = -1.0;
 	FMemory::Memzero(TutorialEvents);
@@ -593,6 +597,7 @@ void AClayGameMode::TickFallReset()
 		++FallCount;
 		UE_LOG(LogClayGreybox, Display, TEXT("[Level] 掉到地面（第 %d 次，x=%.0f），回到起点"), FallCount, P->GetActorLocation().X);
 		SendPlayerTo(P, SpawnPoint);
+		PlayFailSfx();
 		UpdateCamera(0.f, true);
 		ShowMessage(TEXT("掉到地上了，回到起点（粘土都收回来了）"), 2.5f);
 	}
@@ -676,6 +681,7 @@ void AClayGameMode::Tick(float DeltaSeconds)
 	TickIris(DeltaSeconds);
 	TickFallReset();
 	TickRockFilter(DeltaSeconds);
+	TickAudio(DeltaSeconds);
 	TickAutoTest(DeltaSeconds);
 }
 
@@ -759,6 +765,7 @@ void AClayGameMode::OnLampOff()
 	}
 	bLampOff = true;
 	DialogText.Reset();
+	ClayAudio::Play(this, TEXT("UI.IrisClose"));
 	IrisPhase = EIrisPhase::LampClose;
 	IrisTime = 0.f;
 	bIrisOnPlayer = true;
@@ -809,6 +816,7 @@ void AClayGameMode::TickIris(float DeltaSeconds)
 			StoryFinaleTime = -1.f;
 			StoryShownLevels.Add(LevelIndex);
 			bIrisOnPlayer = true;
+			ClayAudio::Play(this, TEXT("UI.IrisOpen"));
 			Next(EIrisPhase::StoryOpen);
 		}
 		break;
@@ -974,6 +982,7 @@ void AClayGameMode::OnRingCaptured()
 		RingsDone += (Peg.bGoal && Peg.Occupant.IsValid()) ? 1 : 0;
 	}
 	UE_LOG(LogClayGreybox, Display, TEXT("[Ring] 套中 %d/%d（t=%.2f）"), RingsDone, RingsTotal, ElapsedTime);
+	ClayAudio::Play(this, RingsTotal > 0 && RingsDone >= RingsTotal ? TEXT("Ring.AllDone") : TEXT("Ring.Score"));
 	if (RingsTotal > 0 && RingsDone >= RingsTotal && !ExitGate.IsValid())
 	{
 		// 音乐关03：套中后钥匙出现（决策 M10）
@@ -1041,6 +1050,7 @@ void AClayGameMode::OnStarCollected()
 {
 	++StarsGot;
 	UE_LOG(LogClayGreybox, Display, TEXT("[Star] 奖励 %d/%d（t=%.2f）"), StarsGot, StarsTotal, ElapsedTime);
+	PlayCollectSfx();
 	if (!TryOpenExit())
 	{
 		ShowMessage(FString::Printf(TEXT("拿到奖励！%d / %d"), StarsGot, StarsTotal), 2.f);
@@ -1171,12 +1181,14 @@ AGreyboxActor* AClayGameMode::FindActorById(const FString& Id) const
 void AClayGameMode::OnSongOff()
 {
 	bSongOff = true;
+	ClayAudio::Play(this, TEXT("Music.Stop"));
 	ShowMessage(bRockOn ? TEXT("伤感情歌停了，摇滚乐响起来！") : TEXT("电线断了，妈妈的伤感情歌停了！"), 2.5f);
 }
 
 void AClayGameMode::OnRockOn()
 {
 	bRockOn = true;
+	ClayAudio::Play(this, TEXT("Music.Start"));
 	ShowMessage(TEXT("摇滚乐响起来了！"), 2.5f);
 }
 
@@ -1208,8 +1220,36 @@ void AClayGameMode::TickRockFilter(float DeltaSeconds)
 void AClayGameMode::OnKeyTaken()
 {
 	bHasKey = true;
+	PlayCollectSfx();
 	ShowMessage(TEXT("拿到了钥匙！"), 2.f);
 	UE_LOG(LogClayGreybox, Display, TEXT("[Level] 拿到钥匙（t=%.2f）"), ElapsedTime);
+}
+
+void AClayGameMode::PlayFailSfx()
+{
+	ClayAudio::Play(this, TEXT("Player.Fail"));
+	RespawnSfxTimer = 0.45f;
+}
+
+void AClayGameMode::PlayCollectSfx()
+{
+	ClayAudio::Play(this, IsMusicLevel() ? TEXT("Music.Collect") : TEXT("Ring.Collect"));
+}
+
+void AClayGameMode::TickAudio(float DeltaSeconds)
+{
+	if (RespawnSfxTimer >= 0.f && (RespawnSfxTimer -= DeltaSeconds) < 0.f)
+	{
+		ClayAudio::Play(this, TEXT("Player.Respawn"));
+	}
+	// Mission 里多打了一个勾：「任务完成」；音乐关全部完成时换成录音机那套的「全部目标完成」（决策 A3）
+	int32 Done = 0, Total = 0;
+	GetGoalProgress(Done, Total);
+	if (LastGoalsDone >= 0 && Done > LastGoalsDone && !Mission.Items.IsEmpty())
+	{
+		ClayAudio::Play(this, IsMusicLevel() && Done >= Total ? TEXT("Music.AllDone") : TEXT("UI.Objective"));
+	}
+	LastGoalsDone = Done;
 }
 
 void AClayGameMode::SetInteractPrompt(const FString& Text, const FVector& WorldAnchor)
@@ -1975,6 +2015,8 @@ void AClayGameMode::TickAutoTestLevel2(float DeltaSeconds, float Prev)
 
 void AClayGameMode::TickAutoTestLevel0(float DeltaSeconds, float Prev)
 {
+	// 10-18 换小书柜后床、床头柜整体左移（决策 F19）：右半段的坐标按原来的写，加上这两个偏移
+	constexpr double BedDx = -158.0, CabDx = -186.0;
 	auto Crossed = [&](float At) { return Prev < At && ElapsedTime >= At; };
 	const FString Dir = FPaths::ProjectSavedDir() / TEXT("GreyboxTest");
 	auto Shot = [&](const TCHAR* Name) { FScreenshotRequest::RequestScreenshot(Dir / Name, true, false); };
@@ -2188,7 +2230,7 @@ void AClayGameMode::TickAutoTestLevel0(float DeltaSeconds, float Prev)
 		}
 		if (L0StageTime > 8.f)
 		{
-			Teleport(FVector2D(2230.0, 180.0), TEXT("没跳上书柜"));
+			Teleport(FVector2D(2151.0, 196.0), TEXT("没跳上书柜"));
 			L0StageTime = 4.f;
 			break;
 		}
@@ -2206,7 +2248,7 @@ void AClayGameMode::TickAutoTestLevel0(float DeltaSeconds, float Prev)
 		}
 		if (L0StageTime > 1.2f)
 		{
-			if (!bNoBridge) { PlacePiece(EClayShape::Bar, FVector2D(2641.0, 225.0)); }
+			if (!bNoBridge) { PlacePiece(EClayShape::Bar, FVector2D(2641.0 + BedDx, 225.0)); }
 			Next(7, TEXT("床垫左侧贴长条"));
 		}
 		break;
@@ -2221,12 +2263,12 @@ void AClayGameMode::TickAutoTestLevel0(float DeltaSeconds, float Prev)
 		}
 		if (L0StageTime > 8.f)
 		{
-			Teleport(FVector2D(2760.0, 270.0), TEXT("没跳上床"));
+			Teleport(FVector2D(2760.0 + BedDx, 270.0), TEXT("没跳上床"));
 			L0StageTime = 4.f;
 			break;
 		}
 		P->MoveInput(1.f);
-		if (bGround && ((Loc.X > 2395.f && Loc.X < 2420.f && Loc.Z < 260.f) || (FMath::Abs(Move->Velocity.X) < 20.f && L0StageTime > 0.3f)))
+		if (bGround && ((Loc.X > 2395.f + BedDx && Loc.X < 2420.f + BedDx && Loc.Z < 290.f) || (FMath::Abs(Move->Velocity.X) < 20.f && L0StageTime > 0.3f)))
 		{
 			P->JumpInput();
 		}
@@ -2245,7 +2287,7 @@ void AClayGameMode::TickAutoTestLevel0(float DeltaSeconds, float Prev)
 		// 在床头放一块方块（吐出第二块，本体 3 块，能动了），踩着它跳上床头柜
 		if (L0StageTime > 0.6f && L0StageTime < 0.6f + DeltaSeconds * 1.5f)
 		{
-			PlacePiece(EClayShape::Block, FVector2D(3275.0, 270.0 + GreyArt::ClaySize(EClayShape::Block).Y * 0.5 + 1.0));
+			PlacePiece(EClayShape::Block, FVector2D(3275.0 + CabDx, 270.0 + GreyArt::ClaySize(EClayShape::Block).Y * 0.5 + 1.0));
 		}
 		if (L0StageTime < 1.2f)
 		{
@@ -2259,12 +2301,12 @@ void AClayGameMode::TickAutoTestLevel0(float DeltaSeconds, float Prev)
 		}
 		if (L0StageTime > 10.f)
 		{
-			Teleport(FVector2D(3431.0, 434.0), TEXT("没跳上床头柜"));
+			Teleport(FVector2D(3431.0 + CabDx, 434.0), TEXT("没跳上床头柜"));
 			L0StageTime = 5.f;
 			break;
 		}
 		P->MoveInput(1.f);
-		if (bGround && ((Loc.X > 3180.f && Loc.X < 3235.f && Loc.Z < 330.f) || (FMath::Abs(Move->Velocity.X) < 20.f && L0StageTime > 1.5f)))
+		if (bGround && ((Loc.X > 3180.f + CabDx && Loc.X < 3235.f + CabDx && Loc.Z < 330.f) || (FMath::Abs(Move->Velocity.X) < 20.f && L0StageTime > 1.5f)))
 		{
 			P->JumpInput();
 		}
