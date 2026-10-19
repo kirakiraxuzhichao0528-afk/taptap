@@ -85,6 +85,7 @@
 
 - 节点返回 bool；报告返回 false 时应提示保存失败，不要假装已保存。
 - 报告成功即持久保存并影响解锁，不必等返回房间。失败且没有新目标时只调用 Finish Level And Return，已有的高进度不会回退。
+- 音效：进入关卡时房间侧播放「转场 进入关卡 圆圈扩大」（跨地图继续播放），回到卧室时播放「转场 圆圈缩小」；关卡里不需要再播这两个。
 - `Finish Level And Return` 使用进入时记录的房间路径，恢复输入并打开房间，房间会播放镜头复位动画。不要另外 Open Level 回房间。
 - 可读取的查询节点：`Get Completion`（0–100）、`Is Level Unlocked`、`Has Entered Level`、`Get Catalog`。测试专用 `Set Test Completion` 不要用在正式玩法里。
 

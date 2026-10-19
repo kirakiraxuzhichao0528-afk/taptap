@@ -1,6 +1,7 @@
 #include "RoomIntro.h"
 
 #include "Blueprint/WidgetTree.h"
+#include "RoomSound.h"
 #include "Camera/CameraActor.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -212,7 +213,11 @@ void URoomIntroScreen::TickCrt(float Delta)
 			Monitor->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 			Scale(0.f, BootLineHeight);
 			if (Flash) Flash->SetRenderOpacity(1.f);
-			if (Boot && !bPowerOnOnly) Boot->SetVisibility(ESlateVisibility::HitTestInvisible);
+			if (Boot && !bPowerOnOnly)
+			{
+				Boot->SetVisibility(ESlateVisibility::HitTestInvisible);
+				URoomSoundSubsystem::Play(this, ERoomSound::Boot);
+			}
 			Next(ECrt::OnLine);
 		}
 		break;
@@ -636,6 +641,7 @@ void URoomIntroOverlay::Continue()
 
 void URoomIntroOverlay::MoveCamera()
 {
+	URoomSoundSubsystem::Play(this, ERoomSound::MenuZoom);
 	Stage = EStage::Moving;
 	StageTime = 0.f;
 	// Position, rotation and FOV all blend to the room viewer's camera.

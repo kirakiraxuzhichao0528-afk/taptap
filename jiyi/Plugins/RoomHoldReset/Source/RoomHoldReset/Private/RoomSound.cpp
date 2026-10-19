@@ -1,0 +1,154 @@
+#include "RoomSound.h"
+#include "RoomEnding.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/AudioComponent.h"
+#include "Components/Button.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "UObject/UnrealType.h"
+
+namespace
+{
+	// Asset names in /Game/Audio/Room, in ERoomSound order, and their volumes.
+	const TCHAR* SoundNames[] = {
+		TEXT("SFX_MenuZoom"), TEXT("SFX_InteractTransition"), TEXT("SFX_Discover"), TEXT("SFX_DialogueOpen"),
+		TEXT("SFX_Boot"), TEXT("SFX_CameraEdge"), TEXT("SFX_CameraMove"), TEXT("SFX_CameraZoom"),
+		TEXT("UI_TaskDone"), TEXT("UI_Hover"), TEXT("UI_Click"), TEXT("UI_Confirm"),
+		TEXT("UI_PauseOpen"), TEXT("UI_PauseClose"), TEXT("UI_CircleShrink"), TEXT("UI_CircleExpand"),
+	};
+	const float SoundVolumes[] = {
+		1.f, 1.f, 0.5f, 1.f,
+		1.f, 0.8f, 0.6f, 0.6f,
+		1.f, 0.6f, 0.9f, 1.f,
+		1.f, 1.f, 1.f, 1.f,
+	};
+	static_assert(UE_ARRAY_COUNT(SoundNames) == int32(ERoomSound::Count), "one name per sound");
+	constexpr float MasterVolume = 0.7f;         // all room sounds, ambience included
+	const TCHAR* AmbientName = TEXT("AMB_Room");
+	constexpr float AmbientVolume = 0.4f;
+
+	constexpr float DragMoveThreshold = 0.05f;   // degrees per frame that count as the view moving
+	constexpr float EdgeMouseThreshold = 0.5f;   // mouse movement per frame that counts as pushing
+	constexpr float ZoomFOVThreshold = 0.05f;    // degrees per frame that count as zooming
+	constexpr float ZoomGap = 0.5f;              // one zoom sound per wheel gesture
+
+	float ReadFloat(const UObject* Object, const TCHAR* Name)
+	{
+		if (const FNumericProperty* P = Object ? FindFProperty<FNumericProperty>(Object->GetClass(), Name) : nullptr)
+			return float(P->GetFloatingPointPropertyValue(P->ContainerPtrToValuePtr<void>(Object)));
+		return 0.f;
+	}
+
+	URoomSoundSubsystem* SubsystemOf(const UObject* WorldContext)
+	{
+		const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+		return World ? World->GetSubsystem<URoomSoundSubsystem>() : nullptr;
+	}
+}
+
+USoundBase* URoomSoundSubsystem::Get(ERoomSound Sound)
+{
+	if (Sounds.Num() != int32(ERoomSound::Count))
+	{
+		Sounds.SetNum(int32(ERoomSound::Count));
+		for (int32 I = 0; I < int32(ERoomSound::Count); ++I)
+			Sounds[I] = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Audio/Room/%s.%s"), SoundNames[I], SoundNames[I]));
+	}
+	return Sounds[int32(Sound)];
+}
+
+void URoomSoundSubsystem::Play(const UObject* WorldContext, ERoomSound Sound, bool bAcrossTravel)
+{
+	URoomSoundSubsystem* Self = SubsystemOf(WorldContext);
+	USoundBase* Asset = Self ? Self->Get(Sound) : nullptr;
+	if (!Asset) return;
+	const float Volume = SoundVolumes[int32(Sound)] * MasterVolume;
+	if (bAcrossTravel) UGameplayStatics::SpawnSound2D(WorldContext, Asset, Volume, 1.f, 0.f, nullptr, true, true);
+	else UGameplayStatics::PlaySound2D(WorldContext, Asset, Volume);
+}
+
+void URoomSoundSubsystem::StartAmbient(const UObject* WorldContext)
+{
+	URoomSoundSubsystem* Self = SubsystemOf(WorldContext);
+	if (!Self || (Self->Ambient && Self->Ambient->IsPlaying())) return;
+	USoundBase* Asset = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Audio/Room/%s.%s"), AmbientName, AmbientName));
+	if (Asset) Self->Ambient = UGameplayStatics::SpawnSound2D(WorldContext, Asset, AmbientVolume * MasterVolume);
+}
+
+void URoomSoundSubsystem::BindButton(UButton* Button, bool bConfirm)
+{
+	URoomSoundSubsystem* Self = SubsystemOf(Button);
+	if (!Self) return;
+	Button->OnHovered.AddUniqueDynamic(Self, &URoomSoundSubsystem::OnButtonHovered);
+	if (bConfirm) Button->OnClicked.AddUniqueDynamic(Self, &URoomSoundSubsystem::OnButtonConfirmed);
+	else Button->OnClicked.AddUniqueDynamic(Self, &URoomSoundSubsystem::OnButtonClicked);
+}
+
+void URoomSoundSubsystem::OnButtonHovered() { Play(this, ERoomSound::Hover); }
+void URoomSoundSubsystem::OnButtonClicked() { Play(this, ERoomSound::Click); }
+void URoomSoundSubsystem::OnButtonConfirmed() { Play(this, ERoomSound::Confirm); }
+
+void URoomSoundSubsystem::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	UWorld* World = GetWorld();
+	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	APawn* Viewer = PC ? PC->GetPawn() : nullptr;
+	const FBoolProperty* Focusing = Viewer ? FindFProperty<FBoolProperty>(Viewer->GetClass(), TEXT("IsFocusing")) : nullptr;
+	if (!Focusing)
+	{
+		bHaveLast = false;  // not the room viewer
+		return;
+	}
+	const UCameraComponent* Camera = Viewer->FindComponentByClass<UCameraComponent>();
+	const float Yaw = ReadFloat(Viewer, TEXT("LookYaw"));
+	const float Pitch = ReadFloat(Viewer, TEXT("LookPitch"));
+	const float FOV = Camera ? Camera->FieldOfView : 0.f;
+	const FObjectPropertyBase* TargetProperty = FindFProperty<FObjectPropertyBase>(Viewer->GetClass(), TEXT("CurrentInteractable"));
+	UObject* Target = TargetProperty ? TargetProperty->GetObjectPropertyValue_InContainer(Viewer) : nullptr;
+	const bool bExploring = !Focusing->GetPropertyValue_InContainer(Viewer);
+
+	if (bExploring && bHaveLast)
+	{
+		// A new item under the view.
+		// (The computer is a target whenever nothing else is, so it does not count.)
+		const FNameProperty* Entrance = Target ? FindFProperty<FNameProperty>(Target->GetClass(), TEXT("EntranceId")) : nullptr;
+		const bool bComputer = Entrance && Entrance->GetPropertyValue_InContainer(Target) == URoomEndingOverlay::ComputerEntranceId;
+		if (Target && Target != LastTarget.Get() && !bComputer) Play(this, ERoomSound::Discover);
+
+		// Dragging: a sound when the view starts moving; another when pushing against the limit.
+		const bool bMouseDown = PC->IsInputKeyDown(EKeys::LeftMouseButton);
+		const bool bMoved = FMath::Abs(Yaw - LastYaw) + FMath::Abs(Pitch - LastPitch) > DragMoveThreshold;
+		float MouseX = 0.f, MouseY = 0.f;
+		PC->GetInputMouseDelta(MouseX, MouseY);
+		if (!bMouseDown) { bDragSounded = false; bEdgeLatched = false; }
+		else
+		{
+			if (bMoved && !bDragSounded) { Play(this, ERoomSound::CameraMove); bDragSounded = true; }
+			if (bMoved) bEdgeLatched = false;
+			else if (FMath::Abs(MouseX) + FMath::Abs(MouseY) > EdgeMouseThreshold && !bEdgeLatched)
+			{
+				Play(this, ERoomSound::CameraEdge);
+				bEdgeLatched = true;
+			}
+		}
+
+		// Zoom: one sound per wheel gesture.
+		ZoomQuiet += DeltaTime;
+		if (FMath::Abs(FOV - LastFOV) > ZoomFOVThreshold && !bMouseDown)
+		{
+			if (ZoomQuiet >= ZoomGap) Play(this, ERoomSound::CameraZoom);
+			ZoomQuiet = 0.f;
+		}
+	}
+	LastTarget = Target;
+	LastYaw = Yaw;
+	LastPitch = Pitch;
+	LastFOV = FOV;
+	bHaveLast = true;
+}

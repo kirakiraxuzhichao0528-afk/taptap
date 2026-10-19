@@ -1,5 +1,6 @@
 #include "RoomLevelProgress.h"
 #include "RoomCameraReturnLibrary.h"
+#include "RoomSound.h"
 #include "RoomItemDialogue.h"
 #include "MainHUDTips.h"
 #include "RoomMosaicTransition.h"
@@ -249,6 +250,7 @@ bool URoomLevelProgress::EnterRoomLevel(FName LevelName, UUserWidget* FocusUI,
     bReturning = false;
     bTravelling = true;
     URoomItemDialogueLibrary::CloseItemDialogue(FocusUI);
+    URoomSoundSubsystem::Play(Camera, ERoomSound::CircleExpand, true);
     UGameplayStatics::OpenLevel(this, *Destination);
     return true;
 }
@@ -274,6 +276,7 @@ bool URoomLevelProgress::FinishLevelAndReturn()
 bool URoomLevelProgress::RestoreRoomAfterLevel(UCameraComponent* Camera)
 {
     if (!bReturning || !IsValid(Camera)) return false;
+    URoomSoundSubsystem::Play(Camera, ERoomSound::CircleShrink);
     bReturning = false;
     bTravelling = false;
     if (!bHasCameraReturn) return false; // Directly launched test map: use the room's normal starting view.
@@ -366,6 +369,7 @@ void URoomTestLevelWidget::Submit(int32 Percent)
         return;
     }
     for (UButton* Button : Buttons) Button->SetIsEnabled(false);
+    URoomSoundSubsystem::Play(this, ERoomSound::TaskDone);
     // The page mosaics out first, then the room opens.
     TWeakObjectPtr<URoomTestLevelWidget> Weak = this;
     auto Return = [Weak]()

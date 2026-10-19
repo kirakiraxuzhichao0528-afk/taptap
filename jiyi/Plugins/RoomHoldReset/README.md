@@ -272,3 +272,12 @@ WBP_Collection、WBP_MainHUD、WBP_ItemFocus 运行时都整体放在固定的 1
 ## 开机动画序列帧
 
 开机画面播放 `/Game/UI/Room/UIAssets/MainMenu/Boot/Boot_00…Boot_15`（16 帧，均匀分布在 BootHold = 2 秒内，CRT 开机时显示第一帧，关机时停在最后一帧）。更换素材：把 PNG 放进一个文件夹（按文件名排序），关闭编辑器后运行 `-run=RoomComicImport -ImportBootFrames=<文件夹>`，会覆盖导入并设好 Nearest / NoMipmaps / UI 组；帧数可变。没有序列帧时回退到单张占位图。
+
+## 音效（URoomSoundSubsystem，RoomSound.h）
+
+资源在 `/Game/Audio/Room/`（关闭编辑器后 `-run=RoomComicImport -ImportRoomSounds=<文件夹>` 导入，文件名即资源名，AMB_ 开头的自动循环）。对应关系和音量在 RoomSound.cpp 顶部（总音量 MasterVolume = 0.7）：
+- AMB_Room 小屋环境音：进入房间（Show Main HUD）开始循环，音量 0.35。
+- SFX_Boot 片头（XP 开机）：开机序列帧开始时。SFX_MenuZoom 主界面缩放转场：镜头在电脑与房间之间移动时（开机菜单进房间、电脑菜单进出、结局进出）。
+- SFX_InteractTransition 交互转场：进入漫画前的白色回忆转场开始时（没有漫画、不播白色转场时不响）。SFX_DialogueOpen 对话框出现：物品对话、结局窗口出现。
+- SFX_Discover 发现可交互物品：对准一个新物品（电脑除外），音量 0.5。SFX_CameraMove / SFX_CameraEdge / SFX_CameraZoom：拖动视角开始、拖到极限推不动、滚轮缩放（每次手势一次）。
+- UI_Hover / UI_Click / UI_Confirm：按钮悬停（及开机菜单键盘切换）/ 普通按钮 / 确认类按钮（菜单选项、关卡选项、结局按钮、名单退出）。UI_PauseOpen / UI_PauseClose：收集窗口开关。UI_CircleExpand / UI_CircleShrink：进入关卡 / 回到卧室。UI_TaskDone：测试关卡提交完成度。

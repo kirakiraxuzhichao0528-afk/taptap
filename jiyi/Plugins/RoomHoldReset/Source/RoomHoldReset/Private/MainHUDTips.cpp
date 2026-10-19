@@ -1,6 +1,7 @@
 #include "MainHUDTips.h"
 
 #include "Blueprint/UserWidget.h"
+#include "RoomSound.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/ScaleBox.h"
 #include "Components/SizeBox.h"
@@ -82,6 +83,10 @@ bool UMainHUDTipsController::SetupTipsController(bool bStartExpanded, TSubclassO
 	HideButton->OnClicked.RemoveDynamic(this, &ThisClass::HideTips);
 	ShowButton->OnClicked.AddDynamic(this, &ThisClass::ShowTips);
 	HideButton->OnClicked.AddDynamic(this, &ThisClass::HideTips);
+	URoomSoundSubsystem::BindButton(ShowButton);
+	URoomSoundSubsystem::BindButton(HideButton);
+	if (SettingsButton) URoomSoundSubsystem::BindButton(SettingsButton);
+	if (CollectionButton) URoomSoundSubsystem::BindButton(CollectionButton);
 
 	if (SettingsButton)
 	{
@@ -398,6 +403,7 @@ bool UMainHUDTipsController::BindCollectionControls()
 	SettingsTabButton->OnClicked.AddUniqueDynamic(this, &ThisClass::ToggleSettingsTab);
 	CloseContent->OnClicked.AddUniqueDynamic(this, &ThisClass::CloseCollectionContent);
 	CloseWindow->OnClicked.AddUniqueDynamic(this, &ThisClass::CloseAllPanels);
+	for (UButton* Button : { CollectionTabButton, SettingsTabButton, CloseContent, CloseWindow }) URoomSoundSubsystem::BindButton(Button);
 	return true;
 }
 
@@ -448,6 +454,7 @@ void UMainHUDTipsController::OpenCollectionWindow(int32 Tab)
 	CollectionPanel->SetIsFocusable(true);
 	CollectionPanel->SetVisibility(ESlateVisibility::Visible);
 	if (!CollectionPanel->IsInViewport()) CollectionPanel->AddToViewport(PanelZOrder);
+	if (!bWasOpen) URoomSoundSubsystem::Play(PC, ERoomSound::PauseOpen);
 	// Mosaic in when the window opens (or reverse a closing one); switching tabs plays nothing.
 	if (!bWasOpen)
 		if (URoomMosaicTransition* Transition = CollectionPanel->GetExtension<URoomMosaicTransition>()) Transition->PlayIn();
@@ -485,6 +492,7 @@ void UMainHUDTipsController::CloseAllPanels()
 	if (IsPanelOpen(SettingsPanel)) SettingsPanel->RemoveFromParent();
 	if (IsPanelOpen(CollectionPanel))
 	{
+		URoomSoundSubsystem::Play(CollectionPanel, ERoomSound::PauseClose);
 		// Mosaic out, then remove; reopening meanwhile reverses it (see OpenCollectionWindow).
 		if (URoomMosaicTransition* Transition = CollectionPanel->GetExtension<URoomMosaicTransition>())
 			Transition->PlayOut([Panel = TWeakObjectPtr<UUserWidget>(CollectionPanel)]() { if (Panel.IsValid()) Panel->RemoveFromParent(); });
@@ -607,6 +615,7 @@ UUserWidget* UMainHUDTipsLibrary::ShowMainHUD(APlayerController* PlayerControlle
 		return nullptr;
 	}
 
+	URoomSoundSubsystem::StartAmbient(PlayerController);
 	if (ScreenFadeDuration > 0.f && PlayerController->PlayerCameraManager)
 		PlayerController->PlayerCameraManager->StartCameraFade(1.f, 0.f, ScreenFadeDuration, FLinearColor::Black);
 	// Only the first room entry of a session waits; later entries (back from a level) slide in at once.

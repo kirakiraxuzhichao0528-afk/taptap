@@ -1,5 +1,6 @@
 #include "RoomItemDialogue.h"
 #include "RoomLevelProgress.h"
+#include "RoomSound.h"
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -252,6 +253,7 @@ bool URoomItemDialogue::BindWidgets()
     if (UButton* Close = Cast<UButton>(Widget->GetWidgetFromName(TEXT("BTN_CloseWindows"))))
     {
         Close->OnClicked.AddUniqueDynamic(this, &URoomItemDialogue::RequestReturnToRoom);
+        URoomSoundSubsystem::BindButton(Close);
         // The full-screen advance surface would swallow the click: move the button above it, keeping its slot.
         UOverlaySlot* CloseSlot = Cast<UOverlaySlot>(Close->Slot);
         if (CloseSlot && Close->GetParent() == Root && Root->GetChildIndex(Close) < Root->GetChildIndex(AdvanceSurface)
@@ -518,6 +520,7 @@ bool URoomItemDialogue::BuildChoiceButtons()
         Handler->OwnerDialogue = this;
         Handler->ChoiceIndex = Index;
         Button->OnClicked.AddDynamic(Handler, &URoomDialogueChoiceHandler::HandleClicked);
+        URoomSoundSubsystem::BindButton(Button, true);
         ChoiceHandlers.Add(Handler);
         ChoiceButtons.Add(Button);
     }
@@ -1208,6 +1211,7 @@ UUserWidget* URoomItemDialogueLibrary::ShowItemDialogue(APlayerController* Playe
     if (!Dialogue->StartForItem(Item)) return nullptr;
     UMainHUDTipsLibrary::WrapInDesignPage(Widget);  // fixed 16:9 layout, outside the entrance retainer
     Widget->AddToViewport(10);
+    URoomSoundSubsystem::Play(PlayerController, ERoomSound::DialogueOpen);
     Dialogue->ActivateInput();
     return Widget;
 }

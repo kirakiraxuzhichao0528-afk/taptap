@@ -1,5 +1,6 @@
 #include "RoomHoldResetLibrary.h"
 #include "RoomLevelProgress.h"
+#include "RoomSound.h"
 #include "RoomEnding.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -86,6 +87,7 @@ bool URoomHoldResetLibrary::TickHoldInteraction(float DeltaSeconds, float HoldDu
                 URoomEndingOverlay::OpenComputerMenu(PC, nullptr);
             return false;
         }
+        URoomSoundSubsystem::Play(HoldingItem, ERoomSound::InteractTransition);
         return true;
     }
     return false;

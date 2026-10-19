@@ -1,6 +1,7 @@
 #include "RoomCollectionPage.h"
 
 #include "Blueprint/UserWidget.h"
+#include "RoomSound.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/Image.h"
@@ -88,6 +89,7 @@ bool URoomCollectionPage::Bind()
 	CategoryButtons[1]->OnClicked.AddUniqueDynamic(this, &ThisClass::OnRing);
 	CategoryButtons[2]->OnClicked.AddUniqueDynamic(this, &ThisClass::OnMusic);
 	CategoryButtons[3]->OnClicked.AddUniqueDynamic(this, &ThisClass::OnTop);
+	for (UButton* Button : CategoryButtons) URoomSoundSubsystem::BindButton(Button);
 	BuildStars();
 	// Remember the category within this play session only.
 	if (UGameInstance* GI = Widget->GetGameInstance())

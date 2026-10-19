@@ -1,6 +1,7 @@
 #include "RoomTitleScreen.h"
 
 #include "Blueprint/UserWidget.h"
+#include "RoomSound.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/Image.h"
@@ -362,6 +363,7 @@ void URoomTitleScreen::SetupCreditsParts(UOverlay* Root, const TSet<FName>& Keep
 		{
 			if (UTextBlock* Label = FindText(Button->GetContent())) ButtonLabels.Add(Label->GetText().ToString());
 			Button->OnClicked.AddUniqueDynamic(this, &URoomTitleScreen::ClickEnd);
+			URoomSoundSubsystem::BindButton(Button, true);
 			FRoomWidgetMosaic& Mosaic = EndButtons.AddDefaulted_GetRef();
 			Mosaic.Wrap(Widget, Button);
 			Mosaic.Hide();
@@ -532,6 +534,7 @@ bool URoomTitleScreen::IsUsable(int32 Index) const
 void URoomTitleScreen::Select(int32 Index)
 {
 	if (bLocked || Index == Selected || !IsUsable(Index)) return;
+	if (Selected != INDEX_NONE) URoomSoundSubsystem::Play(GetUserWidget(), ERoomSound::Hover);
 	Selected = Index;
 	for (int32 I = 0; I < ItemCount; ++I)
 	{
@@ -602,6 +605,7 @@ void URoomTitleScreen::Activate(int32 Index)
 {
 	if (bLocked || Intro != EIntro::Off || !IsUsable(Index)) return;
 	Select(Index);
+	URoomSoundSubsystem::Play(GetUserWidget(), ERoomSound::Confirm);
 	if (Index == Settings) OnSettings.Broadcast();
 	if (OnChoose) OnChoose(Index);
 }

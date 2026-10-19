@@ -1,6 +1,7 @@
 #include "RoomEnding.h"
 
 #include "Blueprint/WidgetTree.h"
+#include "RoomSound.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/Button.h"
@@ -61,8 +62,16 @@ void URoomEndingWindow::Setup(bool bInInstant)
 			URoomTitleScreen::LockTextWidth(Text);
 			Text->SetText(FText::GetEmpty());
 		}
-	if (UButton* Stay = Cast<UButton>(Widget->GetWidgetFromName(TEXT("Btn_Stay")))) Stay->OnClicked.AddUniqueDynamic(this, &URoomEndingWindow::ClickStay);
-	if (UButton* Return = Cast<UButton>(Widget->GetWidgetFromName(TEXT("Btn_Return")))) Return->OnClicked.AddUniqueDynamic(this, &URoomEndingWindow::ClickReturn);
+	if (UButton* Stay = Cast<UButton>(Widget->GetWidgetFromName(TEXT("Btn_Stay"))))
+	{
+		Stay->OnClicked.AddUniqueDynamic(this, &URoomEndingWindow::ClickStay);
+		URoomSoundSubsystem::BindButton(Stay, true);
+	}
+	if (UButton* Return = Cast<UButton>(Widget->GetWidgetFromName(TEXT("Btn_Return"))))
+	{
+		Return->OnClicked.AddUniqueDynamic(this, &URoomEndingWindow::ClickReturn);
+		URoomSoundSubsystem::BindButton(Return, true);
+	}
 	URoomTitleScreen::CollectStars(Widget, Stars);
 	Frame.Hide();
 	Buttons.Hide();
@@ -71,6 +80,7 @@ void URoomEndingWindow::Setup(bool bInInstant)
 void URoomEndingWindow::Play()
 {
 	if (OnShown) OnShown();
+	URoomSoundSubsystem::Play(GetUserWidget(), ERoomSound::DialogueOpen);
 	if (bInstant)
 	{
 		Frame.Finish();
@@ -224,6 +234,7 @@ void URoomEndingOverlay::Begin(UUserWidget* Page)
 	PC->SetInputMode(Mode);
 	PC->SetShowMouseCursor(true);
 	PC->SetViewTargetWithBlend(ComputerCamera, CameraToComputer, VTBlend_EaseInOut, 2.f);
+	URoomSoundSubsystem::Play(PC, ERoomSound::MenuZoom);
 	SetStage(EStage::MoveIn);
 }
 
@@ -317,6 +328,7 @@ void URoomEndingOverlay::LeaveToRoom()
 		if (Overlay->Screen) Overlay->Screen->RemoveFromParent();
 		if (APlayerController* PC = Overlay->GetOwningPlayer())
 			if (Overlay->RoomViewer) PC->SetViewTargetWithBlend(Overlay->RoomViewer, CameraBack, VTBlend_EaseInOut, 2.f);
+		URoomSoundSubsystem::Play(Overlay, ERoomSound::MenuZoom);
 		Overlay->SetStage(EStage::MoveOut);
 	});
 }
