@@ -47,7 +47,7 @@ namespace
 	constexpr float BackdropFade = 1.5f;         // credits backdrop fades in over the room
 	constexpr float PrintInterval = 0.06f;       // per character
 	constexpr float PrintGap = 0.2f;             // between two texts
-	constexpr float ButtonsDelay = 0.5f;         // after the last text
+	constexpr float CreditsButtonsDelay = 0.5f;  // after the last text (renamed: clashed with RoomEnding.cpp in unity builds)
 	constexpr float ArrowStep = 0.3f;            // arrows light one after another
 	// When Ovl_BGStars is empty it gets the collection page's star layers (1920x1080 canvases), scaled to
 	// cover the screen (cropped at the sides, never stretched).
@@ -475,7 +475,7 @@ void URoomTitleScreen::TickCredits(float Delta)
 	if (CreditsStage == ECredits::Buttons)
 	{
 		PrintTimer += Delta;
-		if (PrintTimer < ButtonsDelay) return;
+		if (PrintTimer < CreditsButtonsDelay) return;
 		for (FRoomWidgetMosaic& Button : EndButtons) Button.PlayIn();
 		for (const TWeakObjectPtr<UWidget>& Label : EndLabels) if (Label.IsValid()) Label->SetRenderOpacity(1.f);
 		CreditsStage = ECredits::Ready;

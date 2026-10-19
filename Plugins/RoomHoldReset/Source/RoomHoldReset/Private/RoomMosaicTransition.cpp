@@ -1,4 +1,6 @@
 #include "RoomMosaicTransition.h"
+#include "Components/PanelSlot.h"
+#include "Components/PanelWidget.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
@@ -35,13 +37,24 @@ namespace
 	}
 }
 
+bool RoomReplaceChildKeepSlot(UPanelWidget* Parent, UWidget* OldChild, UWidget* NewChild)
+{
+	UPanelSlot* PanelSlot = OldChild ? OldChild->Slot : nullptr;
+	if (!Parent || !NewChild || !PanelSlot || PanelSlot->Parent != Parent) return false;
+	PanelSlot->Content = NewChild;
+	NewChild->Slot = PanelSlot;
+	OldChild->Slot = nullptr;
+	PanelSlot->SynchronizeProperties();
+	return true;
+}
+
 bool FRoomWidgetMosaic::Wrap(UUserWidget* InOwner, UWidget* Target)
 {
 	if (!InOwner || !InOwner->WidgetTree || !Target || InOwner->GetCachedWidget().IsValid()) return false;
 	UPanelWidget* Parent = Target->GetParent();
 	URetainerBox* Box = InOwner->WidgetTree->ConstructWidget<URetainerBox>(URetainerBox::StaticClass(),
 		*(Target->GetName() + TEXT("_MosaicRetainer")));
-	if (Parent) Parent->ReplaceChild(Target, Box);
+	if (Parent) { if (!RoomReplaceChildKeepSlot(Parent, Target, Box)) return false; }
 	else if (InOwner->WidgetTree->RootWidget == Target) InOwner->WidgetTree->RootWidget = Box;
 	else return false;
 	Box->SetContent(Target);

@@ -8,6 +8,11 @@
 class URetainerBox;
 class UUserWidget;
 class UWidget;
+class UPanelWidget;
+
+/** Puts NewChild into OldChild's panel slot (keeps padding / alignment / size). UPanelWidget::ReplaceChild(At) only
+ *  exists in editor builds; this does the same for packaged games. Only before the widget is constructed. (taptap 10-19) */
+ROOMHOLDRESET_API bool RoomReplaceChildKeepSlot(UPanelWidget* Parent, UWidget* OldChild, UWidget* NewChild);
 
 /**
  * The same mosaic appear for one widget inside a page. Wrap() must run before the page is first shown:

@@ -1,4 +1,5 @@
 #include "RoomItemDialogue.h"
+#include "RoomMosaicTransition.h"
 #include "RoomLevelProgress.h"
 #include "RoomSound.h"
 #include "Blueprint/UserWidget.h"
@@ -948,7 +949,7 @@ void URoomItemDialogue::WrapChoicesPanel()
     URetainerBox* Retainer = GetUserWidget()->WidgetTree->ConstructWidget<URetainerBox>(
         URetainerBox::StaticClass(), TEXT("RoomRuntimeChoicesRetainer"));
     // ReplaceChildAt keeps the designer's slot (padding, alignment, size) for the retainer.
-    if (!Parent->ReplaceChildAt(Parent->GetChildIndex(ChoicesPanel), Retainer)) return;
+    if (!RoomReplaceChildKeepSlot(Parent, ChoicesPanel, Retainer)) return;  // packaged builds have no ReplaceChildAt
     Retainer->SetContent(ChoicesPanel);
     Retainer->SetTextureParameter(TEXT("Tex"));
     Retainer->SetRetainRendering(false);  // only while the entrance plays
