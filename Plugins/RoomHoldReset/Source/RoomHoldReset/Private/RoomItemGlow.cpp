@@ -2,6 +2,8 @@
 
 #include "Components/PrimitiveComponent.h"
 #include "Components/WidgetComponent.h"
+#include "Components/TextBlock.h"
+#include "Blueprint/UserWidget.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -9,6 +11,9 @@
 #include "Materials/MaterialInterface.h"
 #include "RoomItemDialogue.h"
 #include "RoomLevelProgress.h"
+#include "RoomEnding.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 
 namespace
 {
@@ -47,6 +52,74 @@ namespace
 		TArray<AActor*> Attached;
 		Item->GetAttachedActors(Attached, true, true);
 		for (AActor* Child : Attached) if (Child) SetActorGlow(Child, bGlow);
+	}
+}
+
+void URoomItemGlowSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	PostTickHandle = FWorldDelegates::OnWorldPostActorTick.AddUObject(this, &URoomItemGlowSubsystem::KeepComputerPrompt);
+}
+
+void URoomItemGlowSubsystem::Deinitialize()
+{
+	FWorldDelegates::OnWorldPostActorTick.Remove(PostTickHandle);
+	Super::Deinitialize();
+}
+
+void URoomItemGlowSubsystem::KeepComputerPrompt(UWorld* World, ELevelTick, float DeltaTime)
+{
+	// After every actor tick (BP_RoomViewer has just hidden the prompts it does not aim at).
+	if (World != GetWorld() || !World->HasBegunPlay()) return;
+	ComputerScanTimer -= DeltaTime;
+	if (ComputerScanTimer <= 0.f)
+	{
+		ComputerScanTimer = RescanInterval;
+		Computers.Reset();
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			// Every item's prompt card shows the item's own Interaction Text (the card's TXT_Action is a fixed default).
+			if (const FTextProperty* TextProperty = FindFProperty<FTextProperty>(It->GetClass(), TEXT("InteractionText")))
+			{
+				const FText& Action = TextProperty->GetPropertyValue_InContainer(*It);
+				TInlineComponentArray<UWidgetComponent*> Prompts;
+				It->GetComponents(Prompts);
+				for (UWidgetComponent* Prompt : Prompts)
+					if (UUserWidget* Card = Prompt ? Prompt->GetUserWidgetObject() : nullptr)
+						if (UTextBlock* Label = Cast<UTextBlock>(Card->GetWidgetFromName(TEXT("TXT_Action"))))
+							if (!Action.IsEmpty() && !Label->GetText().EqualTo(Action)) Label->SetText(Action);
+			}
+			if (ReadEntranceId(*It) == URoomEndingOverlay::ComputerEntranceId)
+			{
+				Computers.Add(*It);
+				// No aim limits set on the computer (all 0): usable from any view, so the menu is always reachable.
+				const TCHAR* Limits[][2] = { { TEXT("MinPitch"), TEXT("-90") }, { TEXT("MaxPitch"), TEXT("90") },
+					{ TEXT("MinYaw"), TEXT("-180") }, { TEXT("MaxYaw"), TEXT("180") }, { TEXT("MaxInteractFOV"), TEXT("180") } };
+				bool bAllZero = true;
+				for (const auto& Limit : Limits)
+					if (const FNumericProperty* P = FindFProperty<FNumericProperty>(It->GetClass(), Limit[0]))
+						bAllZero &= P->GetFloatingPointPropertyValue(P->ContainerPtrToValuePtr<void>(*It)) == 0.0;
+				if (bAllZero)
+					for (const auto& Limit : Limits)
+						if (const FNumericProperty* P = FindFProperty<FNumericProperty>(It->GetClass(), Limit[0]))
+							P->SetFloatingPointPropertyValue(P->ContainerPtrToValuePtr<void>(*It), FCString::Atod(Limit[1]));
+			}
+		}
+	}
+	if (Computers.IsEmpty()) return;
+	// Only while exploring: focusing (item dialogue, collection, opening, ending, computer menu) hides it.
+	const APlayerController* PC = World->GetFirstPlayerController();
+	const APawn* Viewer = PC ? PC->GetPawn() : nullptr;
+	const FBoolProperty* Focusing = Viewer ? FindFProperty<FBoolProperty>(Viewer->GetClass(), TEXT("IsFocusing")) : nullptr;
+	const bool bExploring = Viewer && !(Focusing && Focusing->GetPropertyValue_InContainer(Viewer));
+	if (!bExploring) return;
+	for (const TWeakObjectPtr<AActor>& Computer : Computers)
+	{
+		if (!Computer.IsValid()) continue;
+		TInlineComponentArray<UWidgetComponent*> Prompts;
+		Computer->GetComponents(Prompts);
+		for (UWidgetComponent* Prompt : Prompts)
+			if (Prompt && Prompt->GetFName() == TEXT("InteractionPrompt") && !Prompt->IsVisible()) Prompt->SetVisibility(true);
 	}
 }
 

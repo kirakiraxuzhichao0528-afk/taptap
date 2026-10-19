@@ -209,6 +209,7 @@ void ATopGameMode::StartPlay()
 	Super::StartPlay();
 	SetupCamera();
 	UpdateCamera(0.f, true);
+	ClayAudio::PlayMusic(this, TEXT("BGM.Top")); // 陀螺关背景音乐（10-19 补的，决策 A7）
 	FParse::Value(FCommandLine::Get(), TEXT("GreyboxShot="), AutoShotTime);
 	if (UGameplayStatics::HasOption(OptionsString, TEXT("GreyboxLevel")))
 	{

@@ -72,13 +72,14 @@ namespace
 		{
 			C.Paint([&](const FVector2f& P)
 			{
-				const float T = FMath::Clamp(P.Y / H, 0.f, 1.f);           // 0 = 顶（灯）、1 = 地板
+				// 画布的 Y 朝上（P.Y = 0 是底边）：T = 0 是顶（灯）、1 是地板。10-19 之前写反了，光柱上宽下窄（试玩反馈「位置、长度不对」）
+				const float T = FMath::Clamp(1.f - P.Y / H, 0.f, 1.f);
 				const float Half = FMath::Lerp(TopW, BottomW, T) * 0.5f;
 				const float Dx = FMath::Abs(P.X - W * 0.5f);
 				const float Edge = FMath::Clamp((Half - Dx) / 18.f + 0.5f, 0.f, 1.f);
 				float A = Edge * FMath::Lerp(0.55f, 0.32f, T);
 				// 地板上的光斑
-				const FVector2f E((P.X - W * 0.5f) / (BottomW * 0.55f), (P.Y - (H - 14.f)) / 26.f);
+				const FVector2f E((P.X - W * 0.5f) / (BottomW * 0.55f), (P.Y - 14.f) / 26.f);
 				A = FMath::Max(A, FMath::Clamp(1.f - E.Size(), 0.f, 1.f) * 0.45f);
 				return FLinearColor(0.78f, 1.f, 0.9f, A);
 			});

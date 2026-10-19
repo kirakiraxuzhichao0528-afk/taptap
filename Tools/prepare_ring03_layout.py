@@ -124,7 +124,7 @@ o.append(plat("台阶3（从这里去挂滑轨）", 306, 323, 37))
 # 可玩区顶在 783：滑轨靠近顶、绳子短，挂着的满身体脚底约 456，正好在圆环1 的平台（435）上方。
 # 10-18 换成带鱼滑索：原来 765 时鱼只露出一条，往下挪 35，整条鱼连背鳍露出来；圆环1 这一串跟着下移 35（决策 L27）
 RAIL = 730; ROPE = 40
-o.append(O([("type", "Staff"), ("label", "滑轨（带鱼滑索 + 挂钩，决策 L27）"), ("art", "zip"), ("bob", "hook"), ("grabHint", "抓住挂钩了！滑到头按空格松手"), ("path", [[gx(345), RAIL], [gx(510), RAIL]]), ("rope", ROPE), ("amplitude", 25), ("period", 2.0),
+o.append(O([("type", "Staff"), ("label", "滑轨（带鱼滑索 + 挂钩，决策 L27）"), ("art", "zip"), ("bob", "hook"), ("grabHint", "抓住挂钩了！一直按着空格，滑到头松开就放手"), ("path", [[gx(345), RAIL], [gx(510), RAIL]]), ("rope", ROPE), ("amplitude", 25), ("period", 2.0),
             ("speed", 200), ("release", [1.0, 200]), ("grab", 26), ("artCenter", [r1((gx(338) + gx(500)) / 2), RAIL + 6]), ("artWidth", r1(gx(500) - gx(338)))]))
 # 圆环1 这一串比草图低约 105～155（挂在滑轨上的人到不了更高的地方）
 R1_TOP = 435

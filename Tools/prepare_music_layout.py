@@ -291,6 +291,15 @@ _p13, _poster, _album = find(L4, "平台13"), find(L4, "斜放的海报"), find(
 place_by_vertex(_poster, top_vertex, (_p13["x"] + _p13["w"] / 2 + L4_SLIDE[0], top_vertex(_poster, OS)[1]))
 _pr = right_vertex(_poster, OS)
 place_by_vertex(_album, top_vertex, (_pr[0] + L4_SLIDE[1][0], _pr[1] + L4_SLIDE[1][1]))
+# 浅灰范围里的移动平台（10-19 试玩反馈，决策 T35）：原来往左走到斜专辑下面，站在上面的角色被专辑的低角挤下去；往右又离跷跷板太远。
+# 左端：平台左边缘在专辑最低点（右下角）的右边；右端：平台右边缘离跷跷板左端 20；两头各停 1.2 秒，留出跳跃的时间
+_mover, _seesaw = find(L4, "平台（在浅灰"), find(L4, "称重跷跷板")
+_half = _mover["w"] / 2
+_left = right_vertex(_album, OS)[0] + _half + 4
+_right = _seesaw["x"] + METRICS["Seesaw.Left"] * OS - 20 - _half
+_mover["from"] = [r1(_left), _mover["from"][1]]
+_mover["to"] = [r1(_right), _mover["to"][1]]
+_mover["pause"] = 1.2
 print("音乐关03 出生点旁的方块（自动测试用）：", [F5(v) for v in (300, 362, 424, 486)])
 
 def dump(path, d):

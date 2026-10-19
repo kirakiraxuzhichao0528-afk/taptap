@@ -11,6 +11,8 @@
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Greybox/ClayAudio.h"
+#include "Greybox/ClayVfx.h"
+#include "NiagaraComponent.h"
 
 AClayPlayer::AClayPlayer(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -249,10 +251,9 @@ bool AClayPlayer::IsSwimming() const
 
 void AClayPlayer::JumpInput()
 {
-	if (AStaffRail* Rail = Cast<AStaffRail>(HangingOn.Get()))
+	if (Cast<AStaffRail>(HangingOn.Get()))
 	{
-		Rail->Release();
-		return;
+		return; // 挂着时空格是「抓住」：松开空格才放手（决策 T38）
 	}
 	if (IsStuckOnQuilt())
 	{
@@ -271,6 +272,15 @@ void AClayPlayer::JumpInput()
 			SquashTime = 0.2f;
 			SetAnimMode(EAnimMode::JumpTakeoff);
 			ClayAudio::Play(this, TEXT("Player.Jump"));
+			// 跳起来时的软泥拖尾（决策 V4）：落地时在 TickSfx 里停
+			if (!JumpTail.IsValid())
+			{
+				JumpTail = ClayVfx::SpawnAttached(ClayVfx::EEffect::ClayTail, GetRootComponent());
+			}
+			else
+			{
+				JumpTail->Activate(true);
+			}
 		}
 		return;
 	}
@@ -482,6 +492,10 @@ void AClayPlayer::TickSfx()
 	}
 	bSfxWasGrounded = bGrounded;
 	SfxLastVZ = Move->Velocity.Z;
+	if (bGrounded && JumpTail.IsValid() && JumpTail->IsActive())
+	{
+		JumpTail->Deactivate(); // 已经发出去的粒子自然消失
+	}
 	// 在地面上走：脚步声循环，停下 / 离地 / 挂着 / 钻进管道就淡出
 	const bool bWalking = bGrounded && FMath::Abs(Move->Velocity.X) > 60.f && !IsHanging() && !IsHidden() && !IsSwimming();
 	ClayAudio::SetLoop(this, FootstepLoop, TEXT("Player.Footsteps"), bWalking);

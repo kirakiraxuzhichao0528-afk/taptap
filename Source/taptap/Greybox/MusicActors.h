@@ -52,7 +52,7 @@ private:
 
 /**
  * 五线谱摆锤（决策 M3）：沿五线谱的轨道上有一个滑块，下面吊着一个音符一直左右摆。
- * 角色碰到音符就挂上；滑块带着角色匀速滑到轨道尽头（到头后继续摆）；挂着时按空格松手，带着摆锤的速度飞出去。
+ * 按住空格、角色碰到音符（范围比音符大一圈）就抓住，一直按着就一直挂着、松开空格放手（决策 T38）；滑块带着角色匀速滑到轨道尽头（到头后继续摆）；挂着时按空格松手，带着摆锤的速度飞出去。
  * 空摆锤 returnDelay 秒后滑回起点。
  * 布局 JSON：path [[x, z], ...]（轨道，第一个点是起点）、rope（绳长）、amplitude（摆角，度）、period（秒）、speed（滑动速度）、
  * release [水平倍数, 向上速度]、grab（音符的碰撞半径）、returnDelay、grabHint、bob（"grip" = 圆环把手，套圈关03）、
@@ -103,7 +103,7 @@ private:
 	float GrabRadius = 24.f;
 	float ReturnDelay = 2.f;
 	/** 第一次挂上时的提示（"grabHint"，套圈关03 的滑轨换个说法） */
-	FString GrabHint = TEXT("挂上摆锤了！按空格松手");
+	FString GrabHint = TEXT("抓住摆锤了！一直按着空格，松开就放手");
 	/** "bob": "hook"（套圈关03 的带鱼滑索，决策 L27）：挂钩的图从轨道垂到抓手处，跟着绳子的角度摆；不画绳子和滑块 */
 	bool bHook = false;
 	float HookLen = 0.f;

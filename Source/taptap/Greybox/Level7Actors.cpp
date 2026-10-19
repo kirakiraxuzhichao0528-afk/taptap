@@ -438,6 +438,8 @@ bool AGlassTube::BuildArt()
 		Sp->SetRelativeRotation(Clay2D::AngleToRot(Rot));
 		Sp->SetFlipX(bFlip);
 		Sp->SetLayer(Layer);
+		// 玻璃管要看得清里面的角色（10-19 试玩反馈，决策 T36）：管身半透明，塑料环稍微实一点
+		Sp->SetOpacity(Layer == ClayLayer::FrontProp - 2 ? 0.8f : 0.5f);
 		return Sp;
 	};
 	// 接口处的塑料环（横的管子用竖着的环），盖住直管和弯头的接缝

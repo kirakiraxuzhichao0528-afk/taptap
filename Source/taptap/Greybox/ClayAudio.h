@@ -18,9 +18,10 @@ namespace ClayAudio
 
 	/**
 	 * 循环音（脚步、水流、磁带转动）：Loop 指向调用方保存的组件。bOn 时没在放就开始（淡入），
-	 * 不是 bOn 时淡出停下。每帧调用也没关系。WorldContext 是物件时组件挂在它身上，物件销毁时一起停。
+	 * 不是 bOn 时淡出停下。每帧调用也没关系（放着的时候按 Volume 更新音量，可以做远近）。WorldContext 是物件时组件挂在它身上，物件销毁时一起停。
+	 * bMusic：按背景音乐的音量算（播放器里放的抒情歌），否则按音效。
 	 */
-	void SetLoop(const UObject* WorldContext, TWeakObjectPtr<UAudioComponent>& Loop, const TCHAR* Key, bool bOn, float Volume = 1.f);
+	void SetLoop(const UObject* WorldContext, TWeakObjectPtr<UAudioComponent>& Loop, const TCHAR* Key, bool bOn, float Volume = 1.f, bool bMusic = false);
 
 	/** 背景音乐：换关时调用；Key 为空 = 停掉。同一首在放就不重新开始 */
 	void PlayMusic(const UObject* WorldContext, const TCHAR* Key);

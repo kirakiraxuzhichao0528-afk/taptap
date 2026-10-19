@@ -25,13 +25,19 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FRoomTitleEvent);
  * Then: menu (Btn_Start / Btn_Continue / Btn_Settings / Btn_Quit, mouse or W/S/arrows + Enter/Space),
  * TV pictures that flicker now and then, moving platforms (the character and the platform star ride
  * along), twinkling stars, the neon "忆" and the randomly blinking Grid_Flicker cells.
+ *
+ * Credits mode (WBP_Credits, SetupCredits): `bg` fades in, the title builds up exactly like the menu's
+ * (only the title pieces form "the rest"), then every other text is typed: the loose texts top to bottom,
+ * then each staff column with all its lines typed at once; a text made only of arrows lights them one
+ * after another in a loop.
+ * Finally the button(s) mosaic in; clicking one calls OnChoose(Quit).
  */
 UCLASS()
 class ROOMHOLDRESET_API URoomTitleScreen : public UUserWidgetExtension
 {
 	GENERATED_BODY()
 public:
-	enum EItem { NewGame, Continue, Settings, Quit, ItemCount };
+	enum EItem { NewGame, Continue, Settings, Quit, EnterEnding, ItemCount };
 
 	/** Called after the maker logo; the opening waits until ContinueAfterBoot. Unset: it goes straight on. */
 	TFunction<void()> OnLogoDone;
@@ -46,8 +52,19 @@ public:
 
 	/** Binds the widgets and prepares the opening; call before the widget is first shown. */
 	void Setup();
+	/** Setup for WBP_Credits (see above). */
+	void SetupCredits() { bCredits = true; Setup(); }
+
+	/** Ovl_BGStars of any page: the collection star layers when it is empty, else its own children. */
+	static void CollectStars(UUserWidget* Widget, TArray<TWeakObjectPtr<UWidget>>& OutStars);
+	/** Slow endless twinkle shared by the title, ending and credits pages. */
+	static float StarOpacity(float Time, int32 Index);
+	/** Fixes a text's width to its full content (left aligned), so typing it does not move it. */
+	static void LockTextWidth(UTextBlock* Text);
 	/** Starts the opening (the page stays dark until then). */
 	void StartOpening();
+	/** The computer's menu: the finished page at once (no opening); Btn_Ending only when bWithEnding. */
+	void ShowMenuNow(bool bWithEnding);
 	/** Ignore the menu from now on (the page is leaving). */
 	void Lock() { bLocked = true; }
 	/** True once the page has (begun to) appear in full and until it starts to leave: the screen is "on". */
@@ -70,6 +87,9 @@ private:
 	UFUNCTION() void ClickContinue();
 	UFUNCTION() void ClickSettings();
 	UFUNCTION() void ClickQuit();
+	UFUNCTION() void ClickEnd();
+	UFUNCTION() void HoverEnding();
+	UFUNCTION() void ClickEnding();
 
 	struct FMoving
 	{
@@ -102,7 +122,7 @@ private:
 	TSharedPtr<FRoomTitleKeys> Keys;
 
 	// Opening
-	enum class EIntro : uint8 { Waiting, Logo, Boot, Black, Subtitle, Typing, CursorHold, Once, TypingMore, Hold, Rest, Off };
+	enum class EIntro : uint8 { Waiting, Backdrop, Logo, Boot, Black, Subtitle, Typing, CursorHold, Once, TypingMore, Hold, Rest, Off };
 	EIntro Intro = EIntro::Off;
 	float IntroTimer = 0.f;
 	FRoomWidgetMosaic Rest, Once;
@@ -112,6 +132,27 @@ private:
 	TWeakObjectPtr<UTextBlock> Yesterday, More;
 	FText YesterdayText, MoreText;
 	int32 Typed = 0;
+
+	// Credits
+	bool bCredits = false;
+	TWeakObjectPtr<UWidget> Backdrop;
+	TArray<TWeakObjectPtr<UTextBlock>> LooseTexts;            // root-level texts
+	TArray<TArray<TWeakObjectPtr<UTextBlock>>> Columns;     // one per vertical box
+	TArray<FString> PrintStrings;                            // loose texts' full content
+	// What is typed in turn; all texts of one unit are typed together (a staff column is one unit).
+	TArray<TArray<TPair<TWeakObjectPtr<UTextBlock>, FString>>> PrintUnits;
+	TArray<TWeakObjectPtr<UWidget>> EndLabels;               // loose texts that repeat a button's label
+	TArray<FRoomWidgetMosaic> EndButtons;
+	TWeakObjectPtr<UTextBlock> Arrows;
+	FString ArrowsText;
+	float ArrowsTime = -1.f;
+	enum class ECredits : uint8 { Idle, Printing, Buttons, Ready };
+	ECredits CreditsStage = ECredits::Idle;
+	int32 PrintIndex = 0, PrintTyped = 0;
+	float PrintTimer = 0.f;
+	void SetupCreditsParts(class UOverlay* Root, const TSet<FName>& Keep);
+	void StartPrinting();
+	void TickCredits(float Delta);
 
 	void Select(int32 Index);
 	void Step(int32 Direction);

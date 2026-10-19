@@ -49,6 +49,9 @@ public:
 	void SetHangingOn(AActor* Rail) { HangingOn = Rail; }
 	AActor* GetHangingOn() const { return HangingOn.Get(); }
 	bool IsHanging() const { return HangingOn.IsValid(); }
+	/** 空格按着（抓滑索 / 摆锤：按住抓住、松开放手，决策 T38）；控制器每帧设置 */
+	void SetGrabHeld(bool bHeld) { bGrabHeld = bHeld; }
+	bool IsGrabHeld() const { return bGrabHeld; }
 	/** 在水里（关卡1 一直在；有水位线的关卡：掉进水里以后，直到走管道出去，决策 K2） */
 	bool IsInWater() const;
 	/** 在水里游（低重力 + 空格蹬水）：关卡1 分裂 ≥ 2 块；有水位线的关卡分裂 ≥ swimMinSplits 块 */
@@ -73,10 +76,13 @@ private:
 	float PropLaunchSpeed = 0.f; // > 0：正在被机关弹飞
 	float SlideTimer = 0.f;      // > 0：在很滑的斜面上或刚滑出去
 	float SlideDownhillX = 0.f;  // 这一帧贴着很滑的斜面时，下坡方向（-1 / +1），否则 0
-	float SlideStuckTime = 0.f;  // 贴着很滑的斜面、在空中却不动的时间（架在边角上卡住）
+	float SlideStuckTime = 0.f;
+	bool bGrabHeld = false;  // 贴着很滑的斜面、在空中却不动的时间（架在边角上卡住）
 	// 音效（决策 A3、A5）：走路时循环脚步声；从空中落地时「落地」
 	void TickSfx();
 	TWeakObjectPtr<class UAudioComponent> FootstepLoop;
+	/** 跳起来时的软泥拖尾（Niagara，挂在角色身上） */
+	TWeakObjectPtr<class UNiagaraComponent> JumpTail;
 	bool bSfxWasGrounded = true;
 	float SfxLastVZ = 0.f;
 	void LimitSlideSpeed(float DeltaSeconds);

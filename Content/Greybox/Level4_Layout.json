@@ -36,7 +36,7 @@
 		{"type": "Speaker", "id": "S2", "label": "第二台收音机（一直在放，当跳板）", "art": "Speaker1", "scale": 0.45, "antennaSolid": false, "x": 5894.9, "z": 0, "playing": true, "beat": 0.8, "bounce": [480, 520, 560, 600]},
 		{"type": "Platform", "label": "斜放的海报（很滑，向右下滑）", "art": "L2.Poster", "scale": 0.51, "artRotate": -90, "x": 6350.7, "z": 359.4, "angle": -45, "slippery": true},
 		{"type": "Platform", "label": "斜放的专辑（很滑，向右下滑）", "art": "L2.Album", "scale": 0.45, "x": 6547.0, "z": 174.8, "angle": -35, "slippery": true},
-		{"type": "Mover", "label": "平台（在浅灰范围内左右移动）", "art": "L2.Platform", "w": 167.4, "h": 14, "from": [6418.2, 50.5], "to": [6951.2, 50.5], "speed": 110},
+		{"type": "Mover", "label": "平台（在浅灰范围内左右移动）", "art": "L2.Platform", "w": 167.4, "h": 14, "from": [6717.0, 50.5], "to": [7011.0, 50.5], "speed": 110, "pause": 1.2},
 		{"type": "WeighSeesaw", "label": "称重跷跷板（小刀那头压下去戳破泡泡）", "art": true, "x": 7435.7, "pivotZ": 114.4, "maxAngle": 14, "block": 2, "launch": [0, 0], "target": "B1"},
 		{"type": "WaterBaby", "id": "B1", "label": "泡泡（里面是钥匙）", "content": "key", "x": 7138.0, "z": 41.6, "r": 41.6, "keyScale": 0.55, "keyRise": 97.5},
 		{"type": "Mover", "label": "海报（上下移动）", "art": "L2.Poster", "scale": 0.5, "from": [7791.7, 90.4], "to": [7791.7, 498.8], "speed": 100},

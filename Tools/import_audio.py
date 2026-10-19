@@ -47,6 +47,10 @@ def main():
             unreal.log_error(f"[import_audio] 导入失败：{s['key']} → {s['asset']}")
             continue
         wave.set_editor_property("looping", bool(s.get("loop")))
+        if s["key"].startswith("BGM."):
+            # 背景音乐整首先读进内存（默认是边放边读，读不及会卡顿、甚至从头重放，10-19 试玩反馈，决策 A8），优先级调高，不被音效挤掉
+            wave.set_editor_property("loading_behavior", unreal.SoundWaveLoadingBehavior.FORCE_INLINE)
+            wave.set_editor_property("priority", 10.0)
         unreal.EditorAssetLibrary.save_asset(s["asset"], only_if_is_dirty=False)
         ok += 1
     unreal.log(f"[import_audio] 导入 {ok} / {len(tasks)} 个")

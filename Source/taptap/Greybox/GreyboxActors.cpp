@@ -16,6 +16,7 @@
 #include "Misc/Paths.h"
 #include "Engine/World.h"
 #include "Greybox/ClayAudio.h"
+#include "Greybox/ClayVfx.h"
 
 const FName ClayTags::Solid(TEXT("Solid"));
 const FName ClayTags::Sticky(TEXT("Sticky"));
@@ -1053,6 +1054,7 @@ void ARewardStar::OnOverlap(UPrimitiveComponent* OverlappedComp, AActor* Other, 
 	if (!bCollected && Cast<AClayPlayer>(Other))
 	{
 		bCollected = true;
+		ClayVfx::SpawnAt(this, ClayVfx::EEffect::Collected, Clay2D::To2D(GetActorLocation())); // 决策 V2
 		if (AClayGameMode* GM = AClayGameMode::Get(this))
 		{
 			GM->OnStarCollected();
@@ -1900,6 +1902,8 @@ void AExitGate::Open()
 	{
 		bOpen = true;
 		OpenTime = 0.f;
+		// 海底关卡的出口打开：水宝宝 + 波纹（决策 V3）
+		ClayVfx::SpawnAt(this, ClayVfx::EEffect::DoorSea, Clay2D::To2D(GetActorLocation()) + FVector2D(0.0, 80.0));
 	}
 }
 

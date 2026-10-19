@@ -15,6 +15,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "Greybox/ClayAudio.h"
+#include "Greybox/ClayVfx.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogLevel6, Log, All);
 
@@ -501,6 +502,7 @@ void ACoin::Collect()
 		GM->OnCoinCollected();
 	}
 	ClaySfx::PlayCoin(this);
+	ClayVfx::SpawnAt(this, ClayVfx::EEffect::Collected, Clay2D::To2D(GetActorLocation()), 0.6f); // 小星星也爆一下（决策 V2）
 }
 
 // ============================================================================

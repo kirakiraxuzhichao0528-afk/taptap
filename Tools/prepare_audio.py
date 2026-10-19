@@ -10,7 +10,7 @@
 
 之后运行 Tools/import_audio.py 导入（UnrealEditor-Cmd.exe ... -run=pythonscript -script=".../Tools/import_audio.py"）。
 游戏里用 ClayAudio::Play(this, "Clay.Recall") 之类的 key 播放（Source/taptap/Greybox/ClayAudio.*）。
-3D 卧室的音效和「小屋」音乐这次不接（负责人 10-19 选择，决策 A1），没有列进来。
+3D 卧室的音效和「小屋」音乐由组员的房间插件管（决策 A1、F20）；这里只登记 10-19 补的「非首次交互转场」（Room.*，导入到房间插件约定的路径）。
 依赖：pip install numpy
 """
 import collections
@@ -89,6 +89,11 @@ SOUNDS = [
     # ---- 背景音乐 ----
     ("BGM.Ring", "音乐/套圈.wav", True, 0.55, "关卡1、套圈关02 / 03"),
     ("BGM.Tutorial", "音乐/床引导关.wav", True, 0.55, "引导关"),
+    ("BGM.Top", "音乐/陀螺.wav", True, 0.55, "陀螺关（10-19 补的）"),
+    ("BGM.Room", "音乐/小屋.wav", True, 0.6, "音乐关里和摇滚乐对立的抒情歌（妈妈的伤感情歌、一直在放的收音机），复用小屋主题曲（决策 A9）"),
+    # ---- 3D 房间（组员的插件 RoomSound 按资源名加载，不走 ClayAudio）----
+    ("Room.Keyboard", "四 3d卧室音效/键盘.wav", True, 1.0, "结局窗口、制作人员名单打字时的键盘声（循环），10-19 补的"),
+    ("Room.InteractTransitionQuick", "四 3d卧室音效/交互转场（无白色转场动画）.wav", False, 1.0, "非首次交互（不放漫画、没有白色转场）时的交互转场，10-19 补的"),
 ]
 
 
@@ -124,7 +129,10 @@ def main():
         name = key.replace(".", "_")
         ch, rate, dur = to16(src, os.path.join(OUT, name + ".wav"))
         folder = "Music" if key.startswith("BGM.") else "Sfx"
-        entries.append(collections.OrderedDict(key=key, source=f"art/音效导入/{name}.wav", asset=f"/Game/Audio/{folder}/S_{name}",
+        asset = f"/Game/Audio/{folder}/S_{name}"
+        if key.startswith("Room."):
+            asset = "/Game/Audio/Room/SFX_" + key.split(".", 1)[1]   # 房间插件约定的资源名
+        entries.append(collections.OrderedDict(key=key, source=f"art/音效导入/{name}.wav", asset=asset,
                                                loop=loop, volume=volume, note=note))
         print(f"  {key:<18} {ch}ch {rate}Hz {dur:6.2f}s{'  循环' if loop else ''}")
     os.makedirs(os.path.dirname(MANIFEST), exist_ok=True)

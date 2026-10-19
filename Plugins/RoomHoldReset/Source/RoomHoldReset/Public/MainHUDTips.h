@@ -51,6 +51,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="Main HUD|Panels")
 	void CloseAllPanels();
+
+	/** Title screen "Settings" (taptap 10-19): the collection window on its settings tab with the collection tab hidden;
+	 *  OnClosed runs after the window is closed so the title can take the input back. */
+	void OpenSettingsFromTitle(TFunction<void()> OnClosed);
 	UFUNCTION() void ToggleCollectionTab();
 	UFUNCTION() void ToggleSettingsTab();
 	UFUNCTION() void CloseCollectionContent();
@@ -66,6 +70,7 @@ public:
 	void HoldForRoomIntro();
 	/** The HUD enters (its usual intro) after Delay seconds; prompts come back. */
 	void ReleaseRoomIntro(float Delay);
+	UUserWidget* GetHUDWidget() const { return GetUserWidget(); }
 
 	/** Fired after the settings page is requested (Button_Settings or ESC). */
 	UPROPERTY(BlueprintAssignable, Category="Main HUD|Panels")
@@ -110,6 +115,7 @@ private:
 	UPROPERTY(Transient) TWeakObjectPtr<AActor> PanelRoomActor;
 	bool bSavedRoomFocusing = false;
 	void OpenCollectionWindow(int32 Tab);
+	TFunction<void()> TitleSettingsClosed;
 
 	TSharedPtr<FMainHUDHotkeys> Hotkeys;
 

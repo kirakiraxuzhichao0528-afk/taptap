@@ -960,6 +960,7 @@ void AClayPlayerController::PlayerTick(float DeltaTime)
 	const float Axis = !GM->Allows(AClayGameMode::AllowMove) ? 0.f : ((IsInputKeyDown(EKeys::D) || IsInputKeyDown(EKeys::Right)) ? 1.f : 0.f)
 		- ((IsInputKeyDown(EKeys::A) || IsInputKeyDown(EKeys::Left)) ? 1.f : 0.f);
 	ClayPawn->MoveInput(Axis);
+	ClayPawn->SetGrabHeld(GM->Allows(AClayGameMode::AllowJump) && IsInputKeyDown(EKeys::SpaceBar));
 	if (GM->Allows(AClayGameMode::AllowJump) && (WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::W) || WasInputKeyJustPressed(EKeys::Up)))
 	{
 		ClayPawn->JumpInput();

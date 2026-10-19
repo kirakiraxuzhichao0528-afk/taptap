@@ -191,6 +191,11 @@ int32 URoomComicImportCommandlet::Main(const FString& Params)
         extern int32 ConfigureDollEntrance();
         return ConfigureDollEntrance();
     }
+    if (FParse::Param(*Params, TEXT("FlipRoomLookPitch")))
+    {
+        extern int32 FlipRoomLookPitch();
+        return FlipRoomLookPitch();
+    }
     if (FParse::Param(*Params, TEXT("ConnectRoomLevels")))
     {
         extern int32 ConnectRoomLevels();

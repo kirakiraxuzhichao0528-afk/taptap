@@ -1,5 +1,11 @@
 #include "RoomHoldResetLibrary.h"
 #include "RoomLevelProgress.h"
+#include "RoomSound.h"
+#include "RoomEnding.h"
+#include "RoomItemDialogue.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "UObject/UnrealType.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/ProgressBar.h"
 #include "Components/WidgetComponent.h"
@@ -73,6 +79,19 @@ bool URoomHoldResetLibrary::TickHoldInteraction(float DeltaSeconds, float HoldDu
     {
         HoldElapsed = HoldDuration;
         IsHoldingInteract = false;
+        // The computer skips BP_RoomViewer's item focus: its menu opens straight from CAM_RoomIntro.
+        const FNameProperty* Entrance = FindFProperty<FNameProperty>(HoldingItem->GetClass(), TEXT("EntranceId"));
+        if (Entrance && Entrance->GetPropertyValue_InContainer(HoldingItem) == URoomEndingOverlay::ComputerEntranceId)
+        {
+            ResetHoldOnRelease(IsHoldingInteract, HoldElapsed, HoldingItem, PromptComponentName, ProgressBarName);
+            if (APlayerController* PC = HoldingItem->GetWorld()->GetFirstPlayerController())
+                URoomEndingOverlay::OpenComputerMenu(PC, nullptr);
+            return false;
+        }
+        // First time with a comic: the long transition sound (white memory transition follows);
+        // otherwise (repeat visit / no comic) the short one. taptap 10-19
+        URoomSoundSubsystem::Play(HoldingItem, URoomItemDialogue::WillPlayComic(HoldingItem)
+            ? ERoomSound::InteractTransition : ERoomSound::InteractTransitionQuick);
         return true;
     }
     return false;

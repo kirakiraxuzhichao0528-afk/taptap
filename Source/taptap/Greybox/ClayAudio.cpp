@@ -115,9 +115,10 @@ void ClayAudio::Play(const UObject* WorldContext, const TCHAR* Key, float Volume
 	}
 }
 
-void ClayAudio::SetLoop(const UObject* WorldContext, TWeakObjectPtr<UAudioComponent>& Loop, const TCHAR* Key, bool bOn, float Volume)
+void ClayAudio::SetLoop(const UObject* WorldContext, TWeakObjectPtr<UAudioComponent>& Loop, const TCHAR* Key, bool bOn, float Volume, bool bMusic)
 {
 	UAudioComponent* C = Loop.Get();
+	const float Gain = bMusic ? MusicGain() : SfxGain();
 	if (!bOn)
 	{
 		if (C && C->IsPlaying() && !C->bIsFadingOut)
@@ -126,14 +127,15 @@ void ClayAudio::SetLoop(const UObject* WorldContext, TWeakObjectPtr<UAudioCompon
 		}
 		return;
 	}
-	if (C && C->IsPlaying() && !C->bIsFadingOut)
-	{
-		return;
-	}
 	UWorld* World = AudioWorld(WorldContext);
 	FSoundEntry* E = World ? Find(Key) : nullptr;
 	if (!E)
 	{
+		return;
+	}
+	if (C && C->IsPlaying() && !C->bIsFadingOut)
+	{
+		C->SetVolumeMultiplier(FMath::Max(Volume * E->Volume * Gain, 0.001f));
 		return;
 	}
 	if (!C)
@@ -156,8 +158,8 @@ void ClayAudio::SetLoop(const UObject* WorldContext, TWeakObjectPtr<UAudioCompon
 	}
 	if (C)
 	{
-		C->SetVolumeMultiplier(FMath::Max(Volume * E->Volume * SfxGain(), 0.001f));
-		C->FadeIn(0.15f, 1.f);
+		C->SetVolumeMultiplier(FMath::Max(Volume * E->Volume * Gain, 0.001f));
+		C->FadeIn(bMusic ? 0.6f : 0.15f, 1.f);
 	}
 }
 

@@ -45,7 +45,7 @@
 	"objects": [
 		{ "type": "Furniture", "label": "窗户", "art": "L0.Window", "x": 1250, "z": 470, "decor": true },
 		{ "type": "Furniture", "label": "墙上的装饰壁画（10-18 新图，效果图左上角）", "art": "L0.WallShelf", "x": 310, "z": 800, "decor": true },
-		{ "type": "Furniture", "label": "吊灯 + 光锥（10-18 新图；光锥是程序画的，等美术出图，决策 F17）", "art": "L0.CeilingLamp", "x": 650, "z": 880, "decor": true, "cone": [110, 430] },
+		{ "type": "Furniture", "label": "吊灯 + 光锥（10-18 新图；光锥是程序画的，等美术出图，决策 F17）", "art": "L0.CeilingLamp", "x": 650, "z": 955, "decor": true, "cone": [150, 435] },
 
 		{ "type": "Spawn", "x": 200, "z": 170 },
 		{ "type": "Furniture", "label": "出生点（纸箱，还没有图）", "x": 200, "w": 180, "h": 140, "checkpoint": true },

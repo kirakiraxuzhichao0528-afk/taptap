@@ -12,6 +12,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "Greybox/ClayAudio.h"
+#include "Greybox/ClayVfx.h"
 
 // ============================================================================
 // 灰盒素材（关卡2 专用；换皮时由美术图替换）
@@ -334,6 +335,10 @@ void ASpeaker::Tick(float DeltaSeconds)
 	const bool bNear = bPlaying && Pawn && FMath::Abs(Pawn->GetActorLocation().X - GetActorLocation().X) < 1000.f;
 	ClayAudio::SetLoop(this, TapeLoop, TEXT("Music.Tape"), bNear);
 	ClayAudio::SetLoop(this, HissLoop, TEXT("Music.Hiss"), bNear);
+	// 不是摇滚的那台在放：放抒情歌（小屋主题曲，决策 A9），离角色越远越小声，一屏多以外听不到；电线切断（停放）就淡出
+	const float Dist = Pawn ? (float)FMath::Abs(Pawn->GetActorLocation().X - GetActorLocation().X) : 1e6f;
+	const float SongVolume = FMath::Clamp(1.f - (Dist - 400.f) / 1200.f, 0.f, 1.f);
+	ClayAudio::SetLoop(this, SongLoop, TEXT("BGM.Room"), bPlaying && !bRock && SongVolume > 0.02f, SongVolume, true);
 	// 震动：机身一下压扁再弹回
 	BodySprite->SetSize(FVector2D(SpriteSize.X * (1.f + 0.03f * Pulse), SpriteSize.Y * (1.f - 0.05f * Pulse)));
 	BodySprite->PlaceBottom(0.f, -Height * 0.5f);
@@ -817,6 +822,7 @@ void AKeyItem::OnOverlap(UPrimitiveComponent* OverlappedComp, AActor* Other, UPr
 	if (!bTaken && Cast<AClayPlayer>(Other))
 	{
 		bTaken = true;
+		ClayVfx::SpawnAt(this, ClayVfx::EEffect::Collected, Clay2D::To2D(GetActorLocation()));
 		if (AClayGameMode* GM = AClayGameMode::Get(this))
 		{
 			GM->OnKeyTaken();
@@ -1043,6 +1049,7 @@ void ATuba::FinishRide()
 	{
 		// 开窗大号：路过小窗时顺手拿走了里面的奖励，窗户里只剩栏杆
 		bRewardTaken = true;
+		ClayVfx::SpawnAt(this, ClayVfx::EEffect::Collected, Clay2D::To2D(GetActorLocation()) + FVector2D(FClayLevelArt::Get(TEXT("TubaWin.WindowX"), 85.f), FClayLevelArt::Get(TEXT("TubaWin.WindowZ"), 212.f)));
 		if (GreyArt::HasManifestArt(this, TEXT("L2.TubaWinEmpty")))
 		{
 			BodySprite->SetArt(GreyArt::FromManifest(this, TEXT("L2.TubaWinEmpty"), [this] { return TubaArt(this, 268.f, 480.f); }), FClayLevelArt::Size(TEXT("Tuba"), FVector2D(268.0, 480.0)));
@@ -1159,6 +1166,8 @@ void ALockedDoor::TryOpen()
 		return;
 	}
 	bOpen = true;
+	// 音乐关的门打开：音符（决策 V3）
+	ClayVfx::SpawnAt(this, ClayVfx::EEffect::DoorMusic, Clay2D::To2D(GetActorLocation()) + FVector2D(0.0, Size.Y * 0.5f));
 	LockSprite->SetVisibility(false);
 	DoorSprite->SetTint(FLinearColor(1.f, 1.f, 0.85f, 0.6f));
 	UE_LOG(LogTemp, Display, TEXT("[Door] 用钥匙打开了门"));

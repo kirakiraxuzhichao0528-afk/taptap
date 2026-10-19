@@ -311,6 +311,10 @@ private:
 
 	// 自动截图测试：命令行 -GreyboxShot=<秒>
 	float AutoShotTime = -1.f;
+public:
+	/** 自动测试时当作一直按着空格（测试里松手直接调 Release）：滑索 / 摆锤的「按住抓」 */
+	bool IsAutoTestGrabHeld() const;
+private:
 	float ElapsedTime = 0.f;
 	int32 AutoShotStage = 0;
 	bool bPushReleased = false;

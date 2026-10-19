@@ -1,6 +1,7 @@
 #include "RoomTitleScreen.h"
 
 #include "Blueprint/UserWidget.h"
+#include "RoomSound.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/Image.h"
@@ -15,14 +16,19 @@
 #include "Components/TextBlock.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Fonts/FontMeasure.h"
+#include "Rendering/SlateRenderer.h"
+#include "Components/VerticalBox.h"
+#include "Kismet/KismetStringLibrary.h"
 #include "RoomLevelProgress.h"
 
 namespace
 {
 	// WBP_TitleScreen widget names.
 	const TCHAR* RootName = TEXT("Ovl_Root");
-	const TCHAR* MenuNames[] = { TEXT("Btn_Start"), TEXT("Btn_Continue"), TEXT("Btn_Settings"), TEXT("Btn_Quit") };
-	const TCHAR* MenuLabels[] = { TEXT("新游戏"), TEXT("继续游戏"), TEXT("设置"), TEXT("退出游戏") };
+	// Btn_Ending only appears in the computer's menu once the ending has played.
+	const TCHAR* MenuNames[] = { TEXT("Btn_Start"), TEXT("Btn_Continue"), TEXT("Btn_Settings"), TEXT("Btn_Quit"), TEXT("Btn_Ending") };
+	const TCHAR* MenuLabels[] = { TEXT("新游戏"), TEXT("继续游戏"), TEXT("设置"), TEXT("退出游戏"), TEXT("进入结局") };
 	// Inside each WBP_Button.
 	const TCHAR* ButtonName = TEXT("Button");
 	const TCHAR* SelectedName = TEXT("Img_Selected");
@@ -35,6 +41,14 @@ namespace
 		{ TEXT("Img_Platform3"), TEXT("Img_PlatformStar") },
 	};
 	const TCHAR* StarsName = TEXT("Ovl_BGStars");      // every child twinkles
+	// Credits page: the title pieces that build up like the menu's "rest", and the backdrop.
+	const TCHAR* CreditsTitleNames[] = { TEXT("Img_TitleHui"), TEXT("Img_TitleYi"), TEXT("Img_TitleBlock"), TEXT("Grid_Flicker"), TEXT("Ovl_BGStars") };
+	const TCHAR* BackdropName = TEXT("bg");
+	constexpr float BackdropFade = 1.5f;         // credits backdrop fades in over the room
+	constexpr float PrintInterval = 0.06f;       // per character
+	constexpr float PrintGap = 0.2f;             // between two texts
+	constexpr float ButtonsDelay = 0.5f;         // after the last text
+	constexpr float ArrowStep = 0.3f;            // arrows light one after another
 	// When Ovl_BGStars is empty it gets the collection page's star layers (1920x1080 canvases), scaled to
 	// cover the screen (cropped at the sides, never stretched).
 	const TCHAR* StarTexturePath = TEXT("/Game/UI/Room/UIAssets/Colletcion/Stars/");
@@ -102,6 +116,15 @@ namespace
 	}
 
 	UWidget* Find(UUserWidget* Widget, const TCHAR* Name) { return Name ? Widget->GetWidgetFromName(Name) : nullptr; }
+
+	UTextBlock* FindText(UWidget* Widget)
+	{
+		if (UTextBlock* Text = Cast<UTextBlock>(Widget)) return Text;
+		if (UPanelWidget* Panel = Cast<UPanelWidget>(Widget))
+			for (UWidget* Child : Panel->GetAllChildren())
+				if (UTextBlock* Text = FindText(Child)) return Text;
+		return nullptr;
+	}
 }
 
 class FRoomTitleKeys : public IInputProcessor
@@ -142,6 +165,7 @@ void URoomTitleScreen::BindItem(int32 Index, const TCHAR* Name, const TCHAR* Lab
 		case Continue: Button->OnHovered.AddDynamic(this, &URoomTitleScreen::HoverContinue); Button->OnClicked.AddDynamic(this, &URoomTitleScreen::ClickContinue); break;
 		case Settings: Button->OnHovered.AddDynamic(this, &URoomTitleScreen::HoverSettings); Button->OnClicked.AddDynamic(this, &URoomTitleScreen::ClickSettings); break;
 		case Quit: Button->OnHovered.AddDynamic(this, &URoomTitleScreen::HoverQuit); Button->OnClicked.AddDynamic(this, &URoomTitleScreen::ClickQuit); break;
+		case EnterEnding: Button->OnHovered.AddDynamic(this, &URoomTitleScreen::HoverEnding); Button->OnClicked.AddDynamic(this, &URoomTitleScreen::ClickEnding); break;
 		default: break;
 		}
 }
@@ -163,6 +187,11 @@ void URoomTitleScreen::Setup()
 	{
 		ItemDisabled[Continue] = true;
 	}
+	if (Items[EnterEnding].IsValid())
+	{
+		ItemDisabled[EnterEnding] = true;
+		Items[EnterEnding]->SetVisibility(ESlateVisibility::Collapsed);
+	}
 
 	for (const auto& Pair : PlatformNames)
 		if (UWidget* W = Find(Widget, Pair[0]))
@@ -172,6 +201,23 @@ void URoomTitleScreen::Setup()
 		}
 	for (const TCHAR* Name : PictureNames)
 		if (UWidget* W = Find(Widget, Name)) Pictures.Add({ W, float(Random.FRandRange(PictureSteadyMin, PictureSteadyMax)) });
+	CollectStars(Widget, Stars);
+	for (const TCHAR* Name : ExtraStarNames)
+		if (UWidget* W = Find(Widget, Name)) Stars.Add(W);
+	for (const TCHAR* Name : NeonNames)
+		if (UWidget* W = Find(Widget, Name)) Neons.Add(W);
+	// Random start times, so the cells do not all blink together at first.
+	if (UPanelWidget* Grid = Cast<UPanelWidget>(Find(Widget, GridName)))
+		for (UWidget* Child : Grid->GetAllChildren()) Cells.Add({ Child, float(Random.FRandRange(0.f, CellOnMax)) });
+
+	UOverlay* Root = Cast<UOverlay>(Find(Widget, RootName));
+	if (!Root) Root = Cast<UOverlay>(Widget->WidgetTree->RootWidget);
+	SetupOpening(Root);
+	Select(NewGame);
+}
+
+void URoomTitleScreen::CollectStars(UUserWidget* Widget, TArray<TWeakObjectPtr<UWidget>>& OutStars)
+{
 	if (UPanelWidget* Panel = Cast<UPanelWidget>(Find(Widget, StarsName)))
 	{
 		if (Panel->GetChildrenCount() == 0)
@@ -206,18 +252,21 @@ void URoomTitleScreen::Setup()
 			Panel->SetClipping(EWidgetClipping::ClipToBounds);
 			Panel = Layers;
 		}
-		for (UWidget* Child : Panel->GetAllChildren()) Stars.Add(Child);
+		for (UWidget* Child : Panel->GetAllChildren()) OutStars.Add(Child);
 	}
-	for (const TCHAR* Name : ExtraStarNames)
-		if (UWidget* W = Find(Widget, Name)) Stars.Add(W);
-	for (const TCHAR* Name : NeonNames)
-		if (UWidget* W = Find(Widget, Name)) Neons.Add(W);
-	// Random start times, so the cells do not all blink together at first.
-	if (UPanelWidget* Grid = Cast<UPanelWidget>(Find(Widget, GridName)))
-		for (UWidget* Child : Grid->GetAllChildren()) Cells.Add({ Child, float(Random.FRandRange(0.f, CellOnMax)) });
+}
 
-	SetupOpening(Cast<UOverlay>(Find(Widget, RootName)));
-	Select(NewGame);
+float URoomTitleScreen::StarOpacity(float Time, int32 Index)
+{
+	return FMath::Lerp(0.15f, 1.f, 0.5f + 0.5f * Wave(Time, StarPeriod + StarPeriodStep * Index, 1.7f * Index));
+}
+
+void URoomTitleScreen::LockTextWidth(UTextBlock* Text)
+{
+	if (!Text || !FSlateApplication::IsInitialized()) return;
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	Text->SetMinDesiredWidth(Measure->Measure(Text->GetText().ToString(), Text->GetFont()).X + 1.f);
+	Text->SetJustification(ETextJustify::Left);
 }
 
 void URoomTitleScreen::SetupOpening(UOverlay* Root)
@@ -226,6 +275,10 @@ void URoomTitleScreen::SetupOpening(UOverlay* Root)
 	if (!Root || Widget->GetCachedWidget().IsValid()) return;
 	TSet<FName> OpeningNames = { SubtitleName, OnceName, YesterdayName, MoreName };
 	for (const TCHAR* Name : LogoNames) OpeningNames.Add(Name);
+	// Credits: only the title pieces form the rest; the backdrop and the texts / buttons stay where they are.
+	TSet<FName> CreditsRest;
+	if (bCredits)
+		for (const TCHAR* Name : CreditsTitleNames) CreditsRest.Add(Name);
 	// Everything that is not part of the opening moves into one overlay ("the rest"), keeping its slot
 	// settings, so it can mosaic in as a whole. The opening widgets go back on top of it.
 	UOverlay* RestPanel = Widget->WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("RoomRuntimeTitleRest"));
@@ -235,8 +288,9 @@ void URoomTitleScreen::SetupOpening(UOverlay* Root)
 	for (UWidget* Child : Root->GetAllChildren())
 	{
 		const UOverlaySlot* ChildSlot = Cast<UOverlaySlot>(Child->Slot);
+		const bool bRestChild = bCredits ? CreditsRest.Contains(Child->GetFName()) : !OpeningNames.Contains(Child->GetFName());
 		Moves.Add({ Child, ChildSlot ? ChildSlot->GetPadding() : FMargin(), ChildSlot ? ChildSlot->GetHorizontalAlignment() : HAlign_Fill,
-			ChildSlot ? ChildSlot->GetVerticalAlignment() : VAlign_Fill, !OpeningNames.Contains(Child->GetFName()) });
+			ChildSlot ? ChildSlot->GetVerticalAlignment() : VAlign_Fill, bRestChild });
 	}
 	Root->ClearChildren();
 	auto Place = [](UOverlay* Panel, const FMove& Move)
@@ -246,11 +300,26 @@ void URoomTitleScreen::SetupOpening(UOverlay* Root)
 		NewSlot->SetHorizontalAlignment(Move.H);
 		NewSlot->SetVerticalAlignment(Move.V);
 	};
-	for (const FMove& Move : Moves) if (Move.bRest) Place(RestPanel, Move);
-	UOverlaySlot* RestSlot = Root->AddChildToOverlay(RestPanel);
-	RestSlot->SetHorizontalAlignment(HAlign_Fill);
-	RestSlot->SetVerticalAlignment(VAlign_Fill);
-	for (const FMove& Move : Moves) if (!Move.bRest) Place(Root, Move);
+	// Keep the designer's stacking order: the rest group takes the place of its first member.
+	bool bRestPlaced = false;
+	for (const FMove& Move : Moves)
+	{
+		if (!Move.bRest) { Place(Root, Move); continue; }
+		if (!bRestPlaced)
+		{
+			UOverlaySlot* RestSlot = Root->AddChildToOverlay(RestPanel);
+			RestSlot->SetHorizontalAlignment(HAlign_Fill);
+			RestSlot->SetVerticalAlignment(VAlign_Fill);
+			bRestPlaced = true;
+		}
+		Place(RestPanel, Move);
+	}
+	if (bCredits)
+	{
+		TSet<FName> Keep = CreditsRest.Union(OpeningNames);
+		Keep.Add(BackdropName);
+		SetupCreditsParts(Root, Keep);
+	}
 
 	Rest.Wrap(Widget, RestPanel);
 	if (UWidget* OnceWidget = Find(Widget, OnceName)) Once.Wrap(Widget, OnceWidget);
@@ -275,7 +344,150 @@ void URoomTitleScreen::SetupOpening(UOverlay* Root)
 
 void URoomTitleScreen::StartOpening()
 {
-	if (Intro == EIntro::Waiting) SetIntro(Logos.IsEmpty() ? EIntro::Black : EIntro::Logo);
+	if (Intro != EIntro::Waiting) return;
+	if (bCredits) SetIntro(EIntro::Backdrop);
+	else SetIntro(Logos.IsEmpty() ? EIntro::Black : EIntro::Logo);
+}
+
+void URoomTitleScreen::SetupCreditsParts(UOverlay* Root, const TSet<FName>& Keep)
+{
+	UUserWidget* Widget = GetUserWidget();
+	Backdrop = Find(Widget, BackdropName);
+	if (Backdrop.IsValid()) Backdrop->SetRenderOpacity(0.f);
+	TArray<FString> ButtonLabels;
+	TArray<UTextBlock*> Loose;
+	for (UWidget* Child : Root->GetAllChildren())
+	{
+		if (Keep.Contains(Child->GetFName()) || Child->GetFName() == TEXT("RoomRuntimeTitleRest")) continue;
+		if (UButton* Button = Cast<UButton>(Child))
+		{
+			if (UTextBlock* Label = FindText(Button->GetContent())) ButtonLabels.Add(Label->GetText().ToString());
+			Button->OnClicked.AddUniqueDynamic(this, &URoomTitleScreen::ClickEnd);
+			URoomSoundSubsystem::BindButton(Button, true);
+			FRoomWidgetMosaic& Mosaic = EndButtons.AddDefaulted_GetRef();
+			Mosaic.Wrap(Widget, Button);
+			Mosaic.Hide();
+		}
+		else if (UVerticalBox* Box = Cast<UVerticalBox>(Child))
+		{
+			TArray<TWeakObjectPtr<UTextBlock>>& Column = Columns.AddDefaulted_GetRef();
+			for (UWidget* Line : Box->GetAllChildren())
+				if (UTextBlock* Text = Cast<UTextBlock>(Line)) Column.Add(Text);
+		}
+		else if (UTextBlock* Text = Cast<UTextBlock>(Child)) Loose.Add(Text);
+	}
+	for (UTextBlock* Text : Loose)
+	{
+		const FString Content = Text->GetText().ToString();
+		if (ButtonLabels.Contains(Content)) { EndLabels.Add(Text); Text->SetRenderOpacity(0.f); continue; }
+		bool bArrows = !Content.IsEmpty();
+		for (TCHAR C : Content) bArrows &= (C == TEXT('→') || C == TEXT(' '));
+		if (bArrows) { Arrows = Text; ArrowsText = Content; }
+		LooseTexts.Add(Text);
+	}
+	// Everything typed later starts empty, at its final width.
+	auto Clear = [](UTextBlock* Text)
+	{
+		LockTextWidth(Text);
+		Text->SetText(FText::GetEmpty());
+	};
+	for (const TWeakObjectPtr<UTextBlock>& Text : LooseTexts)
+	{
+		PrintStrings.Add(Text->GetText().ToString());
+		Clear(Text.Get());
+	}
+	for (TArray<TWeakObjectPtr<UTextBlock>>& Column : Columns)
+		for (const TWeakObjectPtr<UTextBlock>& Text : Column)
+		{
+			Text->SetToolTipText(Text->GetText());  // keeps the full text until printing starts
+			Clear(Text.Get());
+		}
+}
+
+void URoomTitleScreen::StartPrinting()
+{
+	// Loose texts top to bottom, then each column (left to right) with all its lines at once.
+	auto Y = [](const UWidget* W) { return W ? W->GetCachedGeometry().GetAccumulatedLayoutTransform().GetTranslation().Y : 0.f; };
+	auto X = [](const UWidget* W) { return W ? W->GetCachedGeometry().GetAccumulatedLayoutTransform().GetTranslation().X : 0.f; };
+	TArray<TPair<TWeakObjectPtr<UTextBlock>, FString>> Loose;
+	for (int32 I = 0; I < LooseTexts.Num(); ++I) Loose.Add({ LooseTexts[I], PrintStrings[I] });
+	Loose.Sort([&Y](const auto& A, const auto& B) { return Y(A.Key.Get()) < Y(B.Key.Get()); });
+	Columns.Sort([&X](const auto& A, const auto& B) { return X(A.Num() ? A[0].Get() : nullptr) < X(B.Num() ? B[0].Get() : nullptr); });
+	PrintUnits.Reset();
+	for (const auto& Pair : Loose) PrintUnits.AddDefaulted_GetRef().Add(Pair);
+	for (const auto& Column : Columns)
+	{
+		auto& Unit = PrintUnits.AddDefaulted_GetRef();
+		for (const TWeakObjectPtr<UTextBlock>& Text : Column)
+			if (Text.IsValid())
+			{
+				Unit.Add({ Text, Text->GetToolTipText().ToString() });
+				Text->SetToolTipText(FText::GetEmpty());
+			}
+	}
+	PrintIndex = 0;
+	PrintTyped = 0;
+	PrintTimer = 0.f;
+	CreditsStage = ECredits::Printing;
+}
+
+void URoomTitleScreen::TickCredits(float Delta)
+{
+	if (Arrows.IsValid() && ArrowsTime >= 0.f)
+	{
+		// Arrows light one after another, then all go dark, in a loop.
+		ArrowsTime += Delta;
+		const int32 Lit = FMath::FloorToInt(ArrowsTime / ArrowStep) % (ArrowsText.Len() + 1);
+		Arrows->SetText(FText::FromString(ArrowsText.Left(Lit)));
+	}
+	if (CreditsStage == ECredits::Idle && Intro == EIntro::Off) StartPrinting();
+	if (CreditsStage == ECredits::Printing)
+	{
+		PrintTimer += Delta;
+		URoomSoundSubsystem::SetTyping(GetUserWidget(), true);  // keyboard while the credits are typed (taptap 10-19)
+		while (PrintIndex < PrintUnits.Num())
+		{
+			const auto& Unit = PrintUnits[PrintIndex];
+			if (Unit.Num() == 1 && Unit[0].Key.Get() == Arrows.Get())
+			{
+				ArrowsTime = 0.f;  // the arrows start their loop instead of being typed
+				++PrintIndex;
+				continue;
+			}
+			int32 Longest = 0;
+			for (const auto& Line : Unit) Longest = FMath::Max(Longest, Line.Value.Len());
+			while (PrintTimer >= PrintInterval && PrintTyped < Longest)
+			{
+				PrintTimer -= PrintInterval;
+				++PrintTyped;
+			}
+			for (const auto& Line : Unit)
+				if (UTextBlock* Text = Line.Key.Get()) Text->SetText(FText::FromString(Line.Value.Left(PrintTyped)));
+			if (PrintTyped < Longest) return;
+			++PrintIndex;
+			PrintTyped = 0;
+			PrintTimer -= PrintGap;  // short pause before the next unit
+		}
+		CreditsStage = ECredits::Buttons;
+		PrintTimer = 0.f;
+		URoomSoundSubsystem::SetTyping(GetUserWidget(), false);
+	}
+	if (CreditsStage == ECredits::Buttons)
+	{
+		PrintTimer += Delta;
+		if (PrintTimer < ButtonsDelay) return;
+		for (FRoomWidgetMosaic& Button : EndButtons) Button.PlayIn();
+		for (const TWeakObjectPtr<UWidget>& Label : EndLabels) if (Label.IsValid()) Label->SetRenderOpacity(1.f);
+		CreditsStage = ECredits::Ready;
+	}
+	for (FRoomWidgetMosaic& Button : EndButtons) Button.Tick(Delta);
+}
+
+void URoomTitleScreen::ClickEnd()
+{
+	if (CreditsStage != ECredits::Ready || bLocked) return;
+	bLocked = true;
+	if (OnChoose) OnChoose(Quit);
 }
 
 void URoomTitleScreen::ContinueAfterBoot()
@@ -324,6 +536,7 @@ bool URoomTitleScreen::IsUsable(int32 Index) const
 void URoomTitleScreen::Select(int32 Index)
 {
 	if (bLocked || Index == Selected || !IsUsable(Index)) return;
+	if (Selected != INDEX_NONE) URoomSoundSubsystem::Play(GetUserWidget(), ERoomSound::Hover);
 	Selected = Index;
 	for (int32 I = 0; I < ItemCount; ++I)
 	{
@@ -361,9 +574,9 @@ bool URoomTitleScreen::HandleKey(const FKey& Key)
 
 bool URoomTitleScreen::HandleClick()
 {
-	// Clicks are swallowed until the opening has finished; afterwards they go to the buttons as usual.
+	// Clicks are swallowed until the opening (and on the credits the printing) has finished.
 	UUserWidget* Widget = GetUserWidget();
-	return Widget && Widget->IsVisible() && Intro != EIntro::Off;
+	return Widget && Widget->IsVisible() && (Intro != EIntro::Off || (bCredits && CreditsStage != ECredits::Ready));
 }
 
 void URoomTitleScreen::HoverNewGame() { if (Intro == EIntro::Off) Select(NewGame); }
@@ -375,10 +588,26 @@ void URoomTitleScreen::ClickContinue() { Activate(Continue); }
 void URoomTitleScreen::ClickSettings() { Activate(Settings); }
 void URoomTitleScreen::ClickQuit() { Activate(Quit); }
 
+void URoomTitleScreen::HoverEnding() { if (Intro == EIntro::Off) Select(EnterEnding); }
+void URoomTitleScreen::ClickEnding() { Activate(EnterEnding); }
+
+void URoomTitleScreen::ShowMenuNow(bool bWithEnding)
+{
+	if (Items[EnterEnding].IsValid())
+	{
+		ItemDisabled[EnterEnding] = !bWithEnding;
+		Items[EnterEnding]->SetVisibility(bWithEnding ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	}
+	if (Intro == EIntro::Waiting) SetIntro(EIntro::Off);
+	Selected = INDEX_NONE;
+	Select(IsUsable(Continue) ? Continue : NewGame);
+}
+
 void URoomTitleScreen::Activate(int32 Index)
 {
 	if (bLocked || Intro != EIntro::Off || !IsUsable(Index)) return;
 	Select(Index);
+	URoomSoundSubsystem::Play(GetUserWidget(), ERoomSound::Confirm);
 	if (Index == Settings) OnSettings.Broadcast();
 	if (OnChoose) OnChoose(Index);
 }
@@ -413,6 +642,7 @@ void URoomTitleScreen::SetIntro(EIntro Next)
 		break;
 	case EIntro::Rest:
 		Rest.PlayIn();
+		ShowTyped(false);  // the cursor goes as the rest of the page appears
 		break;
 	case EIntro::Black:
 		SetLogoOpacity(0.f);
@@ -424,7 +654,7 @@ void URoomTitleScreen::SetIntro(EIntro Next)
 		Once.Finish();
 		if (SubtitleBG.IsValid()) SubtitleBG->SetRenderOpacity(1.f);
 		Typed = YesterdayText.ToString().Len() + MoreText.ToString().Len();
-		ShowTyped(true);
+		ShowTyped(false);
 		break;
 	default: break;
 	}
@@ -437,6 +667,10 @@ void URoomTitleScreen::TickIntro(float Delta)
 	const int32 Total = YesterdayText.ToString().Len() + MoreText.ToString().Len();
 	switch (Intro)
 	{
+	case EIntro::Backdrop:
+		if (Backdrop.IsValid()) Backdrop->SetRenderOpacity(FMath::Clamp(IntroTimer / BackdropFade, 0.f, 1.f));
+		if (IntroTimer >= BackdropFade) SetIntro(EIntro::Black);
+		break;
 	case EIntro::Logo:
 	{
 		const float Opacity = IntroTimer < LogoFadeIn ? IntroTimer / LogoFadeIn
@@ -494,8 +728,8 @@ void URoomTitleScreen::Tick(const FGeometry& MyGeometry, float InDeltaTime)
 	const float Delta = FMath::Min(InDeltaTime, 0.1f);
 	Time += Delta;
 	TickIntro(Delta);
-	// The cursor is solid while typing and blinks whenever typing pauses (and behind "More" from then on).
-	if (Intro >= EIntro::CursorHold && Intro != EIntro::TypingMore)
+	// The cursor is solid while typing and blinks while typing pauses; it is gone once the page is complete.
+	if (Intro == EIntro::CursorHold || Intro == EIntro::Once || Intro == EIntro::Hold)
 		ShowTyped(FMath::Fmod(Time, CursorBlinkPeriod) < CursorBlinkPeriod * 0.5f);
 
 	for (int32 I = 0; I < Platforms.Num(); ++I)
@@ -544,6 +778,6 @@ void URoomTitleScreen::Tick(const FGeometry& MyGeometry, float InDeltaTime)
 
 	// Endless slow twinkle, each star on its own period and phase.
 	for (int32 I = 0; I < Stars.Num(); ++I)
-		if (UWidget* W = Stars[I].Get())
-			W->SetRenderOpacity(FMath::Lerp(0.15f, 1.f, 0.5f + 0.5f * Wave(Time, StarPeriod + StarPeriodStep * I, 1.7f * I)));
+		if (UWidget* W = Stars[I].Get()) W->SetRenderOpacity(StarOpacity(Time, I));
+	if (bCredits) TickCredits(Delta);
 }

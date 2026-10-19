@@ -440,6 +440,38 @@
 			"loop": true,
 			"volume": 0.55,
 			"note": "引导关"
+		},
+		{
+			"key": "BGM.Top",
+			"source": "art/音效导入/BGM_Top.wav",
+			"asset": "/Game/Audio/Music/S_BGM_Top",
+			"loop": true,
+			"volume": 0.55,
+			"note": "陀螺关（10-19 补的）"
+		},
+		{
+			"key": "BGM.Room",
+			"source": "art/音效导入/BGM_Room.wav",
+			"asset": "/Game/Audio/Music/S_BGM_Room",
+			"loop": true,
+			"volume": 0.6,
+			"note": "音乐关里和摇滚乐对立的抒情歌（妈妈的伤感情歌、一直在放的收音机），复用小屋主题曲（决策 A9）"
+		},
+		{
+			"key": "Room.Keyboard",
+			"source": "art/音效导入/Room_Keyboard.wav",
+			"asset": "/Game/Audio/Room/SFX_Keyboard",
+			"loop": true,
+			"volume": 1.0,
+			"note": "结局窗口、制作人员名单打字时的键盘声（循环），10-19 补的"
+		},
+		{
+			"key": "Room.InteractTransitionQuick",
+			"source": "art/音效导入/Room_InteractTransitionQuick.wav",
+			"asset": "/Game/Audio/Room/SFX_InteractTransitionQuick",
+			"loop": false,
+			"volume": 1.0,
+			"note": "非首次交互（不放漫画、没有白色转场）时的交互转场，10-19 补的"
 		}
 	]
 }

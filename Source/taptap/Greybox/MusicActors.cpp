@@ -470,15 +470,22 @@ void AStaffRail::Tick(float DeltaSeconds)
 	BobVel = FVector2D(FMath::Cos(Rad), FMath::Sin(Rad)) * (Rope * RadVel) + Dir * SlideVel;
 	UpdateVisual();
 
+	const AClayGameMode* GM = AClayGameMode::Get(this);
+	auto Held = [GM](const AClayPlayer* P) { return P->IsGrabHeld() || (GM && GM->IsAutoTestGrabHeld()); };
 	if (Player)
 	{
+		if (!Held(Player))
+		{
+			Release(); // 松开空格就放手（决策 T38）
+			return;
+		}
 		PlaceRider(Player);
 		return;
 	}
 
-	// ---- 碰到音符就挂上（决策 M3） ----
+	// ---- 按住空格、碰到音符就抓住（决策 M3、T38） ----
 	Player = FirstPlayer(GetWorld());
-	if (!Player || GrabCooldown > 0.f || Player->IsHanging() || !Player->GetActorEnableCollision())
+	if (!Player || GrabCooldown > 0.f || Player->IsHanging() || !Player->GetActorEnableCollision() || !Held(Player))
 	{
 		return;
 	}
@@ -488,7 +495,8 @@ void AStaffRail::Tick(float DeltaSeconds)
 	// 胶囊 = 竖线段 ± 半径
 	const float SegHalf = FMath::Max(HalfH - Radius, 0.f);
 	const FVector2D Closest(C.X, FMath::Clamp(BobPos.Y, C.Y - SegHalf, C.Y + SegHalf));
-	if (FVector2D::Distance(Closest, BobPos) < Radius + GrabRadius)
+	// 吸附范围比音符本身大一圈（10-19 试玩反馈：加大吸附范围）
+	if (FVector2D::Distance(Closest, BobPos) < Radius + GrabRadius * 2.f)
 	{
 		Grab(Player);
 	}

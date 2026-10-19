@@ -30,6 +30,8 @@
 #include "Misc/CommandLine.h"
 #include "Engine/World.h"
 #include "Greybox/ClayAudio.h"
+#include "Greybox/ClayVfx.h"
+#include "NiagaraComponent.h"
 #include "UnrealClient.h"
 #include "GenericPlatform/GenericPlatformMisc.h"
 
@@ -1194,7 +1196,8 @@ void AClayGameMode::OnRockOn()
 
 void AClayGameMode::TickRockFilter(float DeltaSeconds)
 {
-	const float Target = bRockFilter && bRockOn ? 1.f : 0.f;
+	// 10-19 试玩反馈「太深、太红」（决策 T37）：只做到完整效果的六成，留一点原来的颜色
+	const float Target = bRockFilter && bRockOn ? 0.6f : 0.f;
 	if (!Camera || RockBlend == Target)
 	{
 		return;
@@ -1223,6 +1226,12 @@ void AClayGameMode::OnKeyTaken()
 	PlayCollectSfx();
 	ShowMessage(TEXT("拿到了钥匙！"), 2.f);
 	UE_LOG(LogClayGreybox, Display, TEXT("[Level] 拿到钥匙（t=%.2f）"), ElapsedTime);
+}
+
+bool AClayGameMode::IsAutoTestGrabHeld() const
+{
+	static const bool bTest = FParse::Param(FCommandLine::Get(), TEXT("GreyboxTest"));
+	return AutoShotTime >= 0.f && bTest;
 }
 
 void AClayGameMode::PlayFailSfx()
@@ -1342,6 +1351,61 @@ void AClayGameMode::TickAutoTest(float DeltaSeconds)
 	}
 	const float Prev = ElapsedTime;
 	ElapsedTime += DeltaSeconds;
+	if (FParse::Param(FCommandLine::Get(), TEXT("VfxTest")))
+	{
+		// 特效检查（-VfxTest）：每个特效放两份（上排转到画面平面、下排原样），截三张图看朝向和大小
+		auto Crossed = [&](float At) { return Prev < At && ElapsedTime >= At; };
+		const FString Dir = FPaths::ProjectSavedDir() / TEXT("GreyboxTest");
+		// 着色器第一次用时要编译：每 1.5 秒重放一次，后面几次才截图
+		if (FMath::FloorToInt(Prev / 1.5f) != FMath::FloorToInt(ElapsedTime / 1.5f))
+		{
+			const FVector2D C = FClayTuning::Get().ScreenCenter();
+			for (int32 i = 0; i < (int32)ClayVfx::EEffect::ClayTail; ++i)
+			{
+				const float X = C.X - 600.f + i * 400.f;
+				UNiagaraComponent* N = ClayVfx::SpawnAt(this, (ClayVfx::EEffect)i, FVector2D(X, C.Y + 200.f));
+				ClayVfx::SpawnAt(this, (ClayVfx::EEffect)i, FVector2D(X, C.Y - 200.f), 3.f);
+				static bool bLogged[(int32)ClayVfx::EEffect::Count] = {};
+				if (N && !bLogged[i] && ElapsedTime > 10.f)
+				{
+					bLogged[i] = true;
+					TArray<UMaterialInterface*> Used;
+					N->GetUsedMaterials(Used);
+					UE_LOG(LogTemp, Display, TEXT("[VfxTest] 特效 %d 用到 %d 个材质"), i, Used.Num());
+					for (int32 m = 0; m < Used.Num(); ++m)
+					{
+						UMaterialInterface* Mat = Used[m];
+						UE_LOG(LogTemp, Display, TEXT("[VfxTest] 特效 %d 材质 %d：%s（相关性 %s）"), i, m, Mat ? *Mat->GetPathName() : TEXT("null"),
+							Mat && Mat->CheckMaterialUsage_Concurrent(MATUSAGE_NiagaraSprites) ? TEXT("可用于 Niagara 精灵") : TEXT("不可用"));
+					}
+				}
+			}
+		}
+		// 拖尾：挂在一个绕圈走的点上
+		static TWeakObjectPtr<UNiagaraComponent> Tail;
+		if (!Tail.IsValid() && RootComponent)
+		{
+			Tail = ClayVfx::SpawnAttached(ClayVfx::EEffect::ClayTail, RootComponent);
+			if (Tail.IsValid()) { Tail->SetUsingAbsoluteLocation(true); }
+		}
+		if (Tail.IsValid())
+		{
+			const FVector2D C = FClayTuning::Get().ScreenCenter();
+			Tail->SetWorldLocation(FVector(C.X + 600.0 + 150.0 * FMath::Cos(ElapsedTime * 3.0), 200.0, C.Y + 150.0 * FMath::Sin(ElapsedTime * 3.0)));
+		}
+		for (int32 k = 0; k < 3; ++k)
+		{
+			if (Crossed(15.25f + k * 0.4f))
+			{
+				FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("shot_vfx_%d.png"), k), true, false);
+			}
+		}
+		if (Crossed(16.6f))
+		{
+			FPlatformMisc::RequestExit(false);
+		}
+		return;
+	}
 	if (LevelIndex == 2)
 	{
 		TickAutoTestLevel2(DeltaSeconds, Prev);
