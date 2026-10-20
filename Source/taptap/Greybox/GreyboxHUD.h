@@ -5,6 +5,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Fonts/SlateFontInfo.h"
 #include "GreyboxHUD.generated.h"
 
 class FGreyboxPauseMenu;

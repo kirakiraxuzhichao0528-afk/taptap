@@ -10,6 +10,7 @@
 #include "Engine/Canvas.h"
 #include "EngineUtils.h"
 #include "Engine/Texture2D.h"
+#include "TextureResource.h"
 #include "Engine/Font.h"
 #include "Engine/FontFace.h"
 #include "CanvasItem.h"
@@ -344,7 +345,7 @@ void AClayHUD::RefLines(const FString& Str, float CenterX, float Top, int32 Size
 
 void AClayHUD::DrawDialog(AClayGameMode* GM)
 {
-	if (GM->DialogText.IsEmpty() || GM->IsStoryActive())
+	if (GM->DialogText.IsEmpty())
 	{
 		return;
 	}
@@ -357,61 +358,6 @@ void AClayHUD::DrawDialog(AClayGameMode* GM)
 		const FVector2D P = Ref(1260.f, 194.f);
 		Text(TEXT("点击继续 >"), P.X, P.Y, 14, FLinearColor(Ink.R, Ink.G, Ink.B, 0.55f), 1.f);
 	}
-}
-
-void AClayHUD::DrawStoryArt(AClayGameMode* GM)
-{
-	// 美术图（决策 S1）：整屏背景 + 下方主角 + 漫画格按顺序淡入；格子下面可以写台词
-	Box(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, FLinearColor(0.10f, 0.11f, 0.20f, 1.f));
-	if (!DrawArt(GM->StoryBackground, FBox2D(FVector2D(0.f, 0.f), FVector2D(1920.f, 1080.f))))
-	{
-		const FBox2D S = RefBox(FBox2D(FVector2D(0.f, 0.f), FVector2D(1920.f, 1080.f)));
-		Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Paper);
-	}
-	if (!GM->StoryFigureArt.IsEmpty())
-	{
-		DrawArt(GM->StoryFigureArt, GM->StoryFigureRect);
-	}
-	const int32 Shown = FMath::Min(GM->StoryStage, GM->StoryPanels.Num());
-	for (int32 i = 0; i < Shown; ++i)
-	{
-		const FStoryPanel& P = GM->StoryPanels[i];
-		// 最新的一格：0.25 秒淡入，同时从 92% 放大到原大小
-		const float A = i == Shown - 1 ? FMath::Clamp(GM->StoryStageTime / 0.25f, 0.f, 1.f) : 1.f;
-		const FVector2D Half = P.Rect.GetExtent() * (0.92f + 0.08f * A);
-		const FBox2D R(P.Rect.GetCenter() - Half, P.Rect.GetCenter() + Half);
-		if (!DrawArt(P.Art, R, FLinearColor(1.f, 1.f, 1.f, A)))
-		{
-			const FBox2D S = RefBox(R);
-			Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, FLinearColor(0.96f, 0.93f, 0.86f, A));
-			Frame(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Ink, 3.f);
-		}
-		if (!P.Caption.IsEmpty())
-		{
-			RefLines(P.Caption, P.Rect.GetCenter().X, P.Rect.Max.Y + 12.f, 24, FLinearColor(Ink.R, Ink.G, Ink.B, A));
-		}
-	}
-	// 最后的特写：压暗画面，特写从中间放大到盖满（关卡2 的阴险脸，放大后画面全黑，接上圆形张开）
-	if (GM->StoryFinaleTime >= 0.f)
-	{
-		const float T = FMath::Clamp(GM->StoryFinaleTime / AClayGameMode::StoryFinaleDuration, 0.f, 1.f);
-		Box(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, FLinearColor(0.f, 0.f, 0.f, 0.65f * FMath::Min(T * 3.f, 1.f)));
-		UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(this);
-		const FGreyArt Art = Sub ? Sub->FindArt(GM->StoryFinaleArt) : FGreyArt();
-		const FVector2D Size = Art.Texture ? Art.Size : FVector2D(300.0, 300.0);
-		const float Scale = FMath::Lerp(1.2f, 9.f, FMath::InterpEaseIn(0.f, 1.f, T, 3.f));
-		// 放大的中心在脸上（图片 55% 高处），画在屏幕中间
-		const FVector2D Focus(Size.X * 0.5, Size.Y * 0.45);
-		const FVector2D Min = FVector2D(960.0, 540.0) - Focus * Scale;
-		DrawArt(GM->StoryFinaleArt, FBox2D(Min, Min + Size * Scale));
-		if (T > 0.75f)
-		{
-			Box(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, FLinearColor(0.f, 0.f, 0.f, (T - 0.75f) / 0.25f));
-		}
-		return;
-	}
-	const FVector2D Hint = Ref(1860.f, 1040.f);
-	Text(Shown < GM->StoryPanels.Num() ? TEXT("点击继续 >") : TEXT("点击进入关卡 >"), Hint.X, Hint.Y, 16, Ink, 1.f);
 }
 
 void AClayHUD::DrawIntro(AClayGameMode* GM)
@@ -448,54 +394,6 @@ void AClayHUD::DrawIntro(AClayGameMode* GM)
 			Text(TEXT("点击跳过 >"), Skip.X, Skip.Y, 16, FLinearColor(Ink.R, Ink.G, Ink.B, 0.5f), 0.5f);
 		}
 	}
-}
-
-void AClayHUD::DrawStory(AClayGameMode* GM)
-{
-	if (GM->StoryPanels.Num() > 0)
-	{
-		DrawStoryArt(GM);
-		return;
-	}
-	// 灰盒：深色底 + 下方主角坐在窗边 + 上方 4 个气泡从左往右依次出现（设计文档「引导关」的剧情草图）
-	Box(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, FLinearColor(0.10f, 0.11f, 0.20f, 1.f));
-	const FLinearColor Line(0.86f, 0.80f, 0.92f, 1.f);
-	auto RefRect = [this](const FBox2D& R, const FLinearColor& Fill, const FLinearColor& Edge)
-	{
-		const FBox2D S = RefBox(R);
-		Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Fill);
-		Frame(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Edge, 3.f);
-	};
-	// 窗户 + 窗台 + 主角
-	RefRect(FBox2D(FVector2D(700.f, 640.f), FVector2D(1220.f, 1000.f)), FLinearColor(0.16f, 0.18f, 0.32f, 1.f), Line);
-	RefRect(FBox2D(FVector2D(640.f, 1000.f), FVector2D(1280.f, 1030.f)), FLinearColor(0.30f, 0.27f, 0.40f, 1.f), Line);
-	RefRect(FBox2D(FVector2D(905.f, 820.f), FVector2D(1015.f, 1000.f)), FLinearColor(0.40f, 0.62f, 0.86f, 1.f), Line);
-	RefLines(GM->StoryFigure.IsEmpty() ? FString(TEXT("主角坐在窗边")) : GM->StoryFigure, 960.f, 690.f, 20, Line);
-	// 想象的小圆点
-	for (int32 i = 0; i < 3; ++i)
-	{
-		const FVector2D P = Ref(900.f - i * 50.f, 600.f - i * 50.f);
-		const float R = (6.f + i * 3.f) * UIScale;
-		Box(P.X - R, P.Y - R, R * 2.f, R * 2.f, Line);
-	}
-	// 气泡
-	static const FBox2D Bubbles[4] = {
-		FBox2D(FVector2D(80.f, 80.f), FVector2D(520.f, 440.f)),
-		FBox2D(FVector2D(560.f, 60.f), FVector2D(1000.f, 440.f)),
-		FBox2D(FVector2D(1040.f, 60.f), FVector2D(1480.f, 440.f)),
-		FBox2D(FVector2D(1520.f, 80.f), FVector2D(1860.f, 640.f)) };
-	const int32 Shown = FMath::Min(GM->StoryStage, GM->StoryBubbles.Num());
-	for (int32 i = 0; i < Shown && i < 4; ++i)
-	{
-		RefRect(Bubbles[i], FLinearColor(0.96f, 0.93f, 0.86f, 1.f), Ink);
-		const FVector2D N = Ref(Bubbles[i].Min.X + 36.f, Bubbles[i].Min.Y + 30.f);
-		Text(FString::FromInt(i + 1), N.X, N.Y, 28, Accent);
-		RefLines(GM->StoryBubbles[i], Bubbles[i].GetCenter().X, Bubbles[i].Min.Y + 110.f, 20, Ink);
-		const FVector2D G = Ref(Bubbles[i].GetCenter().X, Bubbles[i].Max.Y - 60.f);
-		Text(TEXT("（剧情插画，待美术）"), G.X, G.Y, 14, FLinearColor(Ink.R, Ink.G, Ink.B, 0.45f), 0.5f);
-	}
-	const FVector2D Hint = Ref(1860.f, 1040.f);
-	Text(Shown < GM->StoryBubbles.Num() ? TEXT("点击继续 >") : TEXT("点击进入关卡 >"), Hint.X, Hint.Y, 16, Line, 1.f);
 }
 
 void AClayHUD::DrawIris(AClayGameMode* GM, AClayPlayer* Player)
@@ -570,21 +468,6 @@ void AClayHUD::DrawHUD()
 		}
 	}
 
-	if (GM->IsStoryActive())
-	{
-		// 剧情漫画盖住整个画面（暂停菜单仍可打开）
-		DrawStory(GM);
-		DrawIris(GM, Player);
-		if (PC && PC->IsMenuOpen())
-		{
-			DrawPauseMenu(PC);
-		}
-		if (PC)
-		{
-			PC->SetUIRects(MoveTemp(HitRects));
-		}
-		return;
-	}
 	DrawFrameDecor(GM, Player);
 	DrawIris(GM, Player);
 	DrawTopBar(GM, PC, Player);

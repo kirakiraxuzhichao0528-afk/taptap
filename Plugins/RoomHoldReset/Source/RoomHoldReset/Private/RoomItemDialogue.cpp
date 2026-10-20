@@ -46,6 +46,7 @@ namespace
     constexpr int32 MosaicSteps = 5;        // 48 -> 22 -> 11 -> 5 -> 2 -> sharp, equal time each
     constexpr float MosaicSpread = 0.6f;
     constexpr float MosaicFade = 0.12f;
+    constexpr float LevelEntryFrameInterval = 0.12f;  // Comic1 S-02...S-10, about 8 fps
     constexpr float TypewriterCharsPerSecond = 25.f;
     // Item dialogue lines are skipped: interacting goes straight from the room into the memory transition
     // and the comic (repeat visits go straight to the choices). Set to false to play the lines again.
@@ -354,9 +355,14 @@ bool URoomItemDialogue::StartForItem(AActor* Item)
     Lines = ReadLines(Item);
     ComicId = ReadName(Item, TEXT("ComicId"));
     BubbleInterval = 0.5f;
+    LevelEntryFrames.Reset();
+    LevelEntryImage = nullptr;
+    LevelEntryIndex = INDEX_NONE;
+    PendingLevelName = NAME_None;
     if (URoomComicSequence* Comic = Cast<URoomComicSequence>(ReadObject(Item, TEXT("ComicSequence"))))
     {
         Layers = Comic->Layers;
+        LevelEntryFrames = Comic->LevelEntryFrames;
         ComicId = Comic->ComicId;
         // Slow down existing assets as well as new ones without rewriting their authored data.
         BubbleInterval = 2.f * FMath::Max(0.05f, Comic->BubbleInterval);
@@ -434,6 +440,10 @@ bool URoomItemDialogue::Start(const TArray<FRoomInteractionSequenceEntry>& InSeq
     bRepeatedInteraction = false;
     Lines.Reset();
     Layers.Reset();
+    LevelEntryFrames.Reset();
+    LevelEntryImage = nullptr;
+    LevelEntryIndex = INDEX_NONE;
+    PendingLevelName = NAME_None;
     for (const auto& Entry : InSequence) if (IsValid(Entry.Image)) Layers.Add(Entry.Image);
     Options = InOptions;
     NormalizeOptions();
@@ -620,8 +630,9 @@ void URoomItemDialogue::SetPhase(ERoomDialoguePhase NewPhase)
     Phase = NewPhase;
     bChoicesVisible = Phase == ERoomDialoguePhase::Choices;
     bComicUnderChoices = bChoicesVisible && (PreviousPhase == ERoomDialoguePhase::Comic
+        || PreviousPhase == ERoomDialoguePhase::LevelEntry
         || (PreviousPhase == ERoomDialoguePhase::Choices && bComicUnderChoices));
-    const bool bComicShown = Phase == ERoomDialoguePhase::Comic || bComicUnderChoices;
+    const bool bComicShown = Phase == ERoomDialoguePhase::Comic || Phase == ERoomDialoguePhase::LevelEntry || bComicUnderChoices;
     const bool Reading = Phase == ERoomDialoguePhase::Dialogue || Phase == ERoomDialoguePhase::Comic;
     DialoguePanel->SetVisibility(Phase == ERoomDialoguePhase::Dialogue ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
     ComicPanel->SetVisibility(bComicShown ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
@@ -753,6 +764,8 @@ void URoomItemDialogue::EndMemoryTransition()
 
 void URoomItemDialogue::StartComic()
 {
+    LevelEntryIndex = INDEX_NONE;
+    LevelEntryImage = nullptr;
     ComicLayers->ClearChildren();
     Reveals.Reset();
     SequenceIndex = INDEX_NONE;
@@ -1056,7 +1069,65 @@ void URoomItemDialogue::SelectChoice(int32 Index)
     }
     bSelectionPending = true;
     for (UButton* Button : ChoiceButtons) if (Button) Button->SetIsEnabled(false);
+    // Comic1's first visit has already played its complete comic. Go straight from those
+    // choices to the level mosaic; reserve S-02...S-10 for later visits.
+    const bool bSkipFirstComic1EntryFrames = ComicId == TEXT("Comic1") && !bRepeatedInteraction;
+    if (!Option.bReturnToRoom && !Option.LevelName.IsNone() && !LevelEntryFrames.IsEmpty()
+        && !bSkipFirstComic1EntryFrames)
+    {
+        StartLevelEntry(Option.LevelName);
+        return;
+    }
     OnOptionSelected.Broadcast(Option.LevelName, Option.bReturnToRoom);
+}
+
+void URoomItemDialogue::StartLevelEntry(FName LevelName)
+{
+    // On a repeat visit the choices opened without replaying the comic. Restore its final page
+    // so the S animation still has the same background as on the first visit.
+    if (ComicLayers->GetChildrenCount() == 0)
+    {
+        for (UTexture2D* Texture : Layers)
+        {
+            UImage* Image = GetUserWidget()->WidgetTree->ConstructWidget<UImage>();
+            Image->SetVisibility(ESlateVisibility::HitTestInvisible);
+            Image->SetBrushFromTexture(Texture);
+            UOverlaySlot* Slot = ComicLayers->AddChildToOverlay(Image);
+            Slot->SetHorizontalAlignment(HAlign_Fill);
+            Slot->SetVerticalAlignment(VAlign_Fill);
+        }
+    }
+    TickReveals(MosaicDuration);
+    LevelEntryImage = Cast<UImage>(ComicLayers->GetChildAt(0));
+    if (!LevelEntryImage)
+    {
+        OnOptionSelected.Broadcast(LevelName, false);
+        return;
+    }
+    PendingLevelName = LevelName;
+    LevelEntryIndex = 0;
+    LevelEntryElapsed = 0.f;
+    SetPhase(ERoomDialoguePhase::LevelEntry);
+    LevelEntryImage->SetBrushFromTexture(LevelEntryFrames[0]);
+}
+
+void URoomItemDialogue::TickLevelEntry(float Delta)
+{
+    if (Phase != ERoomDialoguePhase::LevelEntry || LevelEntryIndex == INDEX_NONE) return;
+    LevelEntryElapsed += Delta;
+    while (LevelEntryElapsed >= LevelEntryFrameInterval)
+    {
+        LevelEntryElapsed -= LevelEntryFrameInterval;
+        ++LevelEntryIndex;
+        if (LevelEntryFrames.IsValidIndex(LevelEntryIndex))
+            LevelEntryImage->SetBrushFromTexture(LevelEntryFrames[LevelEntryIndex]);
+        else
+        {
+            LevelEntryIndex = INDEX_NONE;
+            OnOptionSelected.Broadcast(PendingLevelName, false);
+            return;
+        }
+    }
 }
 
 void URoomItemDialogue::RequestReturnToRoom()
@@ -1076,6 +1147,12 @@ void URoomItemDialogue::RequestReturnToRoom()
 
 void URoomItemDialogue::CancelPendingSelection()
 {
+    if (Phase == ERoomDialoguePhase::LevelEntry)
+    {
+        LevelEntryIndex = INDEX_NONE;
+        if (LevelEntryImage && Layers.IsValidIndex(0)) LevelEntryImage->SetBrushFromTexture(Layers[0]);
+        SetPhase(ERoomDialoguePhase::Choices);
+    }
     if (Phase != ERoomDialoguePhase::Choices) return;
     bSelectionPending = false;
     for (int32 Index = 0; Index < ChoiceButtons.Num(); ++Index)
@@ -1102,6 +1179,7 @@ void URoomItemDialogue::Tick(const FGeometry&, float InDeltaTime)
         }
     }
     TickReveals(Delta);
+    TickLevelEntry(Delta);
     TickMemoryTransition(Delta);
     TickEntrance(Delta);
     TickChoicesEntrance(Delta);

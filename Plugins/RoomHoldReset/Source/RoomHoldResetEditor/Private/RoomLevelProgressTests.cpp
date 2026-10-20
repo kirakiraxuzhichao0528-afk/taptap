@@ -19,6 +19,8 @@ bool FRoomProgressTest::RunTest(const FString&)
     UGameInstance* GI = NewObject<UGameInstance>(GEngine);
     GI->AddToRoot();
     GI->InitializeStandalone();
+    TestNotNull(TEXT("level-entry mosaic cover uses a constructible widget class"),
+        CreateWidget<URoomLevelTravelCover>(GI));
     URoomLevelProgress* State = GI->GetSubsystem<URoomLevelProgress>();
     URoomLevelCatalog* Catalog = NewObject<URoomLevelCatalog>(GI);
     const TCHAR* Ids[] = { TEXT("Tutorial"), TEXT("Ring01"), TEXT("Music01"), TEXT("Music02"), TEXT("Music03"), TEXT("Top01") };

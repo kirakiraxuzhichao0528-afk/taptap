@@ -4,6 +4,7 @@
 #include "Extensions/UserWidgetExtension.h"
 #include "InputCoreTypes.h"
 #include "Slate/WidgetTransform.h"
+#include "Styling/SlateColor.h"
 #include "RoomMosaicTransition.h"
 #include "RoomTitleScreen.generated.h"
 
@@ -67,6 +68,8 @@ public:
 	void ShowMenuNow(bool bWithEnding);
 	/** Ignore the menu from now on (the page is leaving). */
 	void Lock() { bLocked = true; }
+	/** Keys and clicks pass the menu by while another window (the settings) covers it. */
+	void SetSuspended(bool bInSuspended) { bSuspended = bInSuspended; }
 	/** True once the page has (begun to) appear in full and until it starts to leave: the screen is "on". */
 	bool IsLit() const { return !bLocked && (Intro == EIntro::Rest || Intro == EIntro::Off); }
 
@@ -111,6 +114,7 @@ private:
 	int32 Selected = INDEX_NONE;
 	bool ItemDisabled[ItemCount] = {};
 	bool bLocked = false;
+	bool bSuspended = false;
 
 	// Effects
 	TArray<FMoving> Platforms;

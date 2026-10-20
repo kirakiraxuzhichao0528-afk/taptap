@@ -15,19 +15,6 @@
 		],
 		"footer": "加油口牙^_—☆"
 	},
-	"story": {
-		"_comment": "关卡2 剧情漫画（决策 S1、S3）：第一次进关时播；最后点一下阴险脸放大转场进关卡（finale）。caption = 设计文档分镜上的台词",
-		"background": "Story.Background",
-		"panels": [
-			{ "art": "Story.L2.Panel1", "rect": [135, 50, 645, 375], "caption": "妈妈：我下班啦——" },
-			{ "art": "Story.L2.Panel2", "rect": [705, 50, 1215, 375], "caption": "妈妈：诶，我的磁带机怎么不响了？\n算了，先听你的这个好了" },
-			{ "art": "Story.L2.Panel3", "rect": [1275, 50, 1785, 375], "caption": "好嘟，妈妈～" },
-			{ "art": "Story.L2.Memory1", "rect": [163, 520, 654, 876], "caption": "（回忆中）妈妈：「我下班啦」\n周一到周六，天天都在放「任时光匆匆流去……」" },
-			{ "art": "Story.L2.Memory2", "rect": [714, 520, 1205, 876] },
-			{ "art": "Story.L2.Memory3", "rect": [1265, 520, 1756, 876] }
-		],
-		"finale": "Story.L2.Sneaky"
-	},
 	"intro": { "_comment": "进关回忆气泡（决策 S2）：中间显示 time 秒后缩到右上角", "art": "Story.L2.MemoryFrame", "text": "关掉妈妈的磁带机里的伤心情歌，\n打开我的磁带机，\n并收集全部奖励吧", "time": 5 },
 	"tuning": {
 		"underwater": false,

@@ -42,9 +42,11 @@ bool FRoomCollectionTabsTest::RunTest(const FString&)
     TestFalse(TEXT("contents hidden"), Visible(TEXT("Overlay_Details")));
     Click(TEXT("BTN_TabSettings"));
     TestTrue(TEXT("settings selected"), Visible(TEXT("IMG_TabSettingsBG")));
+    TestTrue(TEXT("shared settings controls shown"), Visible(TEXT("Room_SettingsContent")));
     TestFalse(TEXT("collection remains hidden"), Visible(TEXT("Overlay_Stickers")));
     Click(TEXT("BTN_TabCollection"));
     TestFalse(TEXT("switch clears settings"), Visible(TEXT("IMG_TabSettingsBG")));
+    TestFalse(TEXT("switch hides settings controls"), Visible(TEXT("Room_SettingsContent")));
     TestTrue(TEXT("switch restores contents"), Visible(TEXT("Overlay_Details")));
     Click(TEXT("BTN_CloseCollection"));
     TestFalse(TEXT("inner close clears collection selection"), Visible(TEXT("IMG_TabCollectionBG")));

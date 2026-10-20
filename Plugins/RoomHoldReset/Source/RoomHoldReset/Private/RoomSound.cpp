@@ -1,5 +1,6 @@
 #include "RoomSound.h"
 #include "RoomEnding.h"
+#include "RoomSharedSettings.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
@@ -24,13 +25,13 @@ namespace
 	};
 	const float SoundVolumes[] = {
 		1.f, 1.f, 0.5f, 1.f,
-		1.f, 0.8f, 0.6f, 0.6f,
+		1.f, 0.8f, 0.3f, 0.6f,
 		1.f, 0.6f, 0.9f, 1.f,
 		1.f, 1.f, 1.f, 1.f,
 		1.f,
 	};
 	static_assert(UE_ARRAY_COUNT(SoundNames) == int32(ERoomSound::Count), "one name per sound");
-	constexpr float MasterVolume = 0.7f;         // all room sounds, ambience included
+	constexpr float MasterVolume = 0.7f;         // room's original mixing level
 	const TCHAR* AmbientName = TEXT("AMB_Room");
 	constexpr float AmbientVolume = 0.4f;
 
@@ -51,6 +52,12 @@ namespace
 		const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
 		return World ? World->GetSubsystem<URoomSoundSubsystem>() : nullptr;
 	}
+	float RoomGain(bool bMusic, bool bInteract = false)
+	{
+		const FRoomSharedSettings& Settings = FRoomSharedSettings::Get();
+		return MasterVolume * Settings.MasterVolume *
+			(bMusic ? Settings.MusicVolume : Settings.SfxVolume * (bInteract ? Settings.InteractVolume : 1.f));
+	}
 }
 
 USoundBase* URoomSoundSubsystem::Get(ERoomSound Sound)
@@ -69,7 +76,8 @@ void URoomSoundSubsystem::Play(const UObject* WorldContext, ERoomSound Sound, bo
 	URoomSoundSubsystem* Self = SubsystemOf(WorldContext);
 	USoundBase* Asset = Self ? Self->Get(Sound) : nullptr;
 	if (!Asset) return;
-	const float Volume = SoundVolumes[int32(Sound)] * MasterVolume;
+	const bool bInteract = Sound == ERoomSound::InteractTransition || Sound == ERoomSound::InteractTransitionQuick;
+	const float Volume = SoundVolumes[int32(Sound)] * RoomGain(false, bInteract);
 	if (bAcrossTravel) UGameplayStatics::SpawnSound2D(WorldContext, Asset, Volume, 1.f, 0.f, nullptr, true, true);
 	else UGameplayStatics::PlaySound2D(WorldContext, Asset, Volume);
 }
@@ -79,7 +87,7 @@ void URoomSoundSubsystem::StartAmbient(const UObject* WorldContext)
 	URoomSoundSubsystem* Self = SubsystemOf(WorldContext);
 	if (!Self || (Self->Ambient && Self->Ambient->IsPlaying())) return;
 	USoundBase* Asset = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Audio/Room/%s.%s"), AmbientName, AmbientName));
-	if (Asset) Self->Ambient = UGameplayStatics::SpawnSound2D(WorldContext, Asset, AmbientVolume * MasterVolume);
+	if (Asset) Self->Ambient = UGameplayStatics::SpawnSound2D(WorldContext, Asset, AmbientVolume * RoomGain(true));
 }
 
 void URoomSoundSubsystem::SetTyping(const UObject* WorldContext, bool bTyping)
@@ -95,12 +103,12 @@ void URoomSoundSubsystem::SetTyping(const UObject* WorldContext, bool bTyping)
 		USoundBase* Asset = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/Room/SFX_Keyboard.SFX_Keyboard"));
 		if (!Asset) return;
 		// UI sound: the ending pauses nothing, but keep it audible whatever the world state is
-		C = UGameplayStatics::CreateSound2D(WorldContext, Asset, MasterVolume, 1.f, 0.f, nullptr, false, false);
+		C = UGameplayStatics::CreateSound2D(WorldContext, Asset, RoomGain(false), 1.f, 0.f, nullptr, false, false);
 		if (!C) return;
 		C->bIsUISound = true;
 		Self->Typing = C;
 	}
-	C->FadeIn(0.05f, 1.f);
+	C->FadeIn(0.05f, RoomGain(false));
 }
 
 void URoomSoundSubsystem::BindButton(UButton* Button, bool bConfirm)
@@ -112,6 +120,15 @@ void URoomSoundSubsystem::BindButton(UButton* Button, bool bConfirm)
 	else Button->OnClicked.AddUniqueDynamic(Self, &URoomSoundSubsystem::OnButtonClicked);
 }
 
+void URoomSoundSubsystem::ApplySettingsVolume(const UObject* WorldContext)
+{
+	if (URoomSoundSubsystem* Self = SubsystemOf(WorldContext))
+	{
+		if (Self->Ambient) Self->Ambient->SetVolumeMultiplier(AmbientVolume * RoomGain(true));
+		if (Self->Typing) Self->Typing->SetVolumeMultiplier(RoomGain(false));
+	}
+}
+
 void URoomSoundSubsystem::OnButtonHovered() { Play(this, ERoomSound::Hover); }
 void URoomSoundSubsystem::OnButtonClicked() { Play(this, ERoomSound::Click); }
 void URoomSoundSubsystem::OnButtonConfirmed() { Play(this, ERoomSound::Confirm); }
@@ -121,6 +138,22 @@ void URoomSoundSubsystem::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	UWorld* World = GetWorld();
 	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	// Keep the title camera and the room viewer on the same saved brightness as the levels.
+	if (PC && World->GetMapName().EndsWith(TEXT("Untitled")))
+	{
+		AActor* ViewTarget = PC->GetViewTarget();
+		UCameraComponent* ViewCamera = ViewTarget ? ViewTarget->FindComponentByClass<UCameraComponent>() : nullptr;
+		if (ViewCamera)
+		{
+			if (BrightnessCamera.Get() != ViewCamera)
+			{
+				BrightnessCamera = ViewCamera;
+				BaseExposureBias = ViewCamera->PostProcessSettings.AutoExposureBias;
+			}
+			ViewCamera->PostProcessSettings.bOverride_AutoExposureBias = true;
+			ViewCamera->PostProcessSettings.AutoExposureBias = BaseExposureBias + FRoomSharedSettings::Get().BrightnessExposure();
+		}
+	}
 	APawn* Viewer = PC ? PC->GetPawn() : nullptr;
 	const FBoolProperty* Focusing = Viewer ? FindFProperty<FBoolProperty>(Viewer->GetClass(), TEXT("IsFocusing")) : nullptr;
 	if (!Focusing)

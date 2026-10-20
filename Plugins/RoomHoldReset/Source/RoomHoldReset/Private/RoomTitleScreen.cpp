@@ -559,7 +559,7 @@ void URoomTitleScreen::Step(int32 Direction)
 bool URoomTitleScreen::HandleKey(const FKey& Key)
 {
 	UUserWidget* Widget = GetUserWidget();
-	if (!Widget || !Widget->IsVisible()) return false;
+	if (!Widget || !Widget->IsVisible() || bSuspended) return false;
 	const bool bUp = Key == EKeys::Up || Key == EKeys::W || Key == EKeys::Gamepad_DPad_Up;
 	const bool bDown = Key == EKeys::Down || Key == EKeys::S || Key == EKeys::Gamepad_DPad_Down;
 	const bool bAccept = Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom;
@@ -576,7 +576,7 @@ bool URoomTitleScreen::HandleClick()
 {
 	// Clicks are swallowed until the opening (and on the credits the printing) has finished.
 	UUserWidget* Widget = GetUserWidget();
-	return Widget && Widget->IsVisible() && (Intro != EIntro::Off || (bCredits && CreditsStage != ECredits::Ready));
+	return Widget && Widget->IsVisible() && !bSuspended && (Intro != EIntro::Off || (bCredits && CreditsStage != ECredits::Ready));
 }
 
 void URoomTitleScreen::HoverNewGame() { if (Intro == EIntro::Off) Select(NewGame); }
@@ -605,7 +605,7 @@ void URoomTitleScreen::ShowMenuNow(bool bWithEnding)
 
 void URoomTitleScreen::Activate(int32 Index)
 {
-	if (bLocked || Intro != EIntro::Off || !IsUsable(Index)) return;
+	if (bLocked || bSuspended || Intro != EIntro::Off || !IsUsable(Index)) return;
 	Select(Index);
 	URoomSoundSubsystem::Play(GetUserWidget(), ERoomSound::Confirm);
 	if (Index == Settings) OnSettings.Broadcast();

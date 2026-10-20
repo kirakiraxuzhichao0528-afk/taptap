@@ -2,6 +2,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/Texture2D.h"
+#include "Engine/CollisionProfile.h"
 
 namespace
 {

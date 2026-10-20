@@ -5,6 +5,7 @@
 #include "RoomSound.generated.h"
 
 class UAudioComponent;
+class UCameraComponent;
 class UButton;
 class USoundBase;
 
@@ -48,6 +49,8 @@ public:
 	static void SetTyping(const UObject* WorldContext, bool bTyping);
 	/** Hover sound on the button, plus Click or Confirm when it is pressed. */
 	static void BindButton(UButton* Button, bool bConfirm = false);
+	/** Apply the shared volume sliders to already playing room loops. */
+	static void ApplySettingsVolume(const UObject* WorldContext);
 
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(URoomSoundSubsystem, STATGROUP_Tickables); }
@@ -66,6 +69,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Ambient;
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Typing;
 	UPROPERTY(Transient) TArray<TObjectPtr<USoundBase>> Sounds;
+	TWeakObjectPtr<UCameraComponent> BrightnessCamera;
+	float BaseExposureBias = 0.f;
 
 	// Room viewer state from the previous frame.
 	TWeakObjectPtr<UObject> LastTarget;

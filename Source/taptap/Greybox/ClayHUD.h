@@ -42,10 +42,8 @@ private:
 	double MissionAlphaTime = -1.0;
 	void DrawPauseMenu(AClayPlayerController* PC);
 	void DrawComplete(AClayGameMode* GM);
-	/** 引导关：文本框（顶部栏下面）、剧情漫画（有美术图画图，否则灰盒）、圆形转场 */
+	/** 引导关：文本框（顶部栏下面）、圆形转场 */
 	void DrawDialog(AClayGameMode* GM);
-	void DrawStory(AClayGameMode* GM);
-	void DrawStoryArt(AClayGameMode* GM);
 	/** 进关气泡：中间显示文字，时间到了缩进 Mission 面板（决策 S2） */
 	void DrawIntro(AClayGameMode* GM);
 	void DrawIris(AClayGameMode* GM, AClayPlayer* Player);

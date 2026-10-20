@@ -9,6 +9,7 @@
 #include "Greybox/Level0Actors.h"
 #include "Greybox/MusicActors.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Greybox/ClayAudio.h"
 #include "Greybox/ClayVfx.h"

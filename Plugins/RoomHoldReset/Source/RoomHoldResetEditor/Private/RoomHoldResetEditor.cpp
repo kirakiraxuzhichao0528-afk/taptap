@@ -9,6 +9,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/MessageDialog.h"
 #include "Misc/Paths.h"
@@ -27,17 +28,28 @@ int32 BuildRoomComicMosaicMaterial();
 
 namespace
 {
+    bool MakeImportedAssetWritable(const FString& Filename)
+    {
+        if (!IFileManager::Get().IsReadOnly(*Filename)) return true;
+        if (FPlatformFileManager::Get().GetPlatformFile().SetReadOnly(*Filename, false)) return true;
+        UE_LOG(LogRoomComicImport, Error, TEXT("Cannot make imported asset writable: %s"), *Filename);
+        return false;
+    }
+
     bool SaveAsset(UObject* Asset)
     {
         UPackage* Package = Asset->GetOutermost();
         Package->MarkPackageDirty();
+        const FString Filename = FPackageName::LongPackageNameToFilename(Package->GetName(), FPackageName::GetAssetPackageExtension());
+        // Existing imported textures can arrive with Windows' read-only attribute after a checkout.
+        // UE's SavePackage treats that as a fatal error, so clear it only for the asset being updated.
+        if (!MakeImportedAssetWritable(Filename)) return false;
         FSavePackageArgs Args;
         Args.TopLevelFlags = RF_Public | RF_Standalone;
-        return UPackage::SavePackage(Package, Asset,
-            *FPackageName::LongPackageNameToFilename(Package->GetName(), FPackageName::GetAssetPackageExtension()), Args);
+        return UPackage::SavePackage(Package, Asset, *Filename, Args);
     }
 
-    int32 ImportComics()
+    int32 ImportComics(const FString& OnlyFolder = FString())
     {
         const FString Source = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("UI/Room/Comic"));
         TArray<FString> Directories;
@@ -49,6 +61,7 @@ namespace
         FAssetToolsModule& AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools"));
         for (const FString& Folder : Directories)
         {
+            if (!OnlyFolder.IsEmpty() && Folder != OnlyFolder) continue;
             Progress.EnterProgressFrame(1.f, FText::FromString(Folder));
             TArray<FString> Files;
             IFileManager::Get().FindFiles(Files, *(Source / Folder / TEXT("*.png")), true, false);
@@ -59,10 +72,34 @@ namespace
             });
             Files.Sort([](const FString& A, const FString& B)
                 { return RoomComicImport::Less(FPaths::GetBaseFilename(A), FPaths::GetBaseFilename(B)); });
+            TArray<FString> EntryFiles;
+            if (Folder == TEXT("Comic1"))
+            {
+                IFileManager::Get().FindFiles(EntryFiles, *(Source / Folder / TEXT("S-*.png")), true, false);
+                if (!EntryFiles.IsEmpty())
+                {
+                    bool bComplete = EntryFiles.Num() == 10;
+                    for (int32 Frame = 1; Frame <= 10; ++Frame)
+                        bComplete &= EntryFiles.Contains(FString::Printf(TEXT("S-%02d.png"), Frame));
+                    if (!bComplete)
+                    {
+                        UE_LOG(LogRoomComicImport, Error, TEXT("Comic1 requires exactly S-01.png through S-10.png; keeping the existing sequence."));
+                        ++Failed;
+                        continue;
+                    }
+                    EntryFiles.Sort();
+                    // S-01 opens the comic. The remaining frames play only after a level is selected.
+                    Files.Remove(TEXT("0.png"));
+                    Files.Insert(EntryFiles[0], 0);
+                    EntryFiles.RemoveAt(0);
+                }
+            }
             if (Files.IsEmpty()) continue;
             const FString Destination = TEXT("/Game/UI/Room/Comic/Imported/") + Folder;
             TArray<UAssetImportTask*> Tasks;
-            for (const FString& File : Files)
+            TArray<FString> AllFiles = Files;
+            AllFiles.Append(EntryFiles);
+            for (const FString& File : AllFiles)
             {
                 UAssetImportTask* Task = NewObject<UAssetImportTask>();
                 Task->Filename = Source / Folder / File;
@@ -75,12 +112,23 @@ namespace
                 Task->bAsync = false;
                 Tasks.Add(Task);
             }
+            // ImportAssetTasks may save during the import, before SaveAsset below is reached.
+            bool bWritable = true;
+            for (const UAssetImportTask* Task : Tasks)
+            {
+                const FString ExistingFilename = FPackageName::LongPackageNameToFilename(
+                    Destination / Task->DestinationName, FPackageName::GetAssetPackageExtension());
+                bWritable &= MakeImportedAssetWritable(ExistingFilename);
+            }
+            if (!bWritable) { ++Failed; continue; }
             AssetTools.Get().ImportAssetTasks(Tasks);
             TArray<TObjectPtr<UTexture2D>> Layers;
+            TArray<TObjectPtr<UTexture2D>> LevelEntryFrames;
             FIntPoint CanvasSize = FIntPoint::ZeroValue;
             bool Valid = true;
-            for (UAssetImportTask* Task : Tasks)
+            for (int32 TaskIndex = 0; TaskIndex < Tasks.Num(); ++TaskIndex)
             {
+                UAssetImportTask* Task = Tasks[TaskIndex];
                 UTexture2D* Texture = nullptr;
                 for (UObject* Object : Task->GetObjects()) if (UTexture2D* T = Cast<UTexture2D>(Object)) { Texture = T; break; }
                 if (!Texture)
@@ -103,10 +151,11 @@ namespace
                 Texture->SRGB = true;
                 Texture->PostEditChange();
                 if (!SaveAsset(Texture)) { Valid = false; break; }
-                Layers.Add(Texture);
+                if (TaskIndex < Files.Num()) Layers.Add(Texture);
+                else LevelEntryFrames.Add(Texture);
             }
             // Never replace a working sequence with a partial import.
-            if (!Valid || Layers.Num() != Files.Num()) { ++Failed; continue; }
+            if (!Valid || Layers.Num() != Files.Num() || LevelEntryFrames.Num() != EntryFiles.Num()) { ++Failed; continue; }
             const FString AssetName = TEXT("DA_") + Folder;
             const FString PackageName = Destination / AssetName;
             URoomComicSequence* Sequence = FPackageName::DoesPackageExist(PackageName)
@@ -120,6 +169,7 @@ namespace
             Sequence->Modify();
             Sequence->ComicId = *Folder;
             Sequence->Layers = MoveTemp(Layers);
+            Sequence->LevelEntryFrames = MoveTemp(LevelEntryFrames);
             if (SaveAsset(Sequence)) ++Imported;
             else ++Failed;
         }
@@ -255,7 +305,9 @@ int32 URoomComicImportCommandlet::Main(const FString& Params)
     // A commandlet has no Slate application; trying to open Content Browser would assert.
     if (IConsoleVariable* SyncBrowser = IConsoleManager::Get().FindConsoleVariable(TEXT("Interchange.FeatureFlags.Import.SyncToBrowser")))
         SyncBrowser->Set(0, ECVF_SetByCommandline);
-    const int32 Result = ImportComics();
+    FString OnlyComic;
+    FParse::Value(*Params, TEXT("OnlyComic="), OnlyComic);
+    const int32 Result = ImportComics(OnlyComic);
     if (Result != 0 || !FParse::Param(*Params, TEXT("ValidateUI"))) return Result;
     UClass* FocusClass = LoadClass<UUserWidget>(nullptr, TEXT("/Game/UI/Room/WBP_ItemFocus.WBP_ItemFocus_C"));
     if (!FocusClass) return 1;

@@ -5,6 +5,7 @@
 #include "Greybox/GreyboxArt.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
+#include "TextureResource.h"
 #include "Engine/Font.h"
 #include "Engine/FontFace.h"
 #include "CanvasItem.h"

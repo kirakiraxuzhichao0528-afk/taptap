@@ -10,6 +10,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/Texture2D.h"
+#include "Engine/CollisionProfile.h"
 
 namespace
 {
@@ -275,7 +276,7 @@ namespace
 	const uint32 RailColor = 0xB8C1CD;    // 金属护栏
 	const uint32 BowlCenter = 0xBCC9D8;   // 盆：中心浅
 	const uint32 BowlRim = 0x6F87A6;      // 盆：外圈深
-	const uint32 Hazard = 0xF2C230;
+	const uint32 HazardColor = 0xF2C230;
 	const uint32 Orange = 0xF07B2D;
 
 	constexpr int32 LayerGround = -260;
@@ -361,7 +362,7 @@ void ATopStadiumVisual::Build(const TArray<FTopZone>& Zones, const TArray<FTopPi
 		for (int32 k = 0; k < 120; ++k)
 		{
 			const float A0 = FMath::DegreesToRadians(k * 3.f), A1 = FMath::DegreesToRadians(k * 3.f + 3.f), Sk = FMath::DegreesToRadians(1.6f);
-			const FLinearColor Col = k % 2 ? Hex(0x1C1C1E) : Hex(Hazard);
+			const FLinearColor Col = k % 2 ? Hex(0x1C1C1E) : Hex(HazardColor);
 			M.Quad(C + Polar(A0, R0), C + Polar(A1, R0), C + Polar(A1 + Sk, R1), C + Polar(A0 + Sk, R1), Col);
 		}
 		M.Ring(C, R0 - 3.f, R0, Hex(0x111111, 0.8f), Hex(0x111111, 0.8f), 0.f, 360.f, 180);
@@ -549,7 +550,7 @@ void ATopStadiumVisual::Build(const TArray<FTopZone>& Zones, const TArray<FTopPi
 				for (float Side : { -1.f, 1.f })
 				{
 					const FVector2D In = Sd * (Side * (W - 22.f)), Out = Sd * (Side * W);
-					M.Quad(Z.Pos + Ax * T0 + In, Z.Pos + Ax * T1 + In, Z.Pos + Ax * (T1 + 12.f) + Out, Z.Pos + Ax * (T0 + 12.f) + Out, Hex(Hazard));
+					M.Quad(Z.Pos + Ax * T0 + In, Z.Pos + Ax * T1 + In, Z.Pos + Ax * (T1 + 12.f) + Out, Z.Pos + Ax * (T0 + 12.f) + Out, Hex(HazardColor));
 				}
 			}
 			for (int32 k = 0; k < 2; ++k)
@@ -734,7 +735,7 @@ void ATopStadiumVisual::Render(const TArray<FTopZone>& Zones, const TArray<FTopP
 			K.Quad(B, B + Back * 50.f, A + Back * 6.f, A, FLinearColor(1.f, 1.f, 1.f, 0.f), FLinearColor(1.f, 1.f, 1.f, 0.f), FLinearColor(1.f, 1.f, 1.f, 0.f), FLinearColor(1.f, 1.f, 1.f, 0.f));
 			K.Line(A + FVector2D(8.0, -12.0), B + FVector2D(8.0, -12.0), Z.Width + 6.f, FLinearColor(0.f, 0.f, 0.f, 0.35f));
 			K.Line(A, B, Z.Width, Mul(Hex(0x8C96A4), 0.8f + 0.4f * Metal(FVector2D(-Dir.Y, Dir.X))), Mul(Hex(0xC9D0D9), 0.8f + 0.4f * Metal(FVector2D(-Dir.Y, Dir.X))));
-			K.Line(A, B, Z.Width * 0.3f, Hex(Hazard, 0.8f));
+			K.Line(A, B, Z.Width * 0.3f, Hex(HazardColor, 0.8f));
 			K.Disc(B, Z.Width * 0.5f, Hex(0xC9D0D9), Hex(0x8C96A4), 12);
 			for (int32 b = 1; b <= 3; ++b)
 			{

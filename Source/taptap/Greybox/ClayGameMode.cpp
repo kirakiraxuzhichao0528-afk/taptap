@@ -29,6 +29,7 @@
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "Greybox/ClayAudio.h"
 #include "Greybox/ClayVfx.h"
 #include "NiagaraComponent.h"
@@ -164,9 +165,6 @@ void AClayGameMode::BuildLevel()
 	bLampOff = false;
 	IrisPhase = EIrisPhase::None;
 	IrisRadius = 1.f;
-	StoryStage = -1;
-	StoryFinaleTime = -1.f;
-	StoryStageTime = 0.f;
 	IntroTimer = -1.f;
 	Pegs.Reset();
 	Pumps.Reset();
@@ -211,60 +209,6 @@ void AClayGameMode::BuildLevel()
 		}
 	}
 
-	// 剧情漫画（引导关、关卡2）：美术图的格子 / 灰盒气泡的说明文字
-	StoryFigure.Reset();
-	StoryBubbles.Reset();
-	StoryPanels.Reset();
-	StoryBackground.Reset();
-	StoryFigureArt.Reset();
-	StoryFigureRect = FBox2D(ForceInit);
-	StoryFinaleArt.Reset();
-	auto ReadRect = [](const FJsonObject& Json, const TCHAR* Key, FBox2D& Out)
-	{
-		const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
-		if (Json.TryGetArrayField(Key, Arr) && Arr->Num() == 4)
-		{
-			Out = FBox2D(FVector2D((*Arr)[0]->AsNumber(), (*Arr)[1]->AsNumber()), FVector2D((*Arr)[2]->AsNumber(), (*Arr)[3]->AsNumber()));
-		}
-	};
-	const TSharedPtr<FJsonObject>* StoryJson = nullptr;
-	if (Root.IsValid() && Root->TryGetObjectField(TEXT("story"), StoryJson))
-	{
-		const FJsonObject& SJ = **StoryJson;
-		SJ.TryGetStringField(TEXT("figure"), StoryFigure);
-		SJ.TryGetStringField(TEXT("background"), StoryBackground);
-		SJ.TryGetStringField(TEXT("figureArt"), StoryFigureArt);
-		ReadRect(SJ, TEXT("figureRect"), StoryFigureRect);
-		SJ.TryGetStringField(TEXT("finale"), StoryFinaleArt);
-		const TArray<TSharedPtr<FJsonValue>>* Bubbles = nullptr;
-		if (SJ.TryGetArrayField(TEXT("bubbles"), Bubbles))
-		{
-			for (const TSharedPtr<FJsonValue>& V : *Bubbles)
-			{
-				StoryBubbles.Add(V->AsString());
-			}
-		}
-		const TArray<TSharedPtr<FJsonValue>>* Panels = nullptr;
-		if (SJ.TryGetArrayField(TEXT("panels"), Panels))
-		{
-			for (const TSharedPtr<FJsonValue>& V : *Panels)
-			{
-				const TSharedPtr<FJsonObject>* PJ = nullptr;
-				if (V->TryGetObject(PJ))
-				{
-					FStoryPanel Panel;
-					(*PJ)->TryGetStringField(TEXT("art"), Panel.Art);
-					(*PJ)->TryGetStringField(TEXT("caption"), Panel.Caption);
-					ReadRect(**PJ, TEXT("rect"), Panel.Rect);
-					StoryPanels.Add(Panel);
-				}
-			}
-		}
-	}
-	// 每关只在第一次进关时播（决策 F6、S1）；自动测试（-GreyboxTest）只在引导关播，免得挡住其他关的流程
-	const bool bTestRun = FParse::Param(FCommandLine::Get(), TEXT("GreyboxTest"));
-	StoryStage = GetStoryCount() > 0 && !StoryShownLevels.Contains(LevelIndex) && (!bTestRun || LevelIndex == 0) ? 0 : -1;
-
 	// 进关气泡（决策 S2）
 	IntroArt.Reset();
 	IntroText.Reset();
@@ -276,10 +220,7 @@ void AClayGameMode::BuildLevel()
 		(*IntroJson)->TryGetStringField(TEXT("text"), IntroText);
 		IntroDuration = AGreyboxActor::Num(**IntroJson, TEXT("time"), 5.0);
 	}
-	if (StoryStage < 0)
-	{
-		StartIntro();
-	}
+	StartIntro();
 
 	bRockFilter = Root.IsValid() && AGreyboxActor::Bool(*Root, TEXT("rockFilter"), false);
 	RockBlend = 0.f;
@@ -711,7 +652,7 @@ ATutorialDirector* AClayGameMode::GetTutorialDirector() const
 
 bool AClayGameMode::IsInputBlocked() const
 {
-	return IsStoryActive() || IrisPhase != EIrisPhase::None || bLampOff || IsIntroBlocking();
+	return IrisPhase != EIrisPhase::None || bLampOff || IsIntroBlocking();
 }
 
 void AClayGameMode::StartIntro()
@@ -721,29 +662,6 @@ void AClayGameMode::StartIntro()
 
 bool AClayGameMode::OnUIClick()
 {
-	if (IsStoryActive())
-	{
-		// 一格一格出现；全出来以后再点一下：有特写就放大特写转场，否则圆形收缩进入关卡
-		if (StoryStage < GetStoryCount())
-		{
-			++StoryStage;
-			StoryStageTime = 0.f;
-		}
-		else if (!StoryFinaleArt.IsEmpty())
-		{
-			if (StoryFinaleTime < 0.f && IrisPhase == EIrisPhase::None)
-			{
-				StoryFinaleTime = 0.f;
-			}
-		}
-		else if (IrisPhase == EIrisPhase::None)
-		{
-			IrisPhase = EIrisPhase::StoryClose;
-			IrisTime = 0.f;
-			bIrisOnPlayer = false;
-		}
-		return true;
-	}
 	if (IsIntroBlocking())
 	{
 		IntroTimer = IntroDuration; // 跳过：直接开始缩小
@@ -776,18 +694,6 @@ void AClayGameMode::OnLampOff()
 
 void AClayGameMode::TickIris(float DeltaSeconds)
 {
-	StoryStageTime += DeltaSeconds;
-	// 特写放大到盖满画面（约 1.4 秒），直接接上黑屏 → 圆形从角色身上张开
-	if (StoryFinaleTime >= 0.f)
-	{
-		StoryFinaleTime += DeltaSeconds;
-		if (StoryFinaleTime >= StoryFinaleDuration && IrisPhase == EIrisPhase::None)
-		{
-			IrisPhase = EIrisPhase::StoryHold;
-			IrisTime = 0.f;
-			IrisRadius = 0.f;
-		}
-	}
 	if (IntroTimer >= 0.f && !GetWorld()->IsPaused())
 	{
 		IntroTimer += DeltaSeconds;
@@ -805,32 +711,6 @@ void AClayGameMode::TickIris(float DeltaSeconds)
 	auto Ease = [](float A) { return FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(A, 0.f, 1.f), 2.f); };
 	switch (IrisPhase)
 	{
-	case EIrisPhase::StoryClose:
-		IrisRadius = 1.f - Ease(IrisTime / 0.9f);
-		if (IrisTime >= 0.9f) { Next(EIrisPhase::StoryHold); }
-		break;
-	case EIrisPhase::StoryHold:
-		IrisRadius = 0.f;
-		if (IrisTime >= 0.4f)
-		{
-			// 黑屏时撤掉剧情，圆形从角色身上张开
-			StoryStage = -1;
-			StoryFinaleTime = -1.f;
-			StoryShownLevels.Add(LevelIndex);
-			bIrisOnPlayer = true;
-			ClayAudio::Play(this, TEXT("UI.IrisOpen"));
-			Next(EIrisPhase::StoryOpen);
-		}
-		break;
-	case EIrisPhase::StoryOpen:
-		IrisRadius = Ease(IrisTime / 0.8f);
-		if (IrisTime >= 0.8f)
-		{
-			IrisRadius = 1.f;
-			Next(EIrisPhase::None);
-			StartIntro();
-		}
-		break;
 	case EIrisPhase::LampClose:
 		// 画面从外圈变黑，可视圆向主角收缩，在焦点短暂停留后完全闭合
 		IrisRadius = FMath::Lerp(1.f, 0.09f, Ease(IrisTime / 1.4f));
@@ -1727,24 +1607,14 @@ void AClayGameMode::TickAutoTestLevel2(float DeltaSeconds, float Prev)
 	auto Shot = [&](const TCHAR* Name) { FScreenshotRequest::RequestScreenshot(Dir / Name, true, false); };
 	if (!FParse::Param(FCommandLine::Get(), TEXT("GreyboxTest")))
 	{
-		// 只截图：先一格一格点完剧情漫画（每格截一张），再截进关气泡和缩小中的气泡（决策 S1～S3）
+		// 只截图：进关气泡和缩小中的气泡（决策 S2～S3）
 		if (ElapsedTime < AutoShotTime)
 		{
 			return;
 		}
 		L2StageTime += DeltaSeconds;
-		if (IsStoryActive() || IrisPhase != EIrisPhase::None)
+		if (IrisPhase != EIrisPhase::None)
 		{
-			if (L2StageTime > 0.7f && IrisPhase == EIrisPhase::None && StoryFinaleTime < 0.f)
-			{
-				Shot(*FString::Printf(TEXT("shot_l2_story%d.png"), StoryStage));
-				OnUIClick();
-				L2StageTime = 0.f;
-			}
-			if (StoryFinaleTime >= 0.f && StoryFinaleTime - DeltaSeconds < 0.6f && StoryFinaleTime >= 0.6f)
-			{
-				Shot(TEXT("shot_l2_story_finale.png"));
-			}
 			L2Stage = 0;
 			return;
 		}
@@ -2084,10 +1954,6 @@ void AClayGameMode::TickAutoTestLevel0(float DeltaSeconds, float Prev)
 	auto Crossed = [&](float At) { return Prev < At && ElapsedTime >= At; };
 	const FString Dir = FPaths::ProjectSavedDir() / TEXT("GreyboxTest");
 	auto Shot = [&](const TCHAR* Name) { FScreenshotRequest::RequestScreenshot(Dir / Name, true, false); };
-	if (Crossed(AutoShotTime))
-	{
-		Shot(TEXT("shot_l0_story0.png"));
-	}
 	if (!FParse::Param(FCommandLine::Get(), TEXT("GreyboxTest")))
 	{
 		if (Crossed(AutoShotTime + 1.5f))
@@ -2171,19 +2037,10 @@ void AClayGameMode::TickAutoTestLevel0(float DeltaSeconds, float Prev)
 	switch (L0Stage)
 	{
 	case 0:
-		// 剧情：点 5 下（4 个气泡 + 进入关卡）
-		if (IsStoryActive())
+		// 进关后等能操作（剧情漫画已移除，只在房间里播）
+		if (!IsInputBlocked())
 		{
-			if (bClickTick && IrisPhase == EIrisPhase::None)
-			{
-				OnUIClick();
-				if (StoryStage == 2) { Shot(TEXT("shot_l0_story2.png")); }
-				if (StoryStage == 4) { Shot(TEXT("shot_l0_story4.png")); }
-			}
-		}
-		else if (!IsInputBlocked())
-		{
-			Next(1, TEXT("剧情结束，进入关卡"));
+			Next(1, TEXT("进入关卡"));
 		}
 		break;
 	case 1:

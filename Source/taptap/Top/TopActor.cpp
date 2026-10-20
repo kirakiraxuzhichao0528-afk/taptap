@@ -4,6 +4,7 @@
 #include "Top/TopMesh.h"
 #include "Greybox/FlatSpriteComponent.h"
 #include "Greybox/ClayTuning.h"
+#include "Engine/World.h"
 
 namespace
 {

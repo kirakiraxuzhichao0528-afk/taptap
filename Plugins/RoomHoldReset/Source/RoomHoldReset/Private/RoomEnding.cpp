@@ -370,7 +370,30 @@ void URoomEndingOverlay::ChooseMenu(int32 Item)
 		});
 		break;
 	}
-	default: break;  // Settings: no page yet
+	case URoomTitleScreen::Settings:
+	{
+		// WBP_Collection on its settings tab, as from the opening title; closing it gives the input back to the menu.
+		URoomTitleScreen* Title = Menu ? Menu->GetExtension<URoomTitleScreen>() : nullptr;
+		if (!HUD || !Title) break;
+		Title->SetSuspended(true);
+		TWeakObjectPtr<URoomEndingOverlay> Self(this);
+		TWeakObjectPtr<URoomTitleScreen> WeakTitle(Title);
+		HUD->OpenSettingsFromTitle([Self, WeakTitle]()
+		{
+			if (WeakTitle.IsValid()) WeakTitle->SetSuspended(false);
+			URoomEndingOverlay* Overlay = Self.Get();
+			APlayerController* PC = Overlay ? Overlay->GetOwningPlayer() : nullptr;
+			if (!PC || Overlay->Stage != EStage::Window) return;
+			// Closing the window restored the room's explore input; the menu still owns it.
+			if (Overlay->RoomViewer) Overlay->RoomViewer->DisableInput(PC);
+			FInputModeUIOnly Mode;
+			Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+			PC->SetInputMode(Mode);
+			PC->SetShowMouseCursor(true);
+		});
+		break;
+	}
+	default: break;
 	}
 }
 

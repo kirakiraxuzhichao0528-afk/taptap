@@ -509,9 +509,11 @@ void URoomIntroOverlay::ChooseFromTitle(int32 Item)
 		// taptap 10-19: the same settings page as in the room; closing it gives the input back to the title.
 		if (!HUD) return;
 		TWeakObjectPtr<URoomIntroOverlay> Self(this);
+		if (URoomTitleScreen* Title = Screen ? Screen->GetTitle() : nullptr) Title->SetSuspended(true);
 		HUD->OpenSettingsFromTitle([Self]()
 		{
 			URoomIntroOverlay* Overlay = Self.Get();
+			if (URoomTitleScreen* Title = Overlay && Overlay->Screen ? Overlay->Screen->GetTitle() : nullptr) Title->SetSuspended(false);
 			APlayerController* PC = Overlay ? Overlay->GetOwningPlayer() : nullptr;
 			if (!PC || Overlay->Stage != EStage::Title) return;
 			Overlay->SetRoomLocked(true);

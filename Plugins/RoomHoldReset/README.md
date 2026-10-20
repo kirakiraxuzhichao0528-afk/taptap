@@ -65,6 +65,8 @@ UE 顶部 Tools / 工具 →「导入房间漫画 / Import Room Comics」。
 重复点击导入会更新相同名字的贴图和数据资源，不改原 PNG。
 漫画贴图通过数据资源的硬引用参与打包；运行时不从电脑的 PNG 文件路径读取。
 
+Comic1 特例：源文件夹同时放 `S-01.png`～`S-10.png`（必须完整十帧且与数字图层同画布）。导入器将 `S-01` 放在 `DA_Comic1.Layers` 最前，之后按数字顺序放 `1、1-1、1-2、2、3、3-1、4` 等；旧 `0.png` 不参与此版本。`S-02`～`S-10` 存在 `LevelEntryFrames`。首次完整漫画播放结束后选择已解锁关卡，会跳过这段序列帧，直接进入原马赛克转场；再次打开物品并选择关卡时，才逐帧播放 `S-02`～`S-10`（每帧 0.12 秒），然后进入马赛克转场。返回房间和回溯漫画按钮本身不会触发这段动画。编辑器菜单“导入房间漫画”可重导；命令行 `-run=RoomComicImport -OnlyComic=Comic1` 只更新这一组。
+
 ## BP_InteractableItem 的实例数据
 
 以下字段由 C++ 按名字读取，勾选 Instance Editable 后在地图中每个物品实例配置：
@@ -155,6 +157,8 @@ Close Item Dialogue 会移除界面，恢复 GameOnly 输入及打开界面前�
 测试进度只增不减；同进度提交可退出；0/50/100按钮只禁用低于已有进度的选项。实际玩法通过 `Report Objective` 分别报告目标0、1，通过 `Finish Level And Return` 结束。进度保存失败会阻止离开测试关卡。进度与解锁持久保存，漫画阅读历史仍沿用会话级历史。
 
 测试UI进入时以马赛克出现，提交后马赛克消失再返回房间（URoomMosaicTransition）。正式关卡的开场画面可用蓝图节点 `Show Widget With Mosaic` / `Hide Widget With Mosaic`（RoomMosaicTransition.h，分类 Room|Mosaic）获得同样效果。
+
+从漫画选择关卡时，最后一帧漫画会保留到新关卡的黑色马赛克遮罩建立后才关闭，避免加载前短暂露出 3D 房间。若关卡目标无效或尚未解锁，则恢复漫画选项供重新选择。
 
 开发者可用命令行 `-run=RoomComicImport -BuildTestLevels` 生成缺失的测试资源；不会覆盖已有目录资产和地图。自动化测试 `RoomInteraction.Progress.UnlockSaveAndNoRegression` 使用独立临时存档槽，不修改玩家存档。
 
@@ -281,3 +285,7 @@ WBP_Collection、WBP_MainHUD、WBP_ItemFocus 运行时都整体放在固定的 1
 - SFX_InteractTransition 交互转场：进入漫画前的白色回忆转场开始时（没有漫画、不播白色转场时不响）。SFX_DialogueOpen 对话框出现：物品对话、结局窗口出现。
 - SFX_Discover 发现可交互物品：对准一个新物品（电脑除外），音量 0.5。SFX_CameraMove / SFX_CameraEdge / SFX_CameraZoom：拖动视角开始、拖到极限推不动、滚轮缩放（每次手势一次）。
 - UI_Hover / UI_Click / UI_Confirm：按钮悬停（及开机菜单键盘切换）/ 普通按钮 / 确认类按钮（菜单选项、关卡选项、结局按钮、名单退出）。UI_PauseOpen / UI_PauseClose：收集窗口开关。UI_CircleExpand / UI_CircleShrink：进入关卡 / 回到卧室。UI_TaskDone：测试关卡提交完成度。
+
+## 画面比例锁（URoomAspectLockSubsystem，RoomAspectLock.h）
+
+游戏运行时把当前视角相机锁定为 16:9（1920×1080），窗口比例不同时显示黑边，与固定 1920×1080 画布上的 UI 对齐；已自行锁定比例的相机（2D 关卡）不改动。

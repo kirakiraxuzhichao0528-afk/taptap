@@ -49,11 +49,13 @@ class ROOMHOLDRESET_API URoomComicSequence : public UDataAsset
 public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Comic") FName ComicId;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Comic") TArray<TObjectPtr<UTexture2D>> Layers;
+    /** Comic1: S-02...S-10, played after choosing a level and before travel. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Comic") TArray<TObjectPtr<UTexture2D>> LevelEntryFrames;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Comic", meta=(ClampMin="0.05")) float BubbleInterval = 0.25f;
 };
 
 UENUM(BlueprintType)
-enum class ERoomDialoguePhase : uint8 { Dialogue, Comic, Choices, Closed };
+enum class ERoomDialoguePhase : uint8 { Dialogue, Comic, Choices, Closed, LevelEntry };
 
 /** Session history survives level travel, but not application restart. */
 UCLASS()
@@ -154,6 +156,13 @@ private:
     UPROPERTY(Transient) TObjectPtr<URoomDialogueAdvanceSurface> AdvanceSurface;
     UPROPERTY(Transient) TSubclassOf<UUserWidget> ChoiceClass;
     UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> Layers;
+    UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> LevelEntryFrames;
+    UPROPERTY(Transient) TObjectPtr<UImage> LevelEntryImage;
+    FName PendingLevelName = NAME_None;
+    int32 LevelEntryIndex = INDEX_NONE;
+    float LevelEntryElapsed = 0.f;
+    void StartLevelEntry(FName LevelName);
+    void TickLevelEntry(float Delta);
     UPROPERTY(Transient) TArray<FText> Lines;
     UPROPERTY(Transient) TArray<TObjectPtr<UWidget>> Bubbles;
     UPROPERTY(Transient) TArray<TObjectPtr<URoomDialogueChoiceHandler>> ChoiceHandlers;

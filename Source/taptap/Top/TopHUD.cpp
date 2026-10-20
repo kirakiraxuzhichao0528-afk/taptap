@@ -11,6 +11,8 @@
 #include "Greybox/GreyboxPauseMenu.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
+#include "TextureResource.h"
+#include "Engine/World.h"
 #include "CanvasItem.h"
 #include "Greybox/ClayAudio.h"
 

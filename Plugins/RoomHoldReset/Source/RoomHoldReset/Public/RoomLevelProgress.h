@@ -13,6 +13,13 @@ class UCameraComponent;
 class UButton;
 class UTextBlock;
 
+/** Concrete widget used for the black mosaic cover while entering a level. */
+UCLASS(Transient)
+class ROOMHOLDRESET_API URoomLevelTravelCover : public UUserWidget
+{
+    GENERATED_BODY()
+};
+
 USTRUCT(BlueprintType)
 struct ROOMHOLDRESET_API FRoomLevelDefinition
 {
@@ -128,10 +135,13 @@ private:
     bool bHasCameraReturn = false;
     bool bReturning = false;
     bool bTravelling = false;
+    bool bEnterMosaicPending = false;  // EnterRoomLevel -> the level opens behind a mosaic-out black cover
+    TWeakObjectPtr<UUserWidget> PendingTravelDialogue;  // Keep the comic visible until the destination cover is ready.
     TWeakObjectPtr<APlayerController> ReturnController;
     TWeakObjectPtr<AActor> ReturnViewer;
     bool CommitMask(FName Id, int32 Mask);
     void OnMapLoaded(UWorld* World);
+    void ShowEnterMosaic(UWorld* World);
     UFUNCTION() void OnCameraReturned(int32 Linkage);
 };
 

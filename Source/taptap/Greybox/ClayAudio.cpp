@@ -87,6 +87,26 @@ namespace
 
 	TWeakObjectPtr<UAudioComponent> MusicComp;
 	FString MusicKey;
+
+	// 进关时一次性加载全部音效并预读开头：以前第一次播放（比如拿到奖励）才同步加载，会卡住流式播放的背景音乐
+	void PreloadAll()
+	{
+		static bool bDone = false;
+		if (bDone)
+		{
+			return;
+		}
+		bDone = true;
+		TArray<FString> Keys;
+		Entries().GetKeys(Keys);
+		for (const FString& Key : Keys)
+		{
+			if (FSoundEntry* E = Find(*Key))
+			{
+				UGameplayStatics::PrimeSound(E->Sound.Get());
+			}
+		}
+	}
 }
 
 bool ClayAudio::Has(const TCHAR* Key)
@@ -165,6 +185,7 @@ void ClayAudio::SetLoop(const UObject* WorldContext, TWeakObjectPtr<UAudioCompon
 
 void ClayAudio::PlayMusic(const UObject* WorldContext, const TCHAR* Key)
 {
+	PreloadAll();
 	const FString NewKey = Key ? Key : TEXT("");
 	UAudioComponent* C = MusicComp.Get();
 	if (C && C->IsPlaying() && NewKey == MusicKey)
@@ -187,6 +208,8 @@ void ClayAudio::PlayMusic(const UObject* WorldContext, const TCHAR* Key)
 	if (C)
 	{
 		C->bIsUISound = true; // 打开暂停菜单时音乐不停
+		C->bOverridePriority = true; // 音效多的时候也不让背景音乐被挤掉
+		C->Priority = 100.f;
 		C->SetVolumeMultiplier(FMath::Max(E->Volume * MusicGain(), 0.001f));
 		C->FadeIn(1.0f, 1.f);
 		MusicComp = C;

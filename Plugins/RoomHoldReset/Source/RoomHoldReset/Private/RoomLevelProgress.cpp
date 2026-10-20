@@ -7,6 +7,7 @@
 #include "RoomEnding.h"
 #include "Blueprint/WidgetTree.h"
 #include "Camera/CameraComponent.h"
+#include "Components/Image.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
@@ -48,6 +49,32 @@ void URoomLevelProgress::OnMapLoaded(UWorld* World)
     if (!World || World->GetGameInstance() != GetGameInstance()) return;
     const FName Id = GetCurrentLevelId();
     if (!Id.IsNone() && IsLevelUnlocked(Id)) MarkLevelEntered(Id);
+    if (bEnterMosaicPending && !Id.IsNone())
+    {
+        ShowEnterMosaic(World);
+        // The destination cover is above the old comic. Only now is it safe to remove that UI.
+        if (UUserWidget* Dialogue = PendingTravelDialogue.Get())
+            URoomItemDialogueLibrary::CloseItemDialogue(Dialogue);
+    }
+    PendingTravelDialogue.Reset();
+    bEnterMosaicPending = false;
+}
+
+void URoomLevelProgress::ShowEnterMosaic(UWorld* World)
+{
+    // Coming from the room's comic: the level starts under black, which mosaics away (same look as the comic layers).
+    UUserWidget* Cover = CreateWidget<URoomLevelTravelCover>(World, URoomLevelTravelCover::StaticClass());
+    if (!Cover || !Cover->WidgetTree) return;
+    UImage* Black = Cover->WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("EnterCover"));
+    Black->SetColorAndOpacity(FLinearColor::Black);
+    Cover->WidgetTree->RootWidget = Black;
+    URoomMosaicTransition* Transition = URoomMosaicTransition::Ensure(Cover);
+    Cover->SetVisibility(ESlateVisibility::HitTestInvisible);
+    Cover->AddToViewport(1000);
+    URoomSoundSubsystem::Play(World, ERoomSound::CircleShrink);
+    TWeakObjectPtr<UUserWidget> Weak = Cover;
+    if (Transition) Transition->PlayOut([Weak]() { if (Weak.IsValid()) Weak->RemoveFromParent(); });
+    else Cover->RemoveFromParent();
 }
 
 bool URoomLevelProgress::HasEnteredLevel(FName LevelId) const
@@ -230,14 +257,23 @@ FName URoomLevelProgress::GetCurrentLevelId() const
 bool URoomLevelProgress::EnterRoomLevel(FName LevelName, UUserWidget* FocusUI,
     UCameraComponent* Camera, FRotator SavedRotation, float SavedFOV)
 {
-    // A failed travel request must leave the existing choices usable.
-    if (URoomItemDialogue* Dialogue = URoomItemDialogueLibrary::GetItemDialogue(FocusUI))
-        Dialogue->CancelPendingSelection();
+    // A duplicate callback during travel must not put the comic back into its choices phase.
+    if (bTravelling) return false;
     const FRoomLevelDefinition* Def = FindLevel(LevelName);
-    if (!Def || !IsLevelUnlocked(Def->LevelId) || bTravelling || !IsValid(Camera)
-        || SavedRotation.ContainsNaN() || !FMath::IsFinite(SavedFOV) || SavedFOV <= 0.f || SavedFOV >= 180.f) return false;
+    if (!Def || !IsLevelUnlocked(Def->LevelId) || !IsValid(Camera)
+        || SavedRotation.ContainsNaN() || !FMath::IsFinite(SavedFOV) || SavedFOV <= 0.f || SavedFOV >= 180.f)
+    {
+        if (URoomItemDialogue* Dialogue = URoomItemDialogueLibrary::GetItemDialogue(FocusUI))
+            Dialogue->CancelPendingSelection();
+        return false;
+    }
     const FString Destination = Def->Map.ToSoftObjectPath().GetLongPackageName();
-    if (!FPackageName::DoesPackageExist(Destination)) return false;
+    if (!FPackageName::DoesPackageExist(Destination))
+    {
+        if (URoomItemDialogue* Dialogue = URoomItemDialogueLibrary::GetItemDialogue(FocusUI))
+            Dialogue->CancelPendingSelection();
+        return false;
+    }
     // GetCurrentLevelName removes PIE prefixes. Use the actual source package directory.
     const FString Source = FPackageName::GetLongPackagePath(GetWorld()->GetOutermost()->GetName())
         / UGameplayStatics::GetCurrentLevelName(this, true);
@@ -249,8 +285,9 @@ bool URoomLevelProgress::EnterRoomLevel(FName LevelName, UUserWidget* FocusUI,
     bHasCameraReturn = true;
     bReturning = false;
     bTravelling = true;
-    URoomItemDialogueLibrary::CloseItemDialogue(FocusUI);
-    URoomSoundSubsystem::Play(Camera, ERoomSound::CircleExpand, true);
+    // OpenLevel is deferred. Leave the final comic frame on screen instead of exposing the room.
+    PendingTravelDialogue = FocusUI;
+    bEnterMosaicPending = true;  // the transition sound plays with the mosaic once the level is up
     UGameplayStatics::OpenLevel(this, *Destination);
     return true;
 }

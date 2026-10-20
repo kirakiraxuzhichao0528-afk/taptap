@@ -19,12 +19,14 @@
 #include "RoomItemDialogue.h"
 #include "RoomMosaicTransition.h"
 #include "RoomCollectionPage.h"
+#include "RoomSettingsPage.h"
 #include "RoomIntro.h"
 
 namespace
 {
 	constexpr int32 HUDZOrder = 5;     // below the item dialogue (10)
 	constexpr int32 PanelZOrder = 20;  // above everything the room shows
+	constexpr int32 TitlePanelZOrder = 50;  // from a title menu: above the monitor screen (39-41)
 
 
 	// Leaving the screen is quick; arriving is a little slower and settles in.
@@ -367,15 +369,8 @@ void UMainHUDTipsController::TogglePanel(TSubclassOf<UUserWidget> Class, TObject
 
 void UMainHUDTipsController::ToggleSettings()
 {
-	if (!SettingsClass)
-	{
-		if (IsPanelOpen(CollectionPanel)) ToggleSettingsTab();
-		else OpenCollectionWindow(2);
-		OnSettingsToggled.Broadcast();
-		return;
-	}
-	if (!SettingsClass) UE_LOG(LogTemp, Warning, TEXT("Main HUD: no settings panel class was given; only OnSettingsToggled fires."));
-	TogglePanel(SettingsClass, SettingsPanel, CollectionPanel);
+	if (IsPanelOpen(CollectionPanel)) ToggleSettingsTab();
+	else OpenCollectionWindow(2);
 	OnSettingsToggled.Broadcast();
 }
 
@@ -424,6 +419,7 @@ void UMainHUDTipsController::SelectCollectionTab(int32 Tab)
 		W->SetVisibility(ESlateVisibility::Hidden);
 	if (Tab == 1)
 		if (URoomCollectionPage* Page = CollectionPanel->GetExtension<URoomCollectionPage>()) Page->Refresh();
+	if (URoomSettingsPage* Page = URoomSettingsPage::Ensure(CollectionPanel)) Page->SetActive(Tab == 2);
 	if (UWidget* W = CollectionPanel->GetWidgetFromName(TEXT("IMG_TabCollectionBG")))
 		W->SetVisibility(Tab == 1 ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 	if (UWidget* W = CollectionPanel->GetWidgetFromName(TEXT("IMG_TabSettingsBG")))
@@ -451,9 +447,10 @@ void UMainHUDTipsController::OpenCollectionWindow(int32 Tab)
 	// Progress may have changed since the last visit (levels played): redraw on every opening.
 	if (!bWasOpen)
 		if (URoomCollectionPage* Page = URoomCollectionPage::Ensure(CollectionPanel)) Page->Refresh();
+	URoomSettingsPage::Ensure(CollectionPanel);
 	CollectionPanel->SetIsFocusable(true);
 	CollectionPanel->SetVisibility(ESlateVisibility::Visible);
-	if (!CollectionPanel->IsInViewport()) CollectionPanel->AddToViewport(PanelZOrder);
+	if (!CollectionPanel->IsInViewport()) CollectionPanel->AddToViewport(TitleSettingsClosed ? TitlePanelZOrder : PanelZOrder);
 	if (!bWasOpen) URoomSoundSubsystem::Play(PC, ERoomSound::PauseOpen);
 	// Mosaic in when the window opens (or reverse a closing one); switching tabs plays nothing.
 	if (!bWasOpen)
