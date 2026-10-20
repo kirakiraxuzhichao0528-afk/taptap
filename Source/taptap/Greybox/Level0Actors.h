@@ -18,6 +18,7 @@ class AClayPlayer;
  *   "checkpoint": true（站上去记为检查点：掉到地板时回到这里，决策 F5）、
  *   "stickyBody": N（本体 >= N 块时站在上面动不了，床的被子）、
  *   "cone": [上宽, 下宽]（吊灯的光锥：从图的底边一直照到地板，半透明盖在物件和角色前面，决策 F17）
+ *   "coneArt": 清单里的光锥图（有图时代替程序画的 cone，按「叠加」混合）
  */
 UCLASS()
 class TAPTAP_API AFurniture : public AGreyboxActor
@@ -68,6 +69,8 @@ private:
 
 	bool bOff = false;
 	float Time = 0.f;
+	/** 灯光呼吸时的不透明度倍数（美术出的光圈调淡一些） */
+	float LightScale = 1.f;
 };
 
 /**

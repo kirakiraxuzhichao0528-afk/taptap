@@ -139,6 +139,14 @@ private:
 	FString FrameKey = TEXT("Common.Frame");
 	FString BackdropPath;
 	FString FrameDecorPath;
+	/** 氛围光（10-21 美术给的整屏图层）：布局 JSON "atmosphere": { "art", "blend": "multiply" / "overlay" / "normal",
+	 *  "layer": "top"（盖住家具和角色）/ "wallpaper"（只叠在背景墙纸上，分层背景的窗户、地板等盖在它上面）/ 不写 = 背景层上、家具下，
+	 *  "opacity": 0～1（图层不透明度，默认 1） } */
+	FString AtmosphereKey;
+	float AtmosphereOpacity = 1.f;
+	FString AtmosphereBlend;
+	FString AtmosphereLayer;
+	void BuildAtmosphere();
 	/** 分层背景的 keepBackground：照常画整张背景，图层叠在上面（音乐关的窗户、地板，决策 R25） */
 	bool bKeepBackground = false;
 	TArray<FFrameDecor> FrameDecor;

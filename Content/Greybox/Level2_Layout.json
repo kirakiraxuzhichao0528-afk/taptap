@@ -1,6 +1,7 @@
 {
 	"_comment": "关卡2「录音机」灰盒布局（横向卷轴，约 2 屏宽）。单位同关卡1：1 = 1920x1080 画面中的 1 像素，原点在第一屏可玩区左下角。物件用 id 互相引用。改完在游戏里按 F5 重载。设计见 Docs/系统设计/2D关卡-关卡2录音机.md。",
 	"background": "L2.Background",
+	"atmosphere": { "art": "L2.Atmosphere", "blend": "multiply", "layer": "wallpaper", "opacity": 0.2 },
 	"backdrop": "Art/Backdrop_Music01.json",
 	"rockFilter": true,
 	"levelArt": "Art/LevelArt_L2.json",

@@ -283,7 +283,7 @@ WBP_Collection、WBP_MainHUD、WBP_ItemFocus 运行时都整体放在固定的 1
 - AMB_Room 小屋环境音：进入房间（Show Main HUD）开始循环，音量 0.35。
 - SFX_Boot 片头（XP 开机）：开机序列帧开始时。SFX_MenuZoom 主界面缩放转场：镜头在电脑与房间之间移动时（开机菜单进房间、电脑菜单进出、结局进出）。
 - SFX_InteractTransition 交互转场：进入漫画前的白色回忆转场开始时（没有漫画、不播白色转场时不响）。SFX_DialogueOpen 对话框出现：物品对话、结局窗口出现。
-- SFX_Discover 发现可交互物品：对准一个新物品（电脑除外），音量 0.5。SFX_CameraMove / SFX_CameraEdge / SFX_CameraZoom：拖动视角开始、拖到极限推不动、滚轮缩放（每次手势一次）。
+- SFX_Discover 发现可交互物品：对准一个新物品（电脑除外），音量 0.5。SFX_CameraMove 在按住左键且视角实际移动时持续播放，SFX_CameraZoom 在滚轮引起 FOV 变化时持续播放；两者相对音量均为 0.9。每次操作至少播放 0.9 秒；持续操作时，在最后一次镜头变化约 0.5 秒后截断。音频比操作短时会循环接续。SFX_CameraEdge 在拖到极限仍推不动时保持一次性播放。
 - UI_Hover / UI_Click / UI_Confirm：按钮悬停（及开机菜单键盘切换）/ 普通按钮 / 确认类按钮（菜单选项、关卡选项、结局按钮、名单退出）。UI_PauseOpen / UI_PauseClose：收集窗口开关。UI_CircleExpand / UI_CircleShrink：进入关卡 / 回到卧室。UI_TaskDone：测试关卡提交完成度。
 
 ## 画面比例锁（URoomAspectLockSubsystem，RoomAspectLock.h）

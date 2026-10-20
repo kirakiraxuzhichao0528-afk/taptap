@@ -1,6 +1,7 @@
 {
 	"_comment": "引导关（床铺）布局。横向卷轴、全屏、不在水里。单位同其他关：1 = 1920x1080 画面中的 1 像素，原点在第一屏左下角，地板顶 = floorZ。家具 boxes 按图片像素写（图片左下角为原点、Y 向上），会跟着 objectScale 缩放。改完在游戏里按 F5 重载。设计见 Docs/系统设计/2D关卡-引导关.md。",
 	"background": "L0.Background",
+	"atmosphere": { "art": "L0.Atmosphere", "blend": "multiply", "layer": "wallpaper", "opacity": 0.7 },
 	"levelArt": "Art/LevelArt_L0.json",
 	"frame": "",
 	"uiLayout": "Art/UILayout_L2.json",
@@ -32,7 +33,7 @@
 	"objects": [
 		{ "type": "Furniture", "label": "窗户", "art": "L0.Window", "x": 1250, "z": 470, "decor": true },
 		{ "type": "Furniture", "label": "墙上的装饰壁画（10-18 新图，效果图左上角）", "art": "L0.WallShelf", "x": 310, "z": 800, "decor": true },
-		{ "type": "Furniture", "label": "吊灯 + 光锥（10-18 新图；光锥是程序画的，等美术出图，决策 F17）", "art": "L0.CeilingLamp", "x": 650, "z": 955, "decor": true, "cone": [150, 435] },
+		{ "type": "Furniture", "label": "吊灯 + 光锥（10-18 新图；光锥是程序画的，等美术出图，决策 F17）", "art": "L0.CeilingLamp", "x": 650, "z": 955, "decor": true, "cone": [150, 435], "coneArt": "L0.CeilingCone" },
 
 		{ "type": "Spawn", "x": 200, "z": 170 },
 		{ "type": "Furniture", "label": "出生点（纸箱，还没有图）", "x": 200, "w": 180, "h": 140, "checkpoint": true },

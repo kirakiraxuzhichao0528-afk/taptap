@@ -64,6 +64,9 @@ namespace
 		return false;
 	}
 
+	/** 美术出的灯光（光锥、台灯光圈，「叠加」）的不透明度：100% 颜色太重，75% 也还偏重（10-21 试玩反馈） */
+	constexpr float LightOpacity = 0.55f;
+
 	/** 吊灯的光锥：上窄下宽的梯形，两边虚化，越往下越淡，底下一圈椭圆光斑（美术出图前的临时画法） */
 	FGreyArt ConeLight(const UObject* Ctx, float TopW, float BottomW, float H)
 	{
@@ -133,7 +136,21 @@ void AFurniture::Configure(const FJsonObject& Json)
 	LabelOffsetZ = Size.Y + 24.f;
 
 	FVector2D ConeW;
-	if (ReadVec2(Json, TEXT("cone"), ConeW) && Z > T.FloorZ)
+	FString ConeArt;
+	Json.TryGetStringField(TEXT("coneArt"), ConeArt);
+	if (!ConeArt.IsEmpty() && GreyArt::HasManifestArt(this, ConeArt))
+	{
+		// 美术出的光锥（10-21，「叠加」图层）：原尺寸，顶边比灯的底边高 23 像素（灯泡嵌在顶上的缺口里），
+		// 亮的部分比图中心偏左 8 像素，对准灯的中心
+		const FGreyArt Art = GreyArt::FromManifest(this, ConeArt, [this] { return GreyArt::Background(this); });
+		Cone = AddRuntimeSprite(RootComponent);
+		Cone->SetBlend(EClayBlend::Overlay);
+		Cone->SetArt(Art);
+		Cone->SetRelativeLocation(FVector(8.0, 40.0, 23.0 - Art.Size.Y * 0.5f));
+		Cone->SetLayer(ClayLayer::Fx + 5); // 美术稿里在最上层：盖住氛围层、家具和角色
+		Cone->SetOpacity(LightOpacity);
+	}
+	else if (ReadVec2(Json, TEXT("cone"), ConeW) && Z > T.FloorZ)
 	{
 		const float H = Z - T.FloorZ + 20.f;
 		Cone = AddRuntimeSprite(RootComponent);
@@ -205,11 +222,25 @@ void ATableLamp::Configure(const FJsonObject& Json)
 	Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L0.Lamp"), [&] { return FurnitureBox(this, Size.X, Size.Y); }), Size);
 	Sprite->PlaceBottom(0.f, 0.f, -20.f);
 	Sprite->SetLayer(ClayLayer::Prop + 1);
-	// 灯光：以灯罩下沿（约 60% 高处）为中心的一大团暖光
-	const FVector2D LightSize(Size.X * 4.f, Size.X * 3.2f);
-	Light->SetArt(LampLight(this, LightSize.X, LightSize.Y));
-	Light->SetRelativeLocation(FVector(0.0, -40.0, Size.Y * 0.62f));
-	Light->SetLayer(ClayLayer::BackProp + 1);
+	if (GreyArt::HasManifestArt(this, TEXT("L0.LampGlow")))
+	{
+		// 美术效果图（10-21）：「叠加」的一大圈暖光，盖在家具和氛围层上面；按效果图量的比例：
+		// 直径 ≈ 灯高 5.5 倍（下沿刚好落到地板），圆心在灯罩中间往右上各偏一点
+		const float D = Size.Y * 5.5f;
+		Light->SetBlend(EClayBlend::Overlay);
+		Light->SetArt(GreyArt::FromManifest(this, TEXT("L0.LampGlow"), [this] { return GreyArt::Background(this); }), FVector2D(D, D));
+		Light->SetRelativeLocation(FVector(Size.X * 0.44f, 60.0, Size.Y * 1.08f));
+		Light->SetLayer(ClayLayer::Fx + 5); // 美术稿里在最上层
+		LightScale = LightOpacity;
+	}
+	else
+	{
+		// 灯光：以灯罩下沿（约 60% 高处）为中心的一大团暖光
+		const FVector2D LightSize(Size.X * 4.f, Size.X * 3.2f);
+		Light->SetArt(LampLight(this, LightSize.X, LightSize.Y));
+		Light->SetRelativeLocation(FVector(0.0, -40.0, Size.Y * 0.62f));
+		Light->SetLayer(ClayLayer::BackProp + 1);
+	}
 	Trigger->SetBoxExtent(FVector(Size.X * 0.45f, 60.0, Size.Y * 0.5f));
 	Trigger->SetRelativeLocation(FVector(0.0, 0.0, Size.Y * 0.5f));
 	LabelOffsetZ = Size.Y + 24.f;
@@ -221,7 +252,7 @@ void ATableLamp::Tick(float DeltaSeconds)
 	Time += DeltaSeconds;
 	if (!bOff)
 	{
-		Light->SetOpacity(0.85f + 0.15f * FMath::Sin(Time * 2.f));
+		Light->SetOpacity((0.85f + 0.15f * FMath::Sin(Time * 2.f)) * LightScale);
 		TArray<AActor*> Overlaps;
 		Trigger->GetOverlappingActors(Overlaps, AClayPlayer::StaticClass());
 		if (Overlaps.Num() > 0)

@@ -6,14 +6,31 @@
 
 namespace
 {
-	UMaterialInterface* GetSpriteMaterial()
+	UMaterialInterface* GetSpriteMaterial(EClayBlend Blend = EClayBlend::Normal)
 	{
-		static TWeakObjectPtr<UMaterialInterface> Cached;
-		if (!Cached.IsValid())
+		// 都在标准半透明通道（Before DOF）：Paper2D 的精灵材质在 After DOF 通道，那里的 Modulate 只乘到所有半透明下面的
+		// 不透明画面上（2D 关卡里什么都没有），正片叠底 / 叠加压不到精灵上。缺了就退回 Paper2D 的半透明材质
+		static const TCHAR* Paths[] = {
+			TEXT("/Game/Materials/M_SpriteTranslucent.M_SpriteTranslucent"),
+			TEXT("/Game/Materials/M_SpriteMultiply.M_SpriteMultiply"),
+			TEXT("/Game/Materials/M_SpriteOverlay.M_SpriteOverlay"),
+		};
+		static TWeakObjectPtr<UMaterialInterface> Cached[3];
+		const int32 Index = (int32)Blend;
+		if (!Cached[Index].IsValid())
 		{
-			Cached = LoadObject<UMaterialInterface>(nullptr, TEXT("/Paper2D/TranslucentUnlitSpriteMaterial.TranslucentUnlitSpriteMaterial"));
+			Cached[Index] = LoadObject<UMaterialInterface>(nullptr, Paths[Index]);
 		}
-		return Cached.Get();
+		if (!Cached[Index].IsValid())
+		{
+			static TWeakObjectPtr<UMaterialInterface> Paper;
+			if (!Paper.IsValid())
+			{
+				Paper = LoadObject<UMaterialInterface>(nullptr, TEXT("/Paper2D/TranslucentUnlitSpriteMaterial.TranslucentUnlitSpriteMaterial"));
+			}
+			return Paper.Get();
+		}
+		return Cached[Index].Get();
 	}
 }
 
@@ -36,10 +53,14 @@ void UFlatSpriteComponent::SetArt(const FGreyArt& Art, FVector2D OverrideSize)
 
 	if (!Material)
 	{
-		if (UMaterialInterface* Parent = GetSpriteMaterial())
+		if (UMaterialInterface* Parent = GetSpriteMaterial(Blend))
 		{
 			Material = UMaterialInstanceDynamic::Create(Parent, this);
 		}
+	}
+	if (Art.Texture)
+	{
+		Texture = Art.Texture;
 	}
 	if (Material && Art.Texture)
 	{
@@ -92,6 +113,28 @@ void UFlatSpriteComponent::SetLayer(int32 SortPriority, float DepthOffset)
 		FVector Rel = GetRelativeLocation();
 		Rel.Y = DepthOffset;
 		SetRelativeLocation(Rel);
+	}
+}
+
+void UFlatSpriteComponent::SetBlend(EClayBlend NewBlend)
+{
+	if (Blend == NewBlend)
+	{
+		return;
+	}
+	Blend = NewBlend;
+	if (!Material)
+	{
+		return; // SetArt 时按新的混合方式建材质
+	}
+	if (UMaterialInterface* Parent = GetSpriteMaterial(Blend))
+	{
+		Material = UMaterialInstanceDynamic::Create(Parent, this);
+		if (Texture)
+		{
+			Material->SetTextureParameterValue(TEXT("SpriteTexture"), Texture);
+		}
+		SetMaterial(0, Material);
 	}
 }
 

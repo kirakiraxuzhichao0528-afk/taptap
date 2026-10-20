@@ -8,6 +8,11 @@
 #include "FlatSpriteComponent.generated.h"
 
 class UMaterialInstanceDynamic;
+class UTexture2D;
+
+/** 图片和后面画面的混合方式（美术稿里的图层混合模式）：正片叠底 / 叠加都是 Modulate 材质（后面的画面 × 颜色），
+ *  叠加按「暗部 = 2 × 背景 × 颜色」近似。三种材质都在标准半透明通道（Before DOF），按排序一层层叠 */
+enum class EClayBlend : uint8 { Normal, Multiply, Overlay };
 
 UCLASS(ClassGroup = (Greybox), meta = (BlueprintSpawnableComponent))
 class TAPTAP_API UFlatSpriteComponent : public UProceduralMeshComponent
@@ -24,6 +29,8 @@ public:
 	void SetOpacity(float Opacity);
 	void SetFlipX(bool bFlip);
 	void SetLayer(int32 SortPriority, float DepthOffset = 0.f);
+	/** 混合方式（默认普通）；可以在 SetArt 前后调用 */
+	void SetBlend(EClayBlend NewBlend);
 	/** 只显示图片的一部分（UV 0~1，左上为原点），用于播放图集里的某一帧 */
 	void SetUVRect(const FVector2D& InMin, const FVector2D& InMax);
 
@@ -39,6 +46,11 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> Material;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> Texture;
+
+	EClayBlend Blend = EClayBlend::Normal;
 
 	FVector2D Size = FVector2D(100.0, 100.0);
 	FVector2D Pivot = FVector2D(0.5, 0.5);

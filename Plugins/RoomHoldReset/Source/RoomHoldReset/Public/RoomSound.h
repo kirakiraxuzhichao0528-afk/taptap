@@ -18,8 +18,8 @@ enum class ERoomSound : uint8
 	DialogueOpen,        // item dialogue / ending window appears
 	Boot,                // boot animation (Windows XP) starts
 	CameraEdge,          // dragging against the view limit
-	CameraMove,          // a drag starts moving the view
-	CameraZoom,          // mouse wheel zoom
+	CameraMove,          // left-drag view movement, with a short minimum play time and quiet tail
+	CameraZoom,          // wheel FOV movement, with a short minimum play time and quiet tail
 	TaskDone,            // test level progress submitted
 	Hover,               // button hovered / menu selection moved
 	Click,               // ordinary button
@@ -68,6 +68,8 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Ambient;
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Typing;
+	UPROPERTY(Transient) TObjectPtr<UAudioComponent> CameraMoveAudio;
+	UPROPERTY(Transient) TObjectPtr<UAudioComponent> CameraZoomAudio;
 	UPROPERTY(Transient) TArray<TObjectPtr<USoundBase>> Sounds;
 	TWeakObjectPtr<UCameraComponent> BrightnessCamera;
 	float BaseExposureBias = 0.f;
@@ -75,8 +77,9 @@ private:
 	// Room viewer state from the previous frame.
 	TWeakObjectPtr<UObject> LastTarget;
 	float LastYaw = 0.f, LastPitch = 0.f, LastFOV = 0.f;
-	bool bHaveLast = false, bDragSounded = false, bEdgeLatched = false;
-	float ZoomQuiet = 0.f;
+	bool bHaveLast = false, bEdgeLatched = false;
+	float MoveQuiet = 0.f, ZoomQuiet = 0.f;
+	float MovePlayTime = 0.f, ZoomPlayTime = 0.f;
 
 	USoundBase* Get(ERoomSound Sound);
 };

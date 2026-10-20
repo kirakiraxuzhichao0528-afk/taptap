@@ -747,6 +747,31 @@
 			"asset": "/Game/Art/Level0/T_L0_Bear"
 		},
 		{
+			"key": "L0.Atmosphere",
+			"source": "art/氛围图层/L0_Atmosphere.png",
+			"asset": "/Game/Art/Level0/T_L0_Atmosphere"
+		},
+		{
+			"key": "L0.CeilingCone",
+			"source": "art/氛围图层/L0_CeilingCone.png",
+			"asset": "/Game/Art/Level0/T_L0_CeilingCone"
+		},
+		{
+			"key": "L0.LampGlow",
+			"source": "art/氛围图层/L0_LampGlow.png",
+			"asset": "/Game/Art/Level0/T_L0_LampGlow"
+		},
+		{
+			"key": "L1.Atmosphere",
+			"source": "art/氛围图层/L1_Atmosphere.png",
+			"asset": "/Game/Art/Level1/T_L1_Atmosphere"
+		},
+		{
+			"key": "L2.Atmosphere",
+			"source": "art/氛围图层/L2_Atmosphere.png",
+			"asset": "/Game/Art/Level2/T_L2_Atmosphere"
+		},
+		{
 			"key": "L0.Console",
 			"source": "art/引导关切图/Console.png",
 			"asset": "/Game/Art/Level0/T_L0_Console"

@@ -203,6 +203,41 @@ void ABackdrop::Configure(const FJsonObject& Json)
 	Json.TryGetStringField(TEXT("frame"), FrameKey);
 	Json.TryGetStringField(TEXT("backdrop"), BackdropPath);
 	Json.TryGetStringField(TEXT("frameDecor"), FrameDecorPath);
+	const TSharedPtr<FJsonObject>* Atmosphere = nullptr;
+	if (Json.TryGetObjectField(TEXT("atmosphere"), Atmosphere))
+	{
+		(*Atmosphere)->TryGetStringField(TEXT("art"), AtmosphereKey);
+		(*Atmosphere)->TryGetStringField(TEXT("blend"), AtmosphereBlend);
+		(*Atmosphere)->TryGetStringField(TEXT("layer"), AtmosphereLayer);
+		AtmosphereOpacity = Num(**Atmosphere, TEXT("opacity"), 1.0);
+	}
+}
+
+void ABackdrop::BuildAtmosphere()
+{
+	if (AtmosphereKey.IsEmpty() || !GreyArt::HasManifestArt(this, AtmosphereKey))
+	{
+		return;
+	}
+	// 整屏的氛围图层：和美术稿一样从画面顶边往下贴，横向和背景一样每张图宽铺一份铺满关卡；
+	// 默认盖在背景和分层背景上、物件和角色下面；"top" 盖住家具和角色（效果图那样整个画面一起染色，只在灯光 / 光锥下面）；
+	// "wallpaper" 和背景同一层、紧贴在背景前面，分层背景（窗户、地板……）都盖在它上面
+	const bool bTop = AtmosphereLayer == TEXT("top"), bWallpaper = AtmosphereLayer == TEXT("wallpaper");
+	const FClayTuning& T = FClayTuning::Get();
+	const FGreyArt Art = GreyArt::FromManifest(this, AtmosphereKey, [this] { return GreyArt::Background(this); });
+	const EClayBlend Blend = AtmosphereBlend == TEXT("overlay") ? EClayBlend::Overlay
+		: AtmosphereBlend == TEXT("normal") ? EClayBlend::Normal : EClayBlend::Multiply;
+	const float TileW = FMath::Max((float)Art.Size.X, 1.f);
+	const FVector2D First = T.ScreenToLevel(Art.Size.X * 0.5f, Art.Size.Y * 0.5f);
+	for (float X = First.X; X - TileW * 0.5f < T.LevelLength + T.LevelWidth; X += TileW)
+	{
+		UFlatSpriteComponent* S = AddRuntimeSprite(RootComponent);
+		S->SetBlend(Blend);
+		S->SetArt(Art);
+		S->SetOpacity(AtmosphereOpacity);
+		S->SetRelativeLocation(FVector(X, bWallpaper ? -399.0 : -380.0, First.Y));
+		S->SetLayer(bTop ? ClayLayer::FrontProp + 1 : bWallpaper ? ClayLayer::Background : ClayLayer::BackProp - 1);
+	}
 }
 
 void ABackdrop::BuildLayers(const FString& RelPath)
@@ -470,6 +505,7 @@ void ABackdrop::BeginPlay()
 		Background->SetRelativeLocation(FVector(0.0, -400.0, 0.0));
 	}
 	Background->SetLayer(ClayLayer::Background);
+	BuildAtmosphere();
 
 	// 游戏机边框：盖在关卡最前面，中间镂空的部分就是可玩区
 	// 布局里 "frame": "" 表示没有边框（关卡2 全屏，决策 U14）
