@@ -49,6 +49,19 @@ struct FClayTuning
 	float FloorZ = 0.f;           // 地面顶 = 可玩区下边界（美术背景没有画海底地面）
 	float UpperLineZ = 566.f;     // 上1/3 与 下2/3 的分界（以美术背景为准），水流也只把物体推到这里
 	float FloatTargetZ = 675.f;   // 分裂>=3块时悬浮的目标高度（上1/3中部）
+	/**
+	 * 水位线（套圈关02，决策 K2）：> 0 时只有这条线以下是水。角色进了水：分裂不到 SwimMinSplits 块沉底，
+	 * 够了就游（低重力 + 空格蹬水），头顶被水面挡住、出不了水（只能走管道）。粘土、圆环在线以上用 Air* 的重力和阻尼
+	 */
+	float WaterLineZ = -1.f;
+	int32 SwimMinSplits = 1;
+	float AirClayGravity = 1400.f;
+	float AirClayDamping = 0.5f;
+	float AirRingGravity = 1400.f;
+	float AirRingDamping = 0.3f;
+	bool HasWaterLine() const { return WaterLineZ > 0.f; }
+	/** 这个高度在不在水里（整关都在水里的关卡1 永远是） */
+	bool IsWaterAt(float Z) const { return bUnderwater || (HasWaterLine() && Z < WaterLineZ); }
 
 	// ---- 角色 ----
 	int32 BodyMax = 5;
@@ -81,7 +94,7 @@ struct FClayTuning
 	float ClayMassKg = 10.f;
 	float PierceSpeed = 90.f;       // 三角尖端刺破所需速度
 	float RotateStep = 15.f;        // 滚轮每格旋转角度
-	float WheelScale = 1.0f;        // 分裂轮盘美术图的缩放
+	float WheelScale = 0.75f;       // 分裂轮盘美术图的缩放（试玩反馈：1.0 太大）
 	float RecallTime = 0.25f;
 	float SplitLockTime = 0.6f;     // 分裂/回收转换动画时长，期间不能再次分裂
 
@@ -113,6 +126,12 @@ struct FClayTuning
 	float ObjectScale = 1.f;
 	/** 粘土（方块 / 三角 / 长条）的缩放，图和碰撞一起缩放 */
 	float ClayScale = 1.f;
+
+	// ---- 关卡规则 ----
+	/** 掉到地面：角色回出生点、放下的粘土全部收回，自由的圆环回原位（音乐关02 / 03，决策 M4、M10） */
+	bool bFallReset = false;
+	/** 只有圆环掉到地面 1 秒后回原位，角色掉到地面不回起点（套圈关03 的地面能走，决策 K16、K18） */
+	bool bRingFloorReset = false;
 
 	static FClayTuning& Get();
 	void LoadFromJson(const TSharedPtr<FJsonObject>& Json);

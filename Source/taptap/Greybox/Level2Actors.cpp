@@ -11,6 +11,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
+#include "Greybox/ClayAudio.h"
+#include "Greybox/ClayVfx.h"
 
 // ============================================================================
 // 灰盒素材（关卡2 专用；换皮时由美术图替换）
@@ -174,6 +176,11 @@ ASpeaker::ASpeaker()
 	Antenna->SetupAttachment(Body);
 	ClayCollision::MakeSolid(Antenna, ClayTags::Sticky);
 
+	AntennaWall = CreateDefaultSubobject<UBoxComponent>(TEXT("AntennaWall"));
+	AntennaWall->SetupAttachment(Body);
+	ClayCollision::MakeSolid(AntennaWall, ClayTags::Solid);
+	AntennaWall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
 	BodySprite = CreateSprite(TEXT("BodySprite"), Body);
 	AntennaSprite = CreateSprite(TEXT("AntennaSprite"), Body);
 }
@@ -203,11 +210,12 @@ void ASpeaker::Configure(const FJsonObject& Json)
 	Json.TryGetStringField(TEXT("art"), ArtName);
 	const FString ArtKey = TEXT("L2.") + ArtName;
 	const bool bArt = !ArtName.IsEmpty() && GreyArt::HasManifestArt(this, ArtKey);
+	const float ArtScale = Num(Json, TEXT("scale"), 1.0);
 	if (bArt)
 	{
-		SpriteSize = FClayLevelArt::Size(*ArtName, FVector2D(Width, Height));
+		SpriteSize = FClayLevelArt::Size(*ArtName, FVector2D(Width, Height)) * ArtScale;
 		Width = SpriteSize.X;
-		Height = FClayLevelArt::Get(*(ArtName + TEXT(".BodyTop")), Height);
+		Height = FClayLevelArt::Get(*(ArtName + TEXT(".BodyTop")), Height) * ArtScale;
 	}
 	else
 	{
@@ -228,13 +236,24 @@ void ASpeaker::Configure(const FJsonObject& Json)
 	FVector2D AntennaDef;
 	if (bArt && FClayLevelArt::Get(*(ArtName + TEXT(".AntennaTopZ")), 0.f) > 0.f)
 	{
-		const FVector2D A(FClayLevelArt::Get(*(ArtName + TEXT(".AntennaBottomX")), 0.f), FClayLevelArt::Get(*(ArtName + TEXT(".AntennaBottomZ")), 0.f) - Height * 0.5f);
-		const FVector2D B(FClayLevelArt::Get(*(ArtName + TEXT(".AntennaTopX")), 0.f), FClayLevelArt::Get(*(ArtName + TEXT(".AntennaTopZ")), 0.f) - Height * 0.5f);
+		const FVector2D A(FClayLevelArt::Get(*(ArtName + TEXT(".AntennaBottomX")), 0.f) * ArtScale, FClayLevelArt::Get(*(ArtName + TEXT(".AntennaBottomZ")), 0.f) * ArtScale - Height * 0.5f);
+		const FVector2D B(FClayLevelArt::Get(*(ArtName + TEXT(".AntennaTopX")), 0.f) * ArtScale, FClayLevelArt::Get(*(ArtName + TEXT(".AntennaTopZ")), 0.f) * ArtScale - Height * 0.5f);
 		const FVector2D D = B - A;
 		Antenna->SetBoxExtent(FVector(D.Size() * 0.5f, 60.0, 6.0));
 		Antenna->SetRelativeLocation(Clay2D::To3D((A + B) * 0.5));
 		Antenna->SetRelativeRotation(Clay2D::AngleToRot(FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X))));
 		AntennaSprite->SetVisibility(false);
+		if (!Bool(Json, TEXT("antennaSolid"), true))
+		{
+			Antenna->SetCollisionEnabled(ECollisionEnabled::NoCollision); // 音乐关缩小的收音机当跳板：天线不挡人
+		}
+		const float WallH = Num(Json, TEXT("antennaWall"), 0.0);
+		if (WallH > 0.f)
+		{
+			AntennaWall->SetBoxExtent(FVector(6.0, 60.0, WallH * 0.5f));
+			AntennaWall->SetRelativeLocation(Clay2D::To3D(B + FVector2D(0.0, WallH * 0.5f)));
+			AntennaWall->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		}
 	}
 	else if (ReadVec2(Json, TEXT("antenna"), AntennaDef))
 	{
@@ -311,6 +330,15 @@ void ASpeaker::Tick(float DeltaSeconds)
 		}
 	}
 	Pulse = FMath::Max(0.f, Pulse - DeltaSeconds * 5.f);
+	// 放着的播放器：磁带转动 + 底噪（循环，决策 A3）。只有离角色一屏以内的才响，卷轴关卡里一排播放器不会叠在一起
+	const APawn* Pawn = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
+	const bool bNear = bPlaying && Pawn && FMath::Abs(Pawn->GetActorLocation().X - GetActorLocation().X) < 1000.f;
+	ClayAudio::SetLoop(this, TapeLoop, TEXT("Music.Tape"), bNear);
+	ClayAudio::SetLoop(this, HissLoop, TEXT("Music.Hiss"), bNear);
+	// 不是摇滚的那台在放：放抒情歌（小屋主题曲，决策 A9），离角色越远越小声，一屏多以外听不到；电线切断（停放）就淡出
+	const float Dist = Pawn ? (float)FMath::Abs(Pawn->GetActorLocation().X - GetActorLocation().X) : 1e6f;
+	const float SongVolume = FMath::Clamp(1.f - (Dist - 400.f) / 1200.f, 0.f, 1.f);
+	ClayAudio::SetLoop(this, SongLoop, TEXT("BGM.Room"), bPlaying && !bRock && SongVolume > 0.02f, SongVolume, true);
 	// 震动：机身一下压扁再弹回
 	BodySprite->SetSize(FVector2D(SpriteSize.X * (1.f + 0.03f * Pulse), SpriteSize.Y * (1.f - 0.05f * Pulse)));
 	BodySprite->PlaceBottom(0.f, -Height * 0.5f);
@@ -367,6 +395,7 @@ void AWeighSeesaw::Configure(const FJsonObject& Json)
 	BlockSize = Num(Json, TEXT("blockSize"), 60.0);
 	ReadVec2(Json, TEXT("launch"), LaunchVelocity);
 	Json.TryGetStringField(TEXT("cord"), CordId);
+	Json.TryGetStringField(TEXT("target"), TargetId);
 	const float PivotZ = Num(Json, TEXT("pivotZ"), 120.0);
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 1000.0), 0.0, PivotZ));
 
@@ -487,12 +516,14 @@ void AWeighSeesaw::Tick(float DeltaSeconds)
 	if (Left > Right && !bLeftDown)
 	{
 		bLeftDown = true;
+		ClayAudio::Play(this, TEXT("Ring.Seesaw"));
 	}
 	else if (Left < Right && bLeftDown)
 	{
 		bLeftDown = false;
+		ClayAudio::Play(this, TEXT("Ring.Seesaw"));
 		// 翻回：把站在左边的角色弹出去
-		if (PlayerOnLeft)
+		if (PlayerOnLeft && !LaunchVelocity.IsNearlyZero())
 		{
 			PlayerOnLeft->LaunchByProp(LaunchVelocity);
 			UE_LOG(LogTemp, Display, TEXT("[WeighSeesaw] 翻回，弹出角色 (%.0f, %.0f)"), LaunchVelocity.X, LaunchVelocity.Y);
@@ -521,6 +552,11 @@ void AWeighSeesaw::Tick(float DeltaSeconds)
 			if (ACord* Cord = Cast<ACord>(GM->FindActorById(CordId)))
 			{
 				Cord->Cut();
+			}
+			if (AWaterBaby* Bubble = Cast<AWaterBaby>(GM->FindActorById(TargetId)))
+			{
+				UE_LOG(LogTemp, Display, TEXT("[WeighSeesaw] 小刀戳破 %s"), *Bubble->Label);
+				Bubble->Pop();
 			}
 		}
 	}
@@ -637,6 +673,7 @@ void ASwitchButton::Configure(const FJsonObject& Json)
 	Width = Num(Json, TEXT("w"), 60.0);
 	Height = Num(Json, TEXT("h"), 18.0);
 	bInvisible = Bool(Json, TEXT("invisible"), false);
+	bLatch = Bool(Json, TEXT("latch"), true);
 	Json.TryGetStringField(TEXT("speaker"), SpeakerId);
 	const float Bottom = Num(Json, TEXT("z"), FClayTuning::Get().FloorZ);
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Bottom + Height * 0.5f));
@@ -650,13 +687,21 @@ void ASwitchButton::Configure(const FJsonObject& Json)
 	LabelOffsetZ = -(Height * 0.5f + 16.f);
 }
 
+void ASwitchButton::SetLook(bool bLookOn)
+{
+	Sprite->SetArt(bLookOn ? FlatBoxArt(this, TEXT("switch_on"), Width, Height, 0x7BD88F, 0x2F8A50, 6.f) : FlatBoxArt(this, TEXT("switch_off"), Width, Height, 0xF2D35B, 0xB08E1E, 6.f));
+	if (bInvisible)
+	{
+		// 画在音箱图里的按钮：打开后盖一层半透明的绿色，表示已经按下
+		Sprite->SetVisibility(bLookOn);
+		Sprite->SetOpacity(0.45f);
+	}
+}
+
 void ASwitchButton::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (bOn)
-	{
-		return;
-	}
+	bPressed = false;
 	TArray<AActor*> Overlaps;
 	Trigger->GetOverlappingActors(Overlaps, AClayPiece::StaticClass());
 	for (AActor* A : Overlaps)
@@ -664,24 +709,36 @@ void ASwitchButton::Tick(float DeltaSeconds)
 		const AClayPiece* Piece = Cast<AClayPiece>(A);
 		if (Piece && !Piece->IsRecalling())
 		{
-			bOn = true;
-			Sprite->SetArt(FlatBoxArt(this, TEXT("switch_on"), Width, Height, 0x7BD88F, 0x2F8A50, 6.f));
-			if (bInvisible)
-			{
-				// 画在音箱图里的按钮：打开后盖一层半透明的绿色，表示已经按下
-				Sprite->SetVisibility(true);
-				Sprite->SetOpacity(0.45f);
-			}
-			UE_LOG(LogTemp, Display, TEXT("[Switch] 开关打开，音箱 %s 开始播放"), *SpeakerId);
-			if (AClayGameMode* GM = AClayGameMode::Get(this))
-			{
-				if (ASpeaker* Speaker = Cast<ASpeaker>(GM->FindActorById(SpeakerId)))
-				{
-					Speaker->SetPlaying(true);
-				}
-				GM->OnRockOn();
-			}
+			bPressed = true;
 			break;
+		}
+	}
+	if (!bLatch)
+	{
+		// 不锁定（决策 M9）：只换样子，平台自己读 IsPressed
+		if (bPressed != bOn)
+		{
+			bOn = bPressed;
+			SetLook(bOn);
+			ClayAudio::Play(this, TEXT("Music.KeyUp"));
+			UE_LOG(LogTemp, Display, TEXT("[Switch] %s %s"), *Label, bOn ? TEXT("压下") : TEXT("弹起"));
+		}
+		return;
+	}
+	if (bOn || !bPressed)
+	{
+		return;
+	}
+	bOn = true;
+	SetLook(true);
+	ClayAudio::Play(this, TEXT("Music.KeyUp"));
+	UE_LOG(LogTemp, Display, TEXT("[Switch] 开关打开，音箱 %s 开始播放"), *SpeakerId);
+	if (AClayGameMode* GM = AClayGameMode::Get(this))
+	{
+		if (ASpeaker* Speaker = Cast<ASpeaker>(GM->FindActorById(SpeakerId)))
+		{
+			Speaker->SetPlaying(true);
+			GM->OnRockOn();
 		}
 	}
 }
@@ -705,8 +762,29 @@ void AKeyItem::Configure(const FJsonObject& Json)
 {
 	Super::Configure(Json);
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), 0.0)));
-	Sprite->SetArt(GreyArt::FromManifest(this, TEXT("L2.Key"), [this] { return KeyArt(this); }));
+	Scale = Num(Json, TEXT("scale"), 1.0);
+	FString AppearOn;
+	Json.TryGetStringField(TEXT("appearOn"), AppearOn);
+	bWaitRings = AppearOn == TEXT("rings");
+	ApplyArt();
+}
+
+void AKeyItem::InitFloating(float InScale, float RiseToZ)
+{
+	Scale = InScale;
+	RiseTo = RiseToZ;
+	ApplyArt();
+}
+
+void AKeyItem::ApplyArt()
+{
+	const FGreyArt Art = GreyArt::FromManifest(this, TEXT("L2.Key"), [this] { return KeyArt(this); });
+	Sprite->SetArt(Art, Art.Size * Scale);
 	Sprite->SetLayer(ClayLayer::Prop + 3);
+	Trigger->SetSphereRadius(FMath::Max(40.f * Scale, 26.f));
+	// 等圆环的钥匙：先藏起来、碰不到
+	SetActorHiddenInGame(bWaitRings);
+	SetActorEnableCollision(!bWaitRings);
 }
 
 void AKeyItem::BeginPlay()
@@ -720,6 +798,23 @@ void AKeyItem::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	Time += DeltaSeconds;
 	Sprite->SetRelativeLocation(FVector(0.0, 0.0, 5.0 * FMath::Sin(Time * 2.5f)));
+	if (bWaitRings)
+	{
+		const AClayGameMode* GM = AClayGameMode::Get(this);
+		if (GM && GM->RingsTotal > 0 && GM->RingsDone >= GM->RingsTotal)
+		{
+			bWaitRings = false;
+			SetActorHiddenInGame(false);
+			SetActorEnableCollision(true);
+			UE_LOG(LogTemp, Display, TEXT("[Key] 圆环都套中了，钥匙出现"));
+		}
+	}
+	if (RiseTo > 0.f)
+	{
+		FVector Loc = GetActorLocation();
+		Loc.Z = FMath::FInterpConstantTo(Loc.Z, RiseTo, DeltaSeconds, 70.f);
+		SetActorLocation(Loc);
+	}
 }
 
 void AKeyItem::OnOverlap(UPrimitiveComponent* OverlappedComp, AActor* Other, UPrimitiveComponent* OtherComp, int32 BodyIndex, bool bFromSweep, const FHitResult& Sweep)
@@ -727,6 +822,7 @@ void AKeyItem::OnOverlap(UPrimitiveComponent* OverlappedComp, AActor* Other, UPr
 	if (!bTaken && Cast<AClayPlayer>(Other))
 	{
 		bTaken = true;
+		ClayVfx::SpawnAt(this, ClayVfx::EEffect::Collected, Clay2D::To2D(GetActorLocation()));
 		if (AClayGameMode* GM = AClayGameMode::Get(this))
 		{
 			GM->OnKeyTaken();
@@ -746,6 +842,10 @@ ATuba::ATuba()
 	BodyBox = CreateDefaultSubobject<UBoxComponent>(TEXT("BodyBox"));
 	BodyBox->SetupAttachment(Root);
 	ClayCollision::MakeSolid(BodyBox, ClayTags::Sticky);
+	UpperBox = CreateDefaultSubobject<UBoxComponent>(TEXT("UpperBox"));
+	UpperBox->SetupAttachment(Root);
+	ClayCollision::MakeSolid(UpperBox, ClayTags::Sticky);
+	UpperBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	RimLeft = CreateDefaultSubobject<UBoxComponent>(TEXT("RimLeft"));
 	RimLeft->SetupAttachment(Root);
 	ClayCollision::MakeSolid(RimLeft, ClayTags::Sticky);
@@ -781,6 +881,7 @@ void ATuba::Configure(const FJsonObject& Json)
 	}
 
 	bBellPlatform = GreyArt::HasManifestArt(this, TEXT("L2.Tuba"));
+	bReward = Bool(Json, TEXT("reward"), false);
 	if (bBellPlatform)
 	{
 		// 美术图（决策 R14）：原点 = 图片底边中心。碰撞是一整块，顶面 = 喇叭口（能站）；
@@ -790,16 +891,37 @@ void ATuba::Configure(const FJsonObject& Json)
 		const float BellL = FClayLevelArt::Get(TEXT("Tuba.BellLeft"), -Size.X * 0.5f);
 		const float BellR = FClayLevelArt::Get(TEXT("Tuba.BellRight"), Size.X * 0.5f);
 		SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), FClayTuning::Get().FloorZ)));
-		BodyBox->SetBoxExtent(FVector(Size.X * 0.5f, 60.0, BellZ * 0.5f));
-		BodyBox->SetRelativeLocation(FVector(0.0, 0.0, BellZ * 0.5f));
-		RimLeft->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		// 管身分上下两块（量自美术图的轮廓，尺寸文件里的 Tuba.SplitZ / LowLeft / ...）：下半截只到大圈的左边，
+		// 左下角的细管口外面空出来当出口（决策 T25）；上半截（SplitZ～喇叭口）是大圈 + 喇叭管
+		const float SplitZ = FClayLevelArt::Get(TEXT("Tuba.SplitZ"), Size.Y * 0.27f);
+		const float LowL = FClayLevelArt::Get(TEXT("Tuba.LowLeft"), -Size.X * 0.14f), LowR = FClayLevelArt::Get(TEXT("Tuba.LowRight"), Size.X * 0.49f);
+		const float UpL = FClayLevelArt::Get(TEXT("Tuba.UpLeft"), -Size.X * 0.37f), UpR = FClayLevelArt::Get(TEXT("Tuba.UpRight"), Size.X * 0.45f);
+		BodyBox->SetBoxExtent(FVector((LowR - LowL) * 0.5f, 60.0, SplitZ * 0.5f));
+		BodyBox->SetRelativeLocation(FVector((LowL + LowR) * 0.5f, 0.0, SplitZ * 0.5f));
+		UpperBox->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		UpperBox->SetBoxExtent(FVector((UpR - UpL) * 0.5f, 60.0, (BellZ - SplitZ) * 0.5f));
+		UpperBox->SetRelativeLocation(FVector((UpL + UpR) * 0.5f, 0.0, (SplitZ + BellZ) * 0.5f));
+		// 喇叭口是斜的（左低右高）：斜边下面补一块转过的碰撞（借用灰盒的左边沿），触发区也沿斜边放
+		const FVector2D LipL(FClayLevelArt::Get(TEXT("Tuba.LipLeftX"), BellL), FClayLevelArt::Get(TEXT("Tuba.LipLeftZ"), BellZ));
+		const FVector2D LipR(FClayLevelArt::Get(TEXT("Tuba.LipRightX"), BellR), FClayLevelArt::Get(TEXT("Tuba.LipRightZ"), BellZ));
+		const FVector2D LipDir = (LipR - LipL).GetSafeNormal();
+		const FVector2D LipUp(-LipDir.Y, LipDir.X);
+		const float LipLen = (LipR - LipL).Size();
+		const float LipAngle = FMath::RadiansToDegrees(FMath::Atan2(LipDir.Y, LipDir.X));
+		const float LipThick = 80.f;
+		const FVector2D LipMid = (LipL + LipR) * 0.5;
+		RimLeft->SetBoxExtent(FVector(LipLen * 0.5f, 60.0, LipThick * 0.5f));
+		RimLeft->SetRelativeLocation(Clay2D::To3D(LipMid - LipUp * (LipThick * 0.5f)));
+		RimLeft->SetRelativeRotation(Clay2D::AngleToRot(LipAngle));
 		RimRight->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		EnterTrigger->SetBoxExtent(FVector((BellR - BellL) * 0.5f, 50.0, 14.0));
-		EnterTrigger->SetRelativeLocation(FVector((BellL + BellR) * 0.5f, 0.0, BellZ + 12.f));
-		BodySprite->SetArt(GreyArt::FromManifest(this, TEXT("L2.Tuba"), [&] { return TubaArt(this, Size.X, Size.Y); }), Size);
+		EnterTrigger->SetBoxExtent(FVector(LipLen * 0.5f, 50.0, 14.0));
+		EnterTrigger->SetRelativeLocation(Clay2D::To3D(LipMid + LipUp * 12.f));
+		EnterTrigger->SetRelativeRotation(Clay2D::AngleToRot(LipAngle));
+		const TCHAR* BodyKey = bReward && GreyArt::HasManifestArt(this, TEXT("L2.TubaWin")) ? TEXT("L2.TubaWin") : TEXT("L2.Tuba");
+		BodySprite->SetArt(GreyArt::FromManifest(this, BodyKey, [&] { return TubaArt(this, Size.X, Size.Y); }), Size);
 		BodySprite->PlaceBottom(0.f, 0.f);
 		BodySprite->SetLayer(ClayLayer::Prop);
-		PathStart = Clay2D::To2D(GetActorLocation()) + FVector2D((BellL + BellR) * 0.5f, BellZ);
+		PathStart = Clay2D::To2D(GetActorLocation()) + LipMid;
 		LabelOffsetZ = Size.Y + 30.f;
 		return;
 	}
@@ -901,6 +1023,7 @@ void ATuba::StartRide(AClayPlayer* Player)
 	Player->GetCharacterMovement()->DisableMovement();
 	Player->GetCharacterMovement()->Velocity = FVector::ZeroVector;
 	Player->SetActorEnableCollision(false);
+	Player->SetActorHiddenInGame(true); // 在管子里面，看不到
 	UE_LOG(LogTemp, Display, TEXT("[Tuba] 钻进大号"));
 	if (AClayGameMode* GM = AClayGameMode::Get(this))
 	{
@@ -917,10 +1040,25 @@ void ATuba::FinishRide()
 		return;
 	}
 	Player->SetActorEnableCollision(true);
+	Player->SetActorHiddenInGame(false);
 	UCharacterMovementComponent* Move = Player->GetCharacterMovement();
 	Move->SetMovementMode(MOVE_Falling);
 	Move->Velocity = Clay2D::To3D(ExitVelocity);
 	UE_LOG(LogTemp, Display, TEXT("[Tuba] 从管道出来 (%.0f, %.0f)"), Player->GetActorLocation().X, Player->GetActorLocation().Z);
+	if (bReward && !bRewardTaken)
+	{
+		// 开窗大号：路过小窗时顺手拿走了里面的奖励，窗户里只剩栏杆
+		bRewardTaken = true;
+		ClayVfx::SpawnAt(this, ClayVfx::EEffect::Collected, Clay2D::To2D(GetActorLocation()) + FVector2D(FClayLevelArt::Get(TEXT("TubaWin.WindowX"), 85.f), FClayLevelArt::Get(TEXT("TubaWin.WindowZ"), 212.f)));
+		if (GreyArt::HasManifestArt(this, TEXT("L2.TubaWinEmpty")))
+		{
+			BodySprite->SetArt(GreyArt::FromManifest(this, TEXT("L2.TubaWinEmpty"), [this] { return TubaArt(this, 268.f, 480.f); }), FClayLevelArt::Size(TEXT("Tuba"), FVector2D(268.0, 480.0)));
+		}
+		if (AClayGameMode* GM = AClayGameMode::Get(this))
+		{
+			GM->OnStarCollected();
+		}
+	}
 }
 
 void ATuba::Tick(float DeltaSeconds)
@@ -982,6 +1120,7 @@ void ALockedDoor::Configure(const FJsonObject& Json)
 	{
 		Size = FClayLevelArt::Size(TEXT("Door"), Size);
 	}
+	Size *= Num(Json, TEXT("scale"), 1.0);
 	// 原点 = 门的底边中心
 	SetActorLocation(FVector(Num(Json, TEXT("x"), 0.0), 0.0, Num(Json, TEXT("z"), FClayTuning::Get().FloorZ)));
 	Trigger->SetBoxExtent(FVector(Size.X * 0.5f + 30.f, 60.0, Size.Y * 0.5f));
@@ -1027,6 +1166,8 @@ void ALockedDoor::TryOpen()
 		return;
 	}
 	bOpen = true;
+	// 音乐关的门打开：音符（决策 V3）
+	ClayVfx::SpawnAt(this, ClayVfx::EEffect::DoorMusic, Clay2D::To2D(GetActorLocation()) + FVector2D(0.0, Size.Y * 0.5f));
 	LockSprite->SetVisibility(false);
 	DoorSprite->SetTint(FLinearColor(1.f, 1.f, 0.85f, 0.6f));
 	UE_LOG(LogTemp, Display, TEXT("[Door] 用钥匙打开了门"));

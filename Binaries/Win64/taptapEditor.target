@@ -7662,6 +7662,26 @@
 		{
 			"Path": "$(ProjectDir)/Binaries/Win64/UnrealEditor.modules",
 			"Type": "RequiredResource"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/RoomHoldReset/Binaries/Win64/UnrealEditor-RoomHoldReset.dll",
+			"Type": "DynamicLibrary"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/RoomHoldReset/Binaries/Win64/UnrealEditor-RoomHoldReset.pdb",
+			"Type": "SymbolFile"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/RoomHoldReset/Binaries/Win64/UnrealEditor-RoomHoldResetEditor.dll",
+			"Type": "DynamicLibrary"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/RoomHoldReset/Binaries/Win64/UnrealEditor-RoomHoldResetEditor.pdb",
+			"Type": "SymbolFile"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/RoomHoldReset/Binaries/Win64/UnrealEditor.modules",
+			"Type": "RequiredResource"
 		}
 	],
 	"RuntimeDependencies": [
@@ -32190,6 +32210,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/RoomHoldReset/RoomHoldReset.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/taptap.uproject",
 			"Type": "UFS"
 		}
@@ -32366,6 +32390,7 @@
 		"RiderSourceCodeAccess",
 		"RigLogic",
 		"RigVM",
+		"RoomHoldReset",
 		"RuntimeTelemetry",
 		"SequenceNavigator",
 		"SequenceValidator",

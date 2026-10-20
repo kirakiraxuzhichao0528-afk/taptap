@@ -45,6 +45,20 @@ public:
 	 */
 	void LaunchByProp(const FVector2D& Velocity);
 
+	/** 挂在五线谱摆锤上（音乐关，决策 M3）：移动由摆锤接管，按空格松手。传 nullptr 表示松开 */
+	void SetHangingOn(AActor* Rail) { HangingOn = Rail; }
+	AActor* GetHangingOn() const { return HangingOn.Get(); }
+	bool IsHanging() const { return HangingOn.IsValid(); }
+	/** 空格按着（抓滑索 / 摆锤：按住抓住、松开放手，决策 T38）；控制器每帧设置 */
+	void SetGrabHeld(bool bHeld) { bGrabHeld = bHeld; }
+	bool IsGrabHeld() const { return bGrabHeld; }
+	/** 在水里（关卡1 一直在；有水位线的关卡：掉进水里以后，直到走管道出去，决策 K2） */
+	bool IsInWater() const;
+	/** 在水里游（低重力 + 空格蹬水）：关卡1 分裂 ≥ 2 块；有水位线的关卡分裂 ≥ swimMinSplits 块 */
+	bool IsSwimming() const;
+	/** 被管道送出水（决策 K4） */
+	void LeaveWater() { bInWater = false; }
+
 	FVector2D GetCenter2D() const;
 	bool InRange(const FVector2D& Point) const;
 	void SetRangeVisible(bool bVisible, float Opacity = 1.f);
@@ -52,10 +66,25 @@ public:
 	/** 水中状态描述（HUD 用） */
 	FString GetZoneText() const;
 
+	/** 站在「被子」上（引导关的床，家具的 stickyBody）且本体太重：不能走、不能跳 */
+	bool IsStuckOnQuilt() const;
+	/** 动不了时上一次按方向键 / 跳跃的时间（引导关 3 秒后出提示），没按过时 < 0 */
+	double StuckTryTime = -1.0;
+
 private:
+	TWeakObjectPtr<AActor> HangingOn;
 	float PropLaunchSpeed = 0.f; // > 0：正在被机关弹飞
 	float SlideTimer = 0.f;      // > 0：在很滑的斜面上或刚滑出去
 	float SlideDownhillX = 0.f;  // 这一帧贴着很滑的斜面时，下坡方向（-1 / +1），否则 0
+	float SlideStuckTime = 0.f;
+	bool bGrabHeld = false;  // 贴着很滑的斜面、在空中却不动的时间（架在边角上卡住）
+	// 音效（决策 A3、A5）：走路时循环脚步声；从空中落地时「落地」
+	void TickSfx();
+	TWeakObjectPtr<class UAudioComponent> FootstepLoop;
+	/** 跳起来时的软泥拖尾（Niagara，挂在角色身上） */
+	TWeakObjectPtr<class UNiagaraComponent> JumpTail;
+	bool bSfxWasGrounded = true;
+	float SfxLastVZ = 0.f;
 	void LimitSlideSpeed(float DeltaSeconds);
 	void ApplyBodySize(bool bInitial);
 	/** 角色推圆环：不走物理碰撞（会被弹飞），按角色速度可控地推着走 */
@@ -97,4 +126,5 @@ private:
 	float SquashTime = 0.f;
 	bool bFacingLeft = false;
 	bool bInFlow = false;
+	bool bInWater = false; // 有水位线的关卡：进了水（出水只能走管道）
 };

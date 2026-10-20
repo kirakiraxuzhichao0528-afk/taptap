@@ -7,7 +7,7 @@
 
 struct FClaySettings
 {
-	// 0～1。游戏里还没有声音，先保存，等有声音后接上
+	// 0～1。音效按「总音量 × 音效」、背景音乐按「总音量 × 背景音乐」播放（ClayAudio，决策 A6）；互动物品音量还没有声音可接
 	float MasterVolume = 1.f;
 	float MusicVolume = 1.f;
 	float SfxVolume = 1.f;

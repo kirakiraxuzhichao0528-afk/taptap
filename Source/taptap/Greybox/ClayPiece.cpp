@@ -7,6 +7,7 @@
 #include "ProceduralMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
+#include "Greybox/ClayAudio.h"
 
 AClayPiece::AClayPiece()
 {
@@ -57,7 +58,14 @@ void AClayPiece::Init(EClayShape InShape, float InAngle, bool bInStuck, bool bIn
 	BuildConvex(Body, Shape, 0.f);
 
 	float ArtRotation = 0.f;
-	Sprite->SetArt(GreyArt::ClayArt(this, Shape, ArtRotation));
+	const FGreyArt Art = GreyArt::ClayArt(this, Shape, ArtRotation);
+	// 图拉到碰撞体大小（关卡会缩放粘土，原图比碰撞大会和旁边的粘土叠在一起）；长条的图是竖着画的
+	FVector2D ArtSize = GreyArt::ClaySize(Shape);
+	if (FMath::IsNearlyEqual(FMath::Abs(ArtRotation), 90.f))
+	{
+		ArtSize = FVector2D(ArtSize.Y, ArtSize.X);
+	}
+	Sprite->SetArt(Art, ArtSize);
 	Sprite->SetRelativeRotation(Clay2D::AngleToRot(ArtRotation));
 	Sprite->SetLayer(ClayLayer::Clay);
 	Glow->SetArt(GreyArt::ClayGlow(this, Shape));
@@ -201,7 +209,13 @@ void AClayPiece::Tick(float DeltaSeconds)
 		if (GM)
 		{
 			const FFlowSample Flow = GM->SampleFlow(Loc, this);
-			Body->AddForce(GM->FlowAccel(Flow, Loc, Vel, T.ClayGravity), NAME_None, true);
+			// 有水位线的关卡（决策 K2）：水面以上掉得快，进水后变慢
+			const bool bAir = T.HasWaterLine() && !T.IsWaterAt(Loc.Z);
+			if (T.HasWaterLine())
+			{
+				Body->SetLinearDamping(bAir ? T.AirClayDamping : T.ClayDamping);
+			}
+			Body->AddForce(GM->FlowAccel(Flow, Loc, Vel, bAir ? T.AirClayGravity : T.ClayGravity), NAME_None, true);
 		}
 		LastVelocity = Vel;
 
@@ -221,6 +235,11 @@ void AClayPiece::OnBodyHit(UPrimitiveComponent* HitComp, AActor* Other, UPrimiti
 		return;
 	}
 	const FClayTuning& T = FClayTuning::Get();
+	// 掉下来碰到朝上的面（地面、平台）：「粘土落地」，下落越快越响
+	if (LastVelocity.Z < -180.f && Hit.ImpactNormal.Z > 0.5f)
+	{
+		ClayAudio::Play(this, TEXT("Clay.Land"), FMath::Clamp((float)-LastVelocity.Z / 700.f, 0.4f, 1.f), 1.f, 0.12f);
+	}
 
 	// 刺破：三角尖端接触 + 一定速度
 	if (Shape == EClayShape::Triangle)

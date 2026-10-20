@@ -1,0 +1,97 @@
+{
+	"_comment": "引导关（床铺）布局。横向卷轴、全屏、不在水里。单位同其他关：1 = 1920x1080 画面中的 1 像素，原点在第一屏左下角，地板顶 = floorZ。家具 boxes 按图片像素写（图片左下角为原点、Y 向上），会跟着 objectScale 缩放。改完在游戏里按 F5 重载。设计见 Docs/系统设计/2D关卡-引导关.md。",
+	"background": "L0.Background",
+	"levelArt": "Art/LevelArt_L0.json",
+	"frame": "",
+	"uiLayout": "Art/UILayout_L2.json",
+	"completeArt": "",
+	"mission": {
+		"title": "本关：上床睡觉",
+		"items": [
+			{ "line1": "带上小熊玩偶和游戏机{count}", "counter": "stars" },
+			{ "line1": "把灯关上", "counter": "lamp" }
+		],
+		"footer": "晚安口牙~"
+	},
+	"story": {
+		"_comment": "剧情漫画（决策 F6、S1）：background 整屏背景，figureArt / figureRect 下方的主角，panels 按顺序一格一格出现；rect = [左, 上, 右, 下]（1920x1080 参考坐标），caption = 格子下面的字（引导关不写）。图由 Tools/prepare_story.py 准备",
+		"figure": "长大后的主角坐在窗边，想起小时候……",
+		"background": "Story.Background",
+		"figureArt": "Story.L0.Figure",
+		"figureRect": [641, 560, 1279, 1016],
+		"panels": [
+			{ "art": "Story.L0.Panel1", "rect": [62, 120, 478, 411], "_note": "小时候的主角抱着小熊睡觉，妈妈温柔地看着" },
+			{ "art": "Story.L0.Panel2", "rect": [518, 80, 937, 374], "_note": "趁妈妈出去，偷偷玩游戏机" },
+			{ "art": "Story.L0.Panel3", "rect": [977, 80, 1394, 371], "_note": "啪！妈妈推门开灯，主角一脸惊恐" },
+			{ "art": "Story.L0.Panel4", "rect": [1434, 120, 1848, 411], "_note": "妈妈拿走游戏机，关灯" }
+		]
+	},
+	"tuning": {
+		"underwater": false,
+		"playLeft": 0,
+		"playTop": 0,
+		"playRight": 1920,
+		"playBottom": 1080,
+		"floorZ": 30,
+		"upperLineZ": 2000,
+		"levelLength": 3574,
+		"objectScale": 0.8,
+		"clayScale": 0.8,
+		"jumpBase": 560,
+		"jumpPerSplit": 40,
+		"clayGravity": 1400,
+		"clayDamping": 0.5
+	},
+	"objects": [
+		{ "type": "Furniture", "label": "窗户", "art": "L0.Window", "x": 1250, "z": 470, "decor": true },
+		{ "type": "Furniture", "label": "墙上的装饰壁画（10-18 新图，效果图左上角）", "art": "L0.WallShelf", "x": 310, "z": 800, "decor": true },
+		{ "type": "Furniture", "label": "吊灯 + 光锥（10-18 新图；光锥是程序画的，等美术出图，决策 F17）", "art": "L0.CeilingLamp", "x": 650, "z": 955, "decor": true, "cone": [150, 435] },
+
+		{ "type": "Spawn", "x": 200, "z": 170 },
+		{ "type": "Furniture", "label": "出生点（纸箱，还没有图）", "x": 200, "w": 180, "h": 140, "checkpoint": true },
+		{ "type": "Furniture", "label": "散落的拖鞋（还没有图）", "x": 440, "w": 120, "h": 30 },
+		{ "type": "Furniture", "label": "一摞书（还没有图）", "x": 650, "w": 130, "h": 110 },
+		{ "type": "Furniture", "label": "小桌子", "art": "L0.Table", "x": 960, "boxes": [[0, 180, 350, 215]] },
+		{ "type": "Star", "label": "奖励1：游戏机", "art": "L0.Console", "x": 960, "z": 250 },
+		{ "type": "Furniture", "label": "懒人沙发", "art": "L0.Sofa", "x": 1350, "boxes": [[20, 0, 407, 140], [55, 0, 372, 170], [90, 0, 340, 186]], "_note": "顶面压到沙发顶面（浅色那一圈）中间的高度，角色的脚踩在顶面里而不是沙发最上沿（决策 T32；10-18 新图矮了 83，重新量）" },
+		{ "type": "Furniture", "label": "散落的拖鞋 ①（还没有图）", "x": 1700, "w": 120, "h": 30, "checkpoint": true },
+
+		{ "type": "Furniture", "label": "小书柜（10-18 新图）", "art": "L0.Bookshelf", "x": 2151, "checkpoint": true, "_note": "左边沿对齐原来的灰盒书柜（2040），① 跳过来的距离不变（决策 F19）" },
+		{ "type": "Star", "label": "奖励2：陪睡的小熊", "art": "L0.Bear", "x": 2151, "z": 244 },
+
+		{ "type": "Furniture", "label": "床（被子：本体 4 块以上动不了）", "art": "L0.Bed", "x": 2821, "boxes": [[85, 0, 815, 300], [821, 0, 868, 492]], "_note": "书柜到床垫的缺口保持原来的 280（长条刚好搭得过去，决策 F19）", "checkpoint": true, "stickyBody": 4 },
+		{ "type": "Furniture", "label": "床头柜", "art": "L0.Cabinet", "x": 3245, "boxes": [[0, 0, 178, 505]] },
+		{ "type": "Lamp", "label": "台灯（碰到就关灯）", "x": 3245, "z": 434 },
+
+		{
+			"type": "Tutorial",
+			"label": "引导流程",
+			"lineTime": 2.6,
+			"fallText": "不能在地板上蹦蹦跳跳哦，回到刚才的地方",
+			"steps": [
+				{ "text": "诶——？！" },
+				{ "text": "变成橡皮泥小章鱼了..." },
+				{ "text": "似乎现在很晚了，还是不要在地板上蹦蹦跳跳的好。" },
+				{ "text": "想想别的方法上床睡觉吧！\n记得带上陪睡的小熊玩偶和游戏机、把灯关上哦！" },
+				{ "text": "A / D 移动　　Space 跳跃", "wait": "reach", "x": 1600 },
+				{ "text": "呜啊！这么远，好像跳不过去了..." },
+				{ "text": "试试看，按一下 Shift！", "wait": "split" },
+				{ "text": "诶，这是什么？" },
+				{ "text": "（点右键，还能依次切换长条、方块和三角形。）" },
+				{ "text": "（你分裂出的不同形状的橡皮泥可以帮助你做到不同的事情！）" },
+				{ "text": "（试试看切换橡皮泥的形状吧！）", "wait": "shapes" },
+				{ "text": "（按住鼠标左键拖一拖，把橡皮泥放到想要的位置。）", "wait": "drag" },
+				{ "text": "（长条和三角形的方向不合适？滚动鼠标滚轮，把它转一转。）", "wait": "rotate" },
+				{ "text": "（找好位置后松开鼠标左键，一小块黏土就会「啪嗒」落下来。）", "wait": "place" },
+				{ "text": "（你最多可以分出四块小橡皮泥。）" },
+				{ "text": "（现在，点击刚刚分出来的小橡皮泥，试着把它吸收回去吧~）", "wait": "recall" },
+				{ "text": "好神奇..." },
+				{ "text": "照这么说来，也许我可以捏出一个长条，搭出过去的路。" }
+			],
+			"bedDelay": 3,
+			"bedText": [ "橡皮泥太重，完全黏在被子上动不了了！", "试试看刚才的方法，让自己变得轻一点吧。" ],
+			"cabinetDelay": 30,
+			"cabinetText": [ "太高了！靠自己根本跳不上去啊...", "试试看使用橡皮泥方块吧？" ]
+		}
+	]
+}

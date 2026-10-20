@@ -1,0 +1,8 @@
+{
+	"BuildId": "47537391",
+	"Modules": 
+	{
+		"RoomHoldReset": "UnrealEditor-RoomHoldReset.dll",
+		"RoomHoldResetEditor": "UnrealEditor-RoomHoldResetEditor.dll"
+	}
+}

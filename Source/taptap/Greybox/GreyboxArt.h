@@ -137,10 +137,18 @@ namespace GreyArt
 	FGreyArt Star(const UObject* Ctx);
 	FGreyArt Ring(const UObject* Ctx);
 	FGreyArt Stick(const UObject* Ctx, float H);
+	/** 珊瑚桩外圈的发光（第一次碰到时闪一下提示玩家）：原点在桩的底边中心；BallZ / BallR = 球形底座的中心高度和半径，Pad = 发光向外扩的距离 */
+	FGreyArt StakeGlow(const UObject* Ctx, float H, float BallZ, float BallR, float Pad);
 	FGreyArt Fish(const UObject* Ctx);
 	FGreyArt Jelly(const UObject* Ctx);
 	FGreyArt SeesawPlank(const UObject* Ctx, float Half);
 	FGreyArt SeesawPivot(const UObject* Ctx, float H);
+	/**
+	 * 平台图怎么画（烟管鱼平台，决策 L23）：尺寸文件里有 <名>.ArtH / <名>.ArtTop（整张图高、图顶到能站的面）时，
+	 * 图按碰撞宽度等比缩放，能站的面对齐碰撞顶面，鳍和尾巴伸出碰撞外。OutSize = 图的大小，OutCenterZ = 图中心相对碰撞中心的高度。
+	 * 没有这两项时返回 false（照旧把图拉满碰撞框）
+	 */
+	bool PlatformArtLayout(const FString& Key, const FVector2D& BoxSize, FVector2D& OutSize, float& OutCenterZ);
 	FGreyArt Platform(const UObject* Ctx, float W, float H);
 	FGreyArt ExitDoor(const UObject* Ctx);
 	FGreyArt Bubble(const UObject* Ctx);

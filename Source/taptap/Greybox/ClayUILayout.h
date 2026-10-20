@@ -71,6 +71,8 @@ struct FClayUILayout
 	FString CompleteArt;
 
 	static const FClayUILayout& Get();
+	/** 布局 JSON 的 "completeArt" 覆盖完成界面的图；空字符串 = 用灰盒通关窗口（引导关没有完成稿） */
+	static void OverrideCompleteArt(const FString& Art);
 	/** RelPath 相对 Content 目录：关卡1 = Art/UILayout.json（掌机边框里），关卡2 = Art/UILayout_L2.json（全屏） */
 	static void Reload(const FString& RelPath = TEXT("Art/UILayout.json"));
 };

@@ -19,4 +19,6 @@ struct FClayLevelArt
 	static FVector2D SizeRaw(const TCHAR* Name, const FVector2D& Default);
 	/** 重新读取（F5 重置关卡时调用）。RelPath 相对 Content 目录 */
 	static void Reload(const FString& RelPath = TEXT("Art/LevelArt_L1.json"));
+	/** 覆盖一个尺寸（布局 JSON 的 "levelArtOverride"，例如音乐关03 的长条加长，决策 M8）；Reload 后失效 */
+	static void Override(const FString& Key, float Value);
 };

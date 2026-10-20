@@ -220,6 +220,28 @@ def mask_color(psd, layer):
     return [round(r / 255, 3), round(g / 255, 3), round(b / 255, 3), round(al / 255, 3)]
 
 
+def erase_tofu(img):
+    """擦掉文字图层里缺字显示成的「口」：一个约 5x12 的空心深色小方框，用框里面的底色盖掉。"""
+    a = np.array(img.convert("RGBA"))
+    dark = (a[:, :, :3].astype(int).sum(axis=2) < 300) & (a[:, :, 3] > 128)
+    lab, n = ndimage.label(dark)
+    erased = 0
+    for i, sl in enumerate(ndimage.find_objects(lab), 1):
+        h = sl[0].stop - sl[0].start
+        w = sl[1].stop - sl[1].start
+        if not (3 <= w <= 8 and 9 <= h <= 16):
+            continue
+        box = lab[sl] == i
+        inner = box[1:-1, 1:-1]
+        if inner.size == 0 or inner.any() or not (box[0].all() and box[-1].all() and box[:, 0].all() and box[:, -1].all()):
+            continue                      # 不是空心方框（真正的笔画）
+        fill = a[sl[0].start + h // 2, sl[1].start + w // 2].copy()
+        a[sl[0].start - 1:sl[0].stop + 1, sl[1].start - 1:sl[1].stop + 1] = fill
+        erased += 1
+    print(f"  擦掉缺字方框 {erased} 个")
+    return Image.fromarray(a)
+
+
 def prepare_menus(data, d2):
     P = load_layout(PAUSE_UI)
     C = load_layout(COMPLETE_UI)
@@ -230,7 +252,7 @@ def prepare_menus(data, d2):
     menu_layers = [u + "按下菜单后的界面/" + n for n in ("菜单-目录框框", "白底框", "白底框_2", "白底框_3", "系统设置", "重启游戏", "关机", "设置图标", "重启图标", "关机图标")]
     frame_rect = P[u + "按下菜单后的界面/菜单-目录框框"]["bbox"]
     img, menu_rect = compose(PAUSE_UI, P, menu_layers, frame_rect)
-    save(img, "PauseMenu", "UI.Pause.Menu")
+    save(erase_tofu(img), "PauseMenu", "UI.Pause.Menu")
     rows = [P[u + "按下菜单后的界面/" + n]["bbox"] for n in ("白底框", "白底框_2", "白底框_3")]
 
     # ---- 警告确认框：重启游戏 / 关机（两张图一样大，按钮位置相同） ----

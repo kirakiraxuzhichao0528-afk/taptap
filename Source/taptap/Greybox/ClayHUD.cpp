@@ -6,7 +6,9 @@
 #include "Greybox/ClaySettings.h"
 #include "Greybox/GreyboxActors.h"
 #include "Greybox/GreyboxArt.h"
+#include "Greybox/GreyboxPauseMenu.h"
 #include "Engine/Canvas.h"
+#include "EngineUtils.h"
 #include "Engine/Texture2D.h"
 #include "Engine/Font.h"
 #include "Engine/FontFace.h"
@@ -25,82 +27,18 @@ namespace
 	const FLinearColor Accent(0.69f, 0.34f, 0.49f, 1.f);     // 粉紫：强调
 	const FLinearColor CheckGreen(0.38f, 0.52f, 0.24f, 1.f); // 勾选
 
-	const TCHAR* FontFacePath = TEXT("/Game/Art/UI/FF_IPix.FF_IPix");
 }
 
 // ============================================================================
-// 基础绘制
+// 参考坐标（相机投影）
 // ============================================================================
 
-void AClayHUD::BeginPlay()
-{
-	Super::BeginPlay();
-	// Canvas 文字必须用 UFont：运行时拼一个复合字体，主字体 IPix，缺字时用 DroidSansFallback
-	HudFont = NewObject<UFont>(this);
-	HudFont->FontCacheType = EFontCacheType::Runtime;
-	FCompositeFont& Composite = HudFont->GetMutableInternalCompositeFont();
-	const FString SlateFonts = FPaths::EngineContentDir() / TEXT("Slate/Fonts");
-	if (const UFontFace* Face = LoadObject<UFontFace>(nullptr, FontFacePath, nullptr, LOAD_NoWarn | LOAD_Quiet))
-	{
-		FTypefaceEntry& Entry = Composite.DefaultTypeface.Fonts.Add_GetRef(FTypefaceEntry(TEXT("Regular")));
-		Entry.Font = FFontData(Face);
-	}
-	else
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[UI] 找不到 IPix 字体资源 %s，改用 Roboto（运行 Tools/import_art.py 导入字体）"), FontFacePath);
-		Composite.DefaultTypeface.AppendFont(TEXT("Regular"), SlateFonts / TEXT("Roboto-Regular.ttf"), EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
-	}
-	Composite.FallbackTypeface.Typeface.AppendFont(TEXT("Regular"), SlateFonts / TEXT("DroidSansFallback.ttf"), EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
-}
 
-FSlateFontInfo AClayHUD::Font(int32 Size) const
-{
-	return FSlateFontInfo(HudFont.Get(), (float)FMath::Max(Size, 6), TEXT("Regular"));
-}
 
-FVector2D AClayHUD::TextSize(const FString& Str, int32 Size) const
-{
-	if (HudFont && FSlateApplication::IsInitialized() && FSlateApplication::Get().GetRenderer())
-	{
-		return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Str, Font(Size));
-	}
-	return FVector2D(Str.Len() * Size * 0.9f, Size * 1.3f);
-}
 
-void AClayHUD::Text(const FString& Str, float X, float Y, int32 Size, const FLinearColor& Color, float AlignX, bool bBackground)
-{
-	const int32 Px = FMath::RoundToInt(Size * UIScale);
-	const FVector2D Sz = TextSize(Str, Px);
-	const float Left = X - Sz.X * AlignX;
-	if (bBackground)
-	{
-		const float Pad = 4.f * UIScale;
-		Box(Left - Pad, Y - Pad * 0.5f, Sz.X + Pad * 2.f, Sz.Y + Pad, Paper);
-	}
-	FCanvasTextItem Item(FVector2D(Left, Y), FText::FromString(Str), Font(Px), Color);
-	Canvas->DrawItem(Item);
-}
 
-void AClayHUD::Box(float X, float Y, float W, float H, const FLinearColor& Color)
-{
-	FCanvasTileItem Tile(FVector2D(X, Y), FVector2D(W, H), Color);
-	Tile.BlendMode = SE_BLEND_Translucent;
-	Canvas->DrawItem(Tile);
-}
 
-void AClayHUD::Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Thickness)
-{
-	FCanvasBoxItem Item(FVector2D(X, Y), FVector2D(W, H));
-	Item.LineThickness = Thickness;
-	Item.SetColor(Color);
-	Canvas->DrawItem(Item);
-}
 
-FVector2D AClayHUD::WorldToScreen(const FVector& World) const
-{
-	const FVector S = Project(World, false);
-	return FVector2D(S.X, S.Y);
-}
 
 FVector2D AClayHUD::Ref(float Px, float Py) const
 {
@@ -110,80 +48,9 @@ FVector2D AClayHUD::Ref(float Px, float Py) const
 	return WorldToScreen(FVector(L.X + (GM ? GM->GetScrollX() : 0.f), 0.0, L.Y));
 }
 
-FBox2D AClayHUD::RefBox(const FBox2D& R) const
-{
-	return FBox2D(Ref(R.Min.X, R.Min.Y), Ref(R.Max.X, R.Max.Y));
-}
 
-FVector2D AClayHUD::RefTextSize(const FString& Str, int32 Size) const
-{
-	return TextSize(Str, FMath::RoundToInt(Size * UIScale)) / UIScale;
-}
 
-bool AClayHUD::DrawArt(const FString& Key, const FBox2D& RefRect, const FLinearColor& Tint)
-{
-	UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(this);
-	const FGreyArt Art = Sub ? Sub->FindArt(Key) : FGreyArt();
-	if (!Art.Texture || !RefRect.bIsValid)
-	{
-		return false;
-	}
-	const FBox2D S = RefBox(RefRect);
-	FCanvasTileItem Tile(S.Min, Art.Texture->GetResource(), S.GetSize(), Tint);
-	Tile.BlendMode = SE_BLEND_Translucent;
-	Canvas->DrawItem(Tile);
-	return true;
-}
 
-void AClayHUD::DrawNoteBook(const FBox2D& RefRect, const FString& Title)
-{
-	const FClayUILayout& L = FClayUILayout::Get();
-	UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(this);
-	const FGreyArt Art = Sub ? Sub->FindArt(TEXT("UI.NoteBook")) : FGreyArt();
-	if (!Art.Texture)
-	{
-		const FBox2D S = RefBox(RefRect);
-		Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Paper);
-		Frame(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Ink, 2.f);
-	}
-	else
-	{
-		// 九宫格：四角按原尺寸，四边和中间拉伸
-		const FVector2D Tex = Art.Size;
-		const float Xs[4] = { 0.f, L.NoteBookSlice.X, (float)Tex.X - L.NoteBookSlice.Z, (float)Tex.X };
-		const float Ys[4] = { 0.f, L.NoteBookSlice.Y, (float)Tex.Y - L.NoteBookSlice.W, (float)Tex.Y };
-		const FVector2D Size = RefRect.GetSize();
-		const float Dx[4] = { 0.f, L.NoteBookSlice.X, (float)Size.X - L.NoteBookSlice.Z, (float)Size.X };
-		const float Dy[4] = { 0.f, L.NoteBookSlice.Y, (float)Size.Y - L.NoteBookSlice.W, (float)Size.Y };
-		for (int32 r = 0; r < 3; ++r)
-		{
-			for (int32 c = 0; c < 3; ++c)
-			{
-				const FBox2D Piece(RefRect.Min + FVector2D(Dx[c], Dy[r]), RefRect.Min + FVector2D(Dx[c + 1], Dy[r + 1]));
-				const FBox2D S = RefBox(Piece);
-				FCanvasTileItem Tile(S.Min, Art.Texture->GetResource(), S.GetSize(),
-					FVector2D(Xs[c] / Tex.X, Ys[r] / Tex.Y), FVector2D(Xs[c + 1] / Tex.X, Ys[r + 1] / Tex.Y), FLinearColor::White);
-				Tile.BlendMode = SE_BLEND_Translucent;
-				Canvas->DrawItem(Tile);
-			}
-		}
-	}
-	// 标题栏
-	const FVector2D TitlePos = RefRect.Min + L.NoteBookTitleOffset;
-	if (Title.IsEmpty())
-	{
-		const FGreyArt TitleArt = Sub ? Sub->FindArt(TEXT("UI.NoteBookTitle")) : FGreyArt();
-		if (TitleArt.Texture)
-		{
-			DrawArt(TEXT("UI.NoteBookTitle"), FBox2D(TitlePos - FVector2D(0.0, TitleArt.Size.Y * 0.5), TitlePos + FVector2D(TitleArt.Size.X, TitleArt.Size.Y * 0.5)));
-		}
-	}
-	else
-	{
-		const FVector2D P = Ref(TitlePos.X, TitlePos.Y - 10.f);
-		Text(Title, P.X, P.Y, 16, Ink);
-	}
-}
 
 // ============================================================================
 // 顶部栏
@@ -218,6 +85,15 @@ void AClayHUD::DrawTopBar(AClayGameMode* GM, AClayPlayerController* PC, AClayPla
 	DrawArt(TEXT("UI.KeyHints"), L.KeyHints);
 	DrawArt(TEXT("UI.BodyLabel"), L.BodyLabel);
 	DrawArt(TEXT("UI.BodyIcon"), L.BodyIcon);
+
+	// 小星星（套圈关02，决策 K5）：不算目标，只在有的关卡显示数量；放在按键提示和「身体碎片」之间
+	if (GM && GM->CoinsTotal > 0 && L.BodyLabel.bIsValid)
+	{
+		const FString Coins = FString::Printf(TEXT("★ %d / %d"), GM->CoinsGot, GM->CoinsTotal);
+		const FVector2D TextRef = RefTextSize(Coins, 18);
+		const FVector2D P = Ref(L.BodyLabel.Min.X - 40.f - TextRef.X, L.BodyLabel.GetCenter().Y - TextRef.Y * 0.5f);
+		Text(Coins, P.X, P.Y, 18, Ink);
+	}
 
 	if (!Player || L.CellSlots.Num() == 0)
 	{
@@ -256,16 +132,86 @@ void AClayHUD::DrawTopBar(AClayGameMode* GM, AClayPlayerController* PC, AClayPla
 // Mission 面板
 // ============================================================================
 
+bool AClayHUD::IsMissionCovering(AClayGameMode* GM, AClayPlayer* Player) const
+{
+	const FClayUILayout& L = FClayUILayout::Get();
+	return L.MissionPanel.bIsValid && IsRectCovering(L.MissionPanel, GM, Player);
+}
+
+void AClayHUD::DrawFrameDecor(AClayGameMode* GM, AClayPlayer* Player)
+{
+	const ABackdrop* Backdrop = nullptr;
+	for (TActorIterator<ABackdrop> It(GetWorld()); It; ++It)
+	{
+		Backdrop = *It;
+		break;
+	}
+	if (!Backdrop)
+	{
+		return;
+	}
+	const TArray<FFrameDecor>& Decor = Backdrop->GetFrameDecor();
+	DecorAlpha.SetNum(Decor.Num());
+	const float Dt = FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f);
+	for (int32 i = 0; i < Decor.Num(); ++i)
+	{
+		const float Target = IsRectCovering(Decor[i].Rect, GM, Player) ? 0.25f : 1.f;
+		DecorAlpha[i] = DecorAlpha[i] <= 0.f ? Target : FMath::FInterpConstantTo(DecorAlpha[i], Target, Dt, 3.f);
+		DrawArt(*Decor[i].Art, Decor[i].Rect, FLinearColor(1.f, 1.f, 1.f, DecorAlpha[i]));
+	}
+}
+
+bool AClayHUD::IsRectCovering(const FBox2D& RefRect, AClayGameMode* GM, AClayPlayer* Player) const
+{
+	const FBox2D Panel = RefBox(RefRect);
+	// 世界里的包围盒 → 屏幕上的矩形
+	auto ScreenOf = [this](const FBox& B)
+	{
+		const FVector2D A = WorldToScreen(FVector(B.Min.X, 0.0, B.Max.Z));
+		const FVector2D C = WorldToScreen(FVector(B.Max.X, 0.0, B.Min.Z));
+		return FBox2D(FVector2D(FMath::Min(A.X, C.X), FMath::Min(A.Y, C.Y)), FVector2D(FMath::Max(A.X, C.X), FMath::Max(A.Y, C.Y)));
+	};
+	if (Player && Panel.Intersect(ScreenOf(Player->GetComponentsBoundingBox())))
+	{
+		return true;
+	}
+	// 平台：布局里有名字的物件上挡人的碰撞体（四周的边界墙没有名字，不算）
+	TArray<AGreyboxActor*> Labeled;
+	GM->GetLabeledActors(Labeled);
+	for (const AGreyboxActor* A : Labeled)
+	{
+		bool bHit = false;
+		A->ForEachComponent<UPrimitiveComponent>(false, [&](const UPrimitiveComponent* Comp)
+		{
+			if (!bHit && Comp->IsCollisionEnabled() && Comp->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
+			{
+				bHit = Panel.Intersect(ScreenOf(Comp->Bounds.GetBox()));
+			}
+		});
+		if (bHit)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void AClayHUD::DrawMission(AClayGameMode* GM, AClayPlayer* Player)
 {
 	const FClayUILayout& L = FClayUILayout::Get();
-	if (!DrawArt(TEXT("UI.MissionPanel"), L.MissionPanel) && L.MissionPanel.bIsValid)
+	// 压住角色 / 平台时变成 70% 透明（决策 T22）
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	const float Dt = MissionAlphaTime < 0.0 ? 1.f : (float)FMath::Min(Now - MissionAlphaTime, 0.1);
+	MissionAlphaTime = Now;
+	MissionAlpha = FMath::FInterpConstantTo(MissionAlpha, IsMissionCovering(GM, Player) ? 0.3f : 1.f, Dt, 3.f);
+	const FLinearColor Fade(1.f, 1.f, 1.f, MissionAlpha);
+	if (!DrawArt(TEXT("UI.MissionPanel"), L.MissionPanel, Fade) && L.MissionPanel.bIsValid)
 	{
 		const FBox2D S = RefBox(L.MissionPanel);
-		Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Paper);
+		Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, FLinearColor(Paper.R, Paper.G, Paper.B, Paper.A * MissionAlpha));
 	}
-	DrawArt(TEXT("UI.MissionIcons"), L.MissionIcons);
-	DrawArt(TEXT("UI.MissionTitle"), L.MissionTitle);
+	DrawArt(TEXT("UI.MissionIcons"), L.MissionIcons, Fade);
+	DrawArt(TEXT("UI.MissionTitle"), L.MissionTitle, Fade);
 
 	auto TextAt = [&](const TCHAR* Slot, const FString& Str, const FLinearColor& Color)
 	{
@@ -280,7 +226,7 @@ void AClayHUD::DrawMission(AClayGameMode* GM, AClayPlayer* Player)
 				Size = FMath::Max(11, FMath::FloorToInt(Size * Room / Width));
 			}
 			const FVector2D P = Ref(R->Min.X, R->Min.Y - 1.f);
-			Text(Str, P.X, P.Y, Size, Color);
+			Text(Str, P.X, P.Y, Size, FLinearColor(Color.R, Color.G, Color.B, Color.A * MissionAlpha));
 		}
 	};
 
@@ -303,7 +249,7 @@ void AClayHUD::DrawMission(AClayGameMode* GM, AClayPlayer* Player)
 		if (L.MissionChecks.IsValidIndex(i))
 		{
 			const FBox2D S = RefBox(L.MissionChecks[i]);
-			Frame(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Ink, 2.f * UIScale);
+			Frame(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, FLinearColor(Ink.R, Ink.G, Ink.B, Ink.A * MissionAlpha), 2.f * UIScale);
 			if (bComplete)
 			{
 				const FVector2D A = S.Min + S.GetSize() * FVector2D(0.18, 0.5);
@@ -311,8 +257,9 @@ void AClayHUD::DrawMission(AClayGameMode* GM, AClayPlayer* Player)
 				const FVector2D C = S.Min + S.GetSize() * FVector2D(0.88, 0.12);
 				FCanvasLineItem L1(A, B), L2(B, C);
 				L1.LineThickness = L2.LineThickness = 3.f * UIScale;
-				L1.SetColor(CheckGreen);
-				L2.SetColor(CheckGreen);
+				const FLinearColor Check(CheckGreen.R, CheckGreen.G, CheckGreen.B, CheckGreen.A * MissionAlpha);
+				L1.SetColor(Check);
+				L2.SetColor(Check);
 				Canvas->DrawItem(L1);
 				Canvas->DrawItem(L2);
 			}
@@ -332,134 +279,23 @@ void AClayHUD::DrawMission(AClayGameMode* GM, AClayPlayer* Player)
 // 提示消息 / 暂停菜单 / 通关
 // ============================================================================
 
-void AClayHUD::DrawNotice(const FString& Str, float CenterX, float Top, const FLinearColor& Color)
-{
-	const FVector2D Sz = RefTextSize(Str, 18);
-	const FVector2D WinSize(FMath::Max(Sz.X + 120.f, 260.f), Sz.Y + 70.f);
-	const FBox2D Win(FVector2D(CenterX - WinSize.X * 0.5f, Top), FVector2D(CenterX + WinSize.X * 0.5f, Top + WinSize.Y));
-	DrawNoteBook(Win);
-	const FVector2D P = Ref(CenterX, Top + 46.f);
-	Text(Str, P.X, P.Y, 18, Color, 0.5f);
-}
 
 void AClayHUD::DrawPlayMask(const FLinearColor& Color)
 {
 	// 蒙版盖住可玩区（关卡1 是掌机屏幕，边框露在外面；关卡2 全屏）
 	const FClayTuning& T = FClayTuning::Get();
-	const FBox2D S = RefBox(FBox2D(FVector2D(T.PlayLeft, T.PlayTop), FVector2D(T.PlayRight, T.PlayBottom)));
+	// 没有边框（可玩区横向占满）的关卡：整个画面都盖住（音乐关的地板画在可玩区下边界以下，决策 R25）
+	const bool bFull = T.PlayLeft <= 0.f && T.PlayRight >= T.ScreenWidth;
+	const FBox2D S = RefBox(bFull ? FBox2D(FVector2D(0.0, 0.0), FVector2D(T.ScreenWidth, T.ScreenHeight)) : FBox2D(FVector2D(T.PlayLeft, T.PlayTop), FVector2D(T.PlayRight, T.PlayBottom)));
 	Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Color);
 }
 
-void AClayHUD::Highlight(const FBox2D& RefRect, bool bStrong)
-{
-	const FBox2D S = RefBox(RefRect);
-	Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, bStrong ? FLinearColor(0.42f, 0.33f, 0.18f, 0.28f) : FLinearColor(0.42f, 0.33f, 0.18f, 0.14f));
-}
 
-void AClayHUD::AddHit(const FName& Name, const FBox2D& RefRect)
-{
-	if (RefRect.bIsValid)
-	{
-		HitRects.Add(Name, RefBox(RefRect));
-	}
-}
+
 
 void AClayHUD::DrawPauseMenu(AClayPlayerController* PC)
 {
-	using EPage = AClayPlayerController::EMenuPage;
-	const FClayUILayout& L = FClayUILayout::Get();
-	const EPage Page = PC->GetMenuPage();
-	const int32 Sel = PC->GetMenuIndex();
-	DrawPlayMask(L.PauseMask);
-
-	// ---- 目录（子页面打开时也留着，和稿子一样） ----
-	if (!DrawArt(TEXT("UI.Pause.Menu"), L.PauseMenu))
-	{
-		// 没有美术图：灰盒文字目录
-		static const TCHAR* Names[3] = { TEXT("系统设置"), TEXT("重启游戏"), TEXT("关机") };
-		for (int32 i = 0; i < 3; ++i)
-		{
-			const FVector2D P = Ref(200.f, 200.f + i * 40.f);
-			Text(Names[i], P.X, P.Y, 20, Page == EPage::Menu && i == Sel ? CheckGreen : Paper, 0.f, true);
-		}
-	}
-	if (Page == EPage::Menu)
-	{
-		for (int32 i = 0; i < L.PauseRows.Num(); ++i)
-		{
-			AddHit(*FString::Printf(TEXT("item_%d"), i), L.PauseRows[i]);
-			if (i == Sel)
-			{
-				Highlight(L.PauseRows[i], true);
-			}
-		}
-		return;
-	}
-
-	// ---- 警告确认框 ----
-	if (Page == EPage::ConfirmRestart || Page == EPage::ConfirmQuit)
-	{
-		const bool bQuit = Page == EPage::ConfirmQuit;
-		DrawArt(bQuit ? TEXT("UI.Pause.ConfirmQuit") : TEXT("UI.Pause.ConfirmRestart"), L.Confirm);
-		if (bQuit && L.ConfirmQuestion.bIsValid)
-		{
-			// 关机警告的稿子没有问句，补一句
-			const FVector2D P = Ref(L.ConfirmQuestion.GetCenter().X, L.ConfirmQuestion.Min.Y - 2.f);
-			Text(TEXT("是否要返回卧室？"), P.X, P.Y, 16, Ink, 0.5f);
-		}
-		AddHit(TEXT("item_0"), L.ConfirmOk);
-		AddHit(TEXT("item_1"), L.ConfirmCancel);
-		Highlight(Sel == 0 ? L.ConfirmOk : L.ConfirmCancel, true);
-		return;
-	}
-
-	// ---- 系统设置 ----
-	const FClaySettings& S = FClaySettings::Get();
-	DrawArt(TEXT("UI.Settings.Base"), L.Settings);
-	for (int32 i = 0; i < L.SettingsRows.Num(); ++i)
-	{
-		AddHit(*FString::Printf(TEXT("item_%d"), i), L.SettingsRows[i]);
-		if (i == Sel)
-		{
-			Highlight(L.SettingsRows[i], false);
-		}
-	}
-	UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(this);
-	const FGreyArt Track = Sub ? Sub->FindArt(TEXT("UI.Settings.Track")) : FGreyArt();
-	const FVector2D TrackPx = Track.Texture ? Track.Size : FVector2D(180.0, 29.0);
-	for (int32 k = 0; k < L.Sliders.Num(); ++k)
-	{
-		const FBox2D& R = L.Sliders[k];
-		const FVector2D Scale = R.GetSize() / TrackPx;
-		// 滑条图里深色填充区（图内像素）→ 参考坐标
-		const FBox2D Fill(R.Min + FVector2D(L.TrackFill.X, L.TrackFill.Y) * Scale, R.Min + FVector2D(L.TrackFill.Z, L.TrackFill.W) * Scale);
-		const float V = S.GetSlider(k);
-		const float KnobX = Fill.Min.X + Fill.GetSize().X * V;
-		DrawArt(TEXT("UI.Settings.Track"), R);
-		if (V < 0.999f)
-		{
-			// 未填满的部分用浅色盖住
-			const FBox2D Empty(FVector2D(KnobX, Fill.Min.Y), Fill.Max);
-			const FBox2D E = RefBox(Empty);
-			Box(E.Min.X, E.Min.Y, E.GetSize().X, E.GetSize().Y, L.TrackEmpty);
-		}
-		const FVector2D Knob = L.KnobSize * 0.5;
-		DrawArt(TEXT("UI.Settings.Knob"), FBox2D(FVector2D(KnobX, R.GetCenter().Y) - Knob, FVector2D(KnobX, R.GetCenter().Y) + Knob));
-		AddHit(*FString::Printf(TEXT("slider_%d"), k), R);
-		AddHit(*FString::Printf(TEXT("sliderfill_%d"), k), Fill);
-	}
-	if (L.QualityText.bIsValid)
-	{
-		const FVector2D P = Ref(L.QualityText.GetCenter().X, L.QualityText.Min.Y - 1.f);
-		Text(FClaySettings::QualityName(FClaySettings::GetQuality()), P.X, P.Y, 20, Ink, 0.5f);
-	}
-	const bool bFull = FClaySettings::IsFullscreen();
-	DrawArt(bFull ? TEXT("UI.Settings.RadioOn") : TEXT("UI.Settings.RadioOff"), L.RadioYes);
-	DrawArt(bFull ? TEXT("UI.Settings.RadioOff") : TEXT("UI.Settings.RadioOn"), L.RadioNo);
-	AddHit(TEXT("qualityL"), L.QualityLeft);
-	AddHit(TEXT("qualityR"), L.QualityRight);
-	AddHit(TEXT("radioYes"), L.RadioYes);
-	AddHit(TEXT("radioNo"), L.RadioNo);
+	DrawPauseMenu(PC->GetPauseMenu());
 }
 
 void AClayHUD::DrawComplete(AClayGameMode* GM)
@@ -492,6 +328,220 @@ void AClayHUD::DrawComplete(AClayGameMode* GM)
 }
 
 // ============================================================================
+// 引导关：文本框、剧情漫画（灰盒）、圆形转场（决策 F6～F8）
+// ============================================================================
+
+void AClayHUD::RefLines(const FString& Str, float CenterX, float Top, int32 Size, const FLinearColor& Color, float LineGap)
+{
+	TArray<FString> Lines;
+	Str.ParseIntoArray(Lines, TEXT("\n"), false);
+	for (int32 i = 0; i < Lines.Num(); ++i)
+	{
+		const FVector2D P = Ref(CenterX, Top + i * RefTextSize(TEXT("国"), Size).Y * LineGap);
+		Text(Lines[i], P.X, P.Y, Size, Color, 0.5f);
+	}
+}
+
+void AClayHUD::DrawDialog(AClayGameMode* GM)
+{
+	if (GM->DialogText.IsEmpty() || GM->IsStoryActive())
+	{
+		return;
+	}
+	// 设计文档写的是「下方文本框」，但引导关的家具都贴着地板，放在下面会挡住角色，所以放在顶部栏下面（Mission 面板左边）
+	const FBox2D Win(FVector2D(300.f, 84.f), FVector2D(1300.f, 224.f));
+	DrawNoteBook(Win);
+	RefLines(GM->DialogText, 800.f, 132.f, 22, Ink);
+	if (!GM->bDialogWaitAction)
+	{
+		const FVector2D P = Ref(1260.f, 194.f);
+		Text(TEXT("点击继续 >"), P.X, P.Y, 14, FLinearColor(Ink.R, Ink.G, Ink.B, 0.55f), 1.f);
+	}
+}
+
+void AClayHUD::DrawStoryArt(AClayGameMode* GM)
+{
+	// 美术图（决策 S1）：整屏背景 + 下方主角 + 漫画格按顺序淡入；格子下面可以写台词
+	Box(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, FLinearColor(0.10f, 0.11f, 0.20f, 1.f));
+	if (!DrawArt(GM->StoryBackground, FBox2D(FVector2D(0.f, 0.f), FVector2D(1920.f, 1080.f))))
+	{
+		const FBox2D S = RefBox(FBox2D(FVector2D(0.f, 0.f), FVector2D(1920.f, 1080.f)));
+		Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Paper);
+	}
+	if (!GM->StoryFigureArt.IsEmpty())
+	{
+		DrawArt(GM->StoryFigureArt, GM->StoryFigureRect);
+	}
+	const int32 Shown = FMath::Min(GM->StoryStage, GM->StoryPanels.Num());
+	for (int32 i = 0; i < Shown; ++i)
+	{
+		const FStoryPanel& P = GM->StoryPanels[i];
+		// 最新的一格：0.25 秒淡入，同时从 92% 放大到原大小
+		const float A = i == Shown - 1 ? FMath::Clamp(GM->StoryStageTime / 0.25f, 0.f, 1.f) : 1.f;
+		const FVector2D Half = P.Rect.GetExtent() * (0.92f + 0.08f * A);
+		const FBox2D R(P.Rect.GetCenter() - Half, P.Rect.GetCenter() + Half);
+		if (!DrawArt(P.Art, R, FLinearColor(1.f, 1.f, 1.f, A)))
+		{
+			const FBox2D S = RefBox(R);
+			Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, FLinearColor(0.96f, 0.93f, 0.86f, A));
+			Frame(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Ink, 3.f);
+		}
+		if (!P.Caption.IsEmpty())
+		{
+			RefLines(P.Caption, P.Rect.GetCenter().X, P.Rect.Max.Y + 12.f, 24, FLinearColor(Ink.R, Ink.G, Ink.B, A));
+		}
+	}
+	// 最后的特写：压暗画面，特写从中间放大到盖满（关卡2 的阴险脸，放大后画面全黑，接上圆形张开）
+	if (GM->StoryFinaleTime >= 0.f)
+	{
+		const float T = FMath::Clamp(GM->StoryFinaleTime / AClayGameMode::StoryFinaleDuration, 0.f, 1.f);
+		Box(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, FLinearColor(0.f, 0.f, 0.f, 0.65f * FMath::Min(T * 3.f, 1.f)));
+		UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(this);
+		const FGreyArt Art = Sub ? Sub->FindArt(GM->StoryFinaleArt) : FGreyArt();
+		const FVector2D Size = Art.Texture ? Art.Size : FVector2D(300.0, 300.0);
+		const float Scale = FMath::Lerp(1.2f, 9.f, FMath::InterpEaseIn(0.f, 1.f, T, 3.f));
+		// 放大的中心在脸上（图片 55% 高处），画在屏幕中间
+		const FVector2D Focus(Size.X * 0.5, Size.Y * 0.45);
+		const FVector2D Min = FVector2D(960.0, 540.0) - Focus * Scale;
+		DrawArt(GM->StoryFinaleArt, FBox2D(Min, Min + Size * Scale));
+		if (T > 0.75f)
+		{
+			Box(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, FLinearColor(0.f, 0.f, 0.f, (T - 0.75f) / 0.25f));
+		}
+		return;
+	}
+	const FVector2D Hint = Ref(1860.f, 1040.f);
+	Text(Shown < GM->StoryPanels.Num() ? TEXT("点击继续 >") : TEXT("点击进入关卡 >"), Hint.X, Hint.Y, 16, Ink, 1.f);
+}
+
+void AClayHUD::DrawIntro(AClayGameMode* GM)
+{
+	if (GM->IntroTimer < 0.f)
+	{
+		return;
+	}
+	const float T = GM->IntroTimer;
+	UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(this);
+	const FGreyArt Art = Sub ? Sub->FindArt(GM->IntroArt) : FGreyArt();
+	const FVector2D Size = (Art.Texture ? Art.Size : FVector2D(455.0, 330.0)) * 1.9;
+	// 弹出：0.3 秒从 60% 放大；缩小：飞进右上角的 Mission 面板
+	const float Pop = FMath::InterpEaseOut(0.6f, 1.f, FMath::Clamp(T / 0.3f, 0.f, 1.f), 3.f);
+	const float Shrink = FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp((T - GM->IntroDuration) / AClayGameMode::IntroShrinkTime, 0.f, 1.f), 2.f);
+	const FBox2D Big(FVector2D(960.0, 520.0) - Size * 0.5 * Pop, FVector2D(960.0, 520.0) + Size * 0.5 * Pop);
+	const FBox2D Mission = FClayUILayout::Get().MissionPanel.bIsValid ? FClayUILayout::Get().MissionPanel : FBox2D(FVector2D(1500.0, 40.0), FVector2D(1900.0, 260.0));
+	const FBox2D R(FMath::Lerp(Big.Min, Mission.Min, (double)Shrink), FMath::Lerp(Big.Max, Mission.Max, (double)Shrink));
+	const float Alpha = 1.f - Shrink * 0.8f;
+	if (!DrawArt(GM->IntroArt, R, FLinearColor(1.f, 1.f, 1.f, Alpha)))
+	{
+		DrawNoteBook(R);
+	}
+	if (Shrink < 0.2f)
+	{
+		const float TextA = (1.f - Shrink * 5.f) * FMath::Clamp((T - 0.15f) / 0.25f, 0.f, 1.f);
+		TArray<FString> Lines;
+		GM->IntroText.ParseIntoArray(Lines, TEXT("\n"), false);
+		const float LineH = RefTextSize(TEXT("国"), 32).Y * 1.25f;
+		RefLines(GM->IntroText, R.GetCenter().X, R.GetCenter().Y - LineH * Lines.Num() * 0.5f, 32, FLinearColor(Ink.R, Ink.G, Ink.B, TextA), 1.25f);
+		if (T > 1.f && Shrink <= 0.f)
+		{
+			const FVector2D Skip = Ref(R.GetCenter().X, R.Max.Y - R.GetSize().Y * 0.2f);
+			Text(TEXT("点击跳过 >"), Skip.X, Skip.Y, 16, FLinearColor(Ink.R, Ink.G, Ink.B, 0.5f), 0.5f);
+		}
+	}
+}
+
+void AClayHUD::DrawStory(AClayGameMode* GM)
+{
+	if (GM->StoryPanels.Num() > 0)
+	{
+		DrawStoryArt(GM);
+		return;
+	}
+	// 灰盒：深色底 + 下方主角坐在窗边 + 上方 4 个气泡从左往右依次出现（设计文档「引导关」的剧情草图）
+	Box(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, FLinearColor(0.10f, 0.11f, 0.20f, 1.f));
+	const FLinearColor Line(0.86f, 0.80f, 0.92f, 1.f);
+	auto RefRect = [this](const FBox2D& R, const FLinearColor& Fill, const FLinearColor& Edge)
+	{
+		const FBox2D S = RefBox(R);
+		Box(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Fill);
+		Frame(S.Min.X, S.Min.Y, S.GetSize().X, S.GetSize().Y, Edge, 3.f);
+	};
+	// 窗户 + 窗台 + 主角
+	RefRect(FBox2D(FVector2D(700.f, 640.f), FVector2D(1220.f, 1000.f)), FLinearColor(0.16f, 0.18f, 0.32f, 1.f), Line);
+	RefRect(FBox2D(FVector2D(640.f, 1000.f), FVector2D(1280.f, 1030.f)), FLinearColor(0.30f, 0.27f, 0.40f, 1.f), Line);
+	RefRect(FBox2D(FVector2D(905.f, 820.f), FVector2D(1015.f, 1000.f)), FLinearColor(0.40f, 0.62f, 0.86f, 1.f), Line);
+	RefLines(GM->StoryFigure.IsEmpty() ? FString(TEXT("主角坐在窗边")) : GM->StoryFigure, 960.f, 690.f, 20, Line);
+	// 想象的小圆点
+	for (int32 i = 0; i < 3; ++i)
+	{
+		const FVector2D P = Ref(900.f - i * 50.f, 600.f - i * 50.f);
+		const float R = (6.f + i * 3.f) * UIScale;
+		Box(P.X - R, P.Y - R, R * 2.f, R * 2.f, Line);
+	}
+	// 气泡
+	static const FBox2D Bubbles[4] = {
+		FBox2D(FVector2D(80.f, 80.f), FVector2D(520.f, 440.f)),
+		FBox2D(FVector2D(560.f, 60.f), FVector2D(1000.f, 440.f)),
+		FBox2D(FVector2D(1040.f, 60.f), FVector2D(1480.f, 440.f)),
+		FBox2D(FVector2D(1520.f, 80.f), FVector2D(1860.f, 640.f)) };
+	const int32 Shown = FMath::Min(GM->StoryStage, GM->StoryBubbles.Num());
+	for (int32 i = 0; i < Shown && i < 4; ++i)
+	{
+		RefRect(Bubbles[i], FLinearColor(0.96f, 0.93f, 0.86f, 1.f), Ink);
+		const FVector2D N = Ref(Bubbles[i].Min.X + 36.f, Bubbles[i].Min.Y + 30.f);
+		Text(FString::FromInt(i + 1), N.X, N.Y, 28, Accent);
+		RefLines(GM->StoryBubbles[i], Bubbles[i].GetCenter().X, Bubbles[i].Min.Y + 110.f, 20, Ink);
+		const FVector2D G = Ref(Bubbles[i].GetCenter().X, Bubbles[i].Max.Y - 60.f);
+		Text(TEXT("（剧情插画，待美术）"), G.X, G.Y, 14, FLinearColor(Ink.R, Ink.G, Ink.B, 0.45f), 0.5f);
+	}
+	const FVector2D Hint = Ref(1860.f, 1040.f);
+	Text(Shown < GM->StoryBubbles.Num() ? TEXT("点击继续 >") : TEXT("点击进入关卡 >"), Hint.X, Hint.Y, 16, Line, 1.f);
+}
+
+void AClayHUD::DrawIris(AClayGameMode* GM, AClayPlayer* Player)
+{
+	if (GM->IrisRadius >= 0.999f)
+	{
+		return;
+	}
+	const FLinearColor Black(0.f, 0.f, 0.f, 1.f);
+	FVector2D C(Canvas->ClipX * 0.5f, Canvas->ClipY * 0.5f);
+	if (GM->bIrisOnPlayer && Player)
+	{
+		C = WorldToScreen(Player->GetActorLocation());
+	}
+	// 半径 1 = 圆心到最远的角，整屏都看得见
+	const float Far = FMath::Max(FMath::Max(C.Size(), FVector2D(Canvas->ClipX - C.X, C.Y).Size()),
+		FMath::Max(FVector2D(C.X, Canvas->ClipY - C.Y).Size(), FVector2D(Canvas->ClipX - C.X, Canvas->ClipY - C.Y).Size()));
+	const float R = GM->IrisRadius * Far;
+	if (R < 1.f)
+	{
+		Box(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, Black);
+		return;
+	}
+	// 中间一张「黑底透明圆洞」的图，四周补黑块
+	UGreyboxArtSubsystem* Sub = UGreyboxArtSubsystem::Get(this);
+	UTexture2D* Hole = Sub ? Sub->GetOrPaint(TEXT("ui_iris_hole"), 256.f, 256.f, 1.f, [](FArtCanvas& Cv)
+	{
+		Cv.Paint([](const FVector2f& P)
+		{
+			const float D = (P - FVector2f(128.f, 128.f)).Size();
+			return FLinearColor(0.f, 0.f, 0.f, FMath::Clamp((D - 126.f) / 2.f, 0.f, 1.f));
+		});
+	}) : nullptr;
+	if (Hole)
+	{
+		FCanvasTileItem Tile(C - FVector2D(R, R), Hole->GetResource(), FVector2D(R * 2.f, R * 2.f), FLinearColor::White);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	}
+	Box(0.f, 0.f, Canvas->ClipX, FMath::Max(C.Y - R, 0.f), Black);
+	Box(0.f, C.Y + R, Canvas->ClipX, FMath::Max(Canvas->ClipY - C.Y - R, 0.f), Black);
+	Box(0.f, C.Y - R, FMath::Max(C.X - R, 0.f), R * 2.f, Black);
+	Box(C.X + R, C.Y - R, FMath::Max(Canvas->ClipX - C.X - R, 0.f), R * 2.f, Black);
+}
+
+// ============================================================================
 // DrawHUD
 // ============================================================================
 
@@ -520,8 +570,27 @@ void AClayHUD::DrawHUD()
 		}
 	}
 
+	if (GM->IsStoryActive())
+	{
+		// 剧情漫画盖住整个画面（暂停菜单仍可打开）
+		DrawStory(GM);
+		DrawIris(GM, Player);
+		if (PC && PC->IsMenuOpen())
+		{
+			DrawPauseMenu(PC);
+		}
+		if (PC)
+		{
+			PC->SetUIRects(MoveTemp(HitRects));
+		}
+		return;
+	}
+	DrawFrameDecor(GM, Player);
+	DrawIris(GM, Player);
 	DrawTopBar(GM, PC, Player);
 	DrawMission(GM, Player);
+	DrawDialog(GM);
+	DrawIntro(GM);
 
 	// ---- 放置状态 ----
 	if (PC && PC->IsPlacing())

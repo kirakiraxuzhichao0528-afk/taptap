@@ -1,6 +1,8 @@
 {
 	"_comment": "关卡2「录音机」灰盒布局（横向卷轴，约 2 屏宽）。单位同关卡1：1 = 1920x1080 画面中的 1 像素，原点在第一屏可玩区左下角。物件用 id 互相引用。改完在游戏里按 F5 重载。设计见 Docs/系统设计/2D关卡-关卡2录音机.md。",
 	"background": "L2.Background",
+	"backdrop": "Art/Backdrop_Music01.json",
+	"rockFilter": true,
 	"levelArt": "Art/LevelArt_L2.json",
 	"frame": "",
 	"uiLayout": "Art/UILayout_L2.json",
@@ -13,15 +15,30 @@
 		],
 		"footer": "加油口牙^_—☆"
 	},
+	"story": {
+		"_comment": "关卡2 剧情漫画（决策 S1、S3）：第一次进关时播；最后点一下阴险脸放大转场进关卡（finale）。caption = 设计文档分镜上的台词",
+		"background": "Story.Background",
+		"panels": [
+			{ "art": "Story.L2.Panel1", "rect": [135, 50, 645, 375], "caption": "妈妈：我下班啦——" },
+			{ "art": "Story.L2.Panel2", "rect": [705, 50, 1215, 375], "caption": "妈妈：诶，我的磁带机怎么不响了？\n算了，先听你的这个好了" },
+			{ "art": "Story.L2.Panel3", "rect": [1275, 50, 1785, 375], "caption": "好嘟，妈妈～" },
+			{ "art": "Story.L2.Memory1", "rect": [163, 520, 654, 876], "caption": "（回忆中）妈妈：「我下班啦」\n周一到周六，天天都在放「任时光匆匆流去……」" },
+			{ "art": "Story.L2.Memory2", "rect": [714, 520, 1205, 876] },
+			{ "art": "Story.L2.Memory3", "rect": [1265, 520, 1756, 876] }
+		],
+		"finale": "Story.L2.Sneaky"
+	},
+	"intro": { "_comment": "进关回忆气泡（决策 S2）：中间显示 time 秒后缩到右上角", "art": "Story.L2.MemoryFrame", "text": "关掉妈妈的磁带机里的伤心情歌，\n打开我的磁带机，\n并收集全部奖励吧", "time": 5 },
 	"tuning": {
 		"underwater": false,
 		"playLeft": 0,
-		"playTop": 0,
+		"playTop": -80,
 		"playRight": 1920,
-		"playBottom": 1080,
+		"playBottom": 1000,
 		"upperLineZ": 685,
 		"levelLength": 2700,
 		"placeRange": 600,
+		"clayScale": 0.666667,
 		"jumpBase": 560,
 		"jumpPerSplit": 40,
 		"clayGravity": 1400,
@@ -30,7 +47,7 @@
 	"objects": [
 		{ "type": "Spawn", "x": 200, "z": 219 },
 
-		{ "type": "Speaker", "id": "S1", "label": "播放器1（伤感情歌）", "art": "Speaker1", "x": 239.5, "playing": true, "beat": 0.8, "bounce": [60, 140, 220, 700] },
+		{ "type": "Speaker", "id": "S1", "label": "播放器1（伤感情歌）", "art": "Speaker1", "x": 239.5, "playing": true, "beat": 0.8, "bounce": [60, 140, 220, 700], "antennaWall": 200 },
 		{ "type": "Cord", "id": "C1", "label": "电线", "from": [479, 18], "to": [650, 18], "speaker": "S1" },
 		{ "type": "Platform", "label": "右边平台", "art": "L2.Platform", "x": 643, "z": 869 },
 
@@ -41,19 +58,16 @@
 		{ "type": "WeighSeesaw", "label": "跷跷板（小刀 + 重块，在海报下方）", "art": true, "x": 890, "pivotZ": 88, "maxAngle": 14, "block": 2, "launch": [560, 730], "cord": "C1" },
 		{ "type": "Star", "label": "收集物：拨片", "art": "L2.Pick", "x": 1100, "z": 300 },
 
-		{ "type": "Speaker", "id": "S2", "label": "播放器2（摇滚乐）", "art": "Speaker2", "x": 1275.5, "playing": false, "rock": true, "beat": 0.8, "bounce": [60, 140, 220, 420] },
+		{ "type": "Speaker", "id": "S2", "label": "播放器2（摇滚乐）", "art": "Speaker2", "x": 1275.5, "playing": false, "rock": true, "beat": 0.8, "bounce": [60, 140, 220, 700] },
 		{ "type": "Switch", "label": "开关（播放器2 顶上的黄色按钮）", "invisible": true, "x": 1347.5, "z": 210, "w": 53, "h": 15, "speaker": "S2" },
 		{ "type": "Star", "label": "收集物：小吉他", "art": "L2.Guitar", "x": 1195, "z": 420 },
 
-		{ "type": "Platform", "label": "隔墙", "art": "L2.Platform", "artRotate": 90, "x": 1445, "z": 200, "w": 30, "h": 400 },
-		{ "type": "Platform", "label": "上层地面（下面是门所在的房间）", "art": "L2.Platform", "x": 1912.5, "z": 390, "w": 905, "h": 20 },
 		{ "type": "Platform", "label": "平台1", "art": "L2.Platform", "x": 1748, "z": 489 },
 		{ "type": "Platform", "label": "平台2", "art": "L2.Platform", "x": 2188, "z": 609 },
 		{ "type": "Key", "label": "钥匙", "x": 2275, "z": 660 },
 
-		{ "type": "Star", "label": "收集物：乐队徽章（还没有图）", "x": 2000, "z": 50 },
 
-		{ "type": "Tuba", "label": "大号（喇叭口是平台，状态 1 会被吸进去）", "x": 2499, "z": 0, "path": [[2473, 250], [2473, 70], [2320, 50]], "exitVelocity": [-200, 0] },
+		{ "type": "Tuba", "label": "开窗大号（喇叭口是平台，状态 1 会被吸进去，从左下角的细管口出来；管身小窗里放着第 4 个收集物，钻过管道就拿到，决策 R23）", "x": 2499, "z": 0, "reward": true, "path": [[2515, 300], [2512, 150], [2445, 50], [2385, 55], [2362, 82]], "exitVelocity": [-170, 140] },
 		{ "type": "LockedDoor", "label": "上锁的门（出口）", "x": 1650, "z": 0 }
 	]
 }

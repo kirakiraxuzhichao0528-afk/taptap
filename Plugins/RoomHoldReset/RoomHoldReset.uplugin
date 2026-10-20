@@ -1,0 +1,12 @@
+{
+  "FileVersion": 3,
+  "Version": 2,
+  "VersionName": "2.0",
+  "FriendlyName": "Room Hold Reset",
+  "EnabledByDefault": true,
+  "CanContainContent": false,
+  "Modules": [
+    { "Name": "RoomHoldReset", "Type": "Runtime", "LoadingPhase": "Default" },
+    { "Name": "RoomHoldResetEditor", "Type": "Editor", "LoadingPhase": "Default" }
+  ]
+}
